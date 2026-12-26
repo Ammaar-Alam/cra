@@ -626,6 +626,7 @@ enum BrowserManagerLifecycleTests {
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
         autoPiPCandidateCase()
+        minimizedVideoCase()
         await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
@@ -5726,6 +5727,58 @@ enum BrowserManagerLifecycleTests {
         PictureInPictureChrome.shared.actions?.close()
         expect(ra.browser.pictureInPictureCloses == 1 && !ra.browser.isInPictureInPicture,
                "the window's close button pauses the video as it comes home (Arc)")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func minimizedVideoCase() {
+        let store = SidebarStore()
+        store.settings.autoPictureInPicture = true
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let video = store.createTab(url: "https://video.example.test/watch").id
+        let other = store.createTab(url: "https://example.test/doc").id
+        manager.show(video, focus: false)
+        let rt = manager.runtime(for: video)!
+        let page = rt.browser
+        page.isAudible = true
+        func enter() {
+            page.isInPictureInPicture = true
+            manager.browser(page, didChangePictureInPicture: true)
+        }
+        func left() { manager.browser(page, didChangePictureInPicture: false) }
+
+        manager.windowMinimizedChanged(true)
+        expect(!manager.hasAutoPiPCandidate, "no window coverage checks for the minimized video")
+        store.settings.autoPictureInPictureOnMinimize = true
+        expect(manager.hasAutoPiPCandidate, "the switch opts a minimized video back into automatic PiP")
+        store.settings.autoPictureInPictureOnMinimize = false
+        page.isCapturingMedia = true
+        expect(manager.hasAutoPiPCandidate, "a call can still follow the user")
+        page.isCapturingMedia = false
+        manager.windowVisibilityChanged(covered: true)
+        expect(!page.hasPending("Runtime.evaluate"), "a late coverage check cannot open PiP")
+        manager.windowVisibilityChanged(covered: false)
+        manager.windowMinimizedChanged(false)
+        expect(manager.hasAutoPiPCandidate, "restored windows can pop out again")
+
+        manager.show(other, focus: false)
+        enter()
+        expect(page.isInPictureInPicture, "switching tabs still opens automatic PiP")
+        manager.windowMinimizedChanged(true)
+        expect(!page.isInPictureInPicture && page.pictureInPictureCloses == 0, "an automatic video from the previous tab keeps playing")
+        left()
+        manager.windowMinimizedChanged(false)
+        manager.show(video, focus: false)
+        manager.windowVisibilityChanged(covered: true)
+        manager.windowMinimizedChanged(true)
+        enter()
+        expect(!page.isInPictureInPicture && page.pictureInPictureCloses == 0, "a late automatic entry goes back without pausing")
+        left()
+        enter()
+        expect(page.isInPictureInPicture, "a manual pop-out stays up")
+        manager.windowMinimizedChanged(false)
+        manager.windowMinimizedChanged(true)
+        expect(page.isInPictureInPicture, "minimizing keeps a manual pop-out")
         manager.closeAll()
     }
 
