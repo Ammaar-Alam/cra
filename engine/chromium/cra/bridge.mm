@@ -6921,6 +6921,34 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                         done(error.empty() ? nil : base::SysUTF8ToNSString(error));
                       }));
 }
++ (void)reloadUnpackedExtensionAtPath:(NSString*)path
+                          commandLine:(BOOL)commandLine
+                          profilePath:(NSString*)profilePath
+                           completion:(void (^)(NSString* extensionID, NSString* error))completion {
+  void (^done)(NSString*, NSString*) = [completion copy];
+  if (!path.length) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done(nil, @"needs an extension folder path");
+    });
+    return;
+  }
+  Profile* profile = [self loadedProfile:profilePath];
+  if (!profile) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done(nil, @"the profile isn't loaded");
+    });
+    return;
+  }
+  cra::ReloadUnpackedExtension(
+      profile, base::FilePath(path.fileSystemRepresentation), commandLine,
+      base::BindOnce(^(std::string extension_id, std::string error) {
+        NSString* id = extension_id.empty() ? nil : base::SysUTF8ToNSString(extension_id);
+        NSString* err = error.empty() ? nil : base::SysUTF8ToNSString(error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+          done(id, err);
+        });
+      }));
+}
 + (BOOL)uninstallExtension:(NSString*)extensionID profilePath:(NSString*)profilePath {
   Profile* profile = [self loadedProfile:profilePath];
   if (!profile) {

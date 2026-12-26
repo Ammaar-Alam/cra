@@ -1047,6 +1047,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.chromiumFolders ?? []) }
         observeChanges(of: { [store] in store.chromiumFolders }) { _ in ExtensionStore.shared.pushManagedExtensions() }
         ExtensionStore.shared.installedChanged = { [weak self] before, now in self?.extensionsChanged(before: before, now: now) }
+        ExtensionStore.onHotReloadConfigChanged = {
+            if ExtensionStore.loadHotReloadConfig().hasEnabledTargets || ExtensionHotReloadService.hasSharedInstance {
+                ExtensionHotReloadService.shared.syncConfigFromDisk()
+            }
+        }
+        // Start hot-reload watchers lazily only when the user has already opted in for at least one extension.
+        if ExtensionStore.canReloadUnpacked, ExtensionStore.loadHotReloadConfig().hasEnabledTargets {
+            ExtensionHotReloadService.shared.startIfNeeded()
+        }
     }
 
     /// Chromium's secure DNS setting (Settings > Privacy, chrome://settings/security), left on
@@ -1558,6 +1567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DragPasteboardPromises.dropBeforeQuit()
         // A Web Store install the quit cuts short isn't the store's answer (#491).
         ExtensionStore.shared.isQuitting = true
+        ExtensionHotReloadService.stopSharedIfActive()
         // Little Windows are not in the sidebar; keep their pages in the Library.
         for w in littleWindows { w.archivePage() }
         for w in mainWindows { w.saveFrameNow() }

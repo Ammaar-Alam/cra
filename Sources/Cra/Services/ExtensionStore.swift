@@ -129,6 +129,19 @@ extension ExtensionStore {
         /// Installed by Chrome into the profile (Web Store); Chrome owns the folder and
         /// loads changes at once, so removing goes through chrome://extensions.
         var managedByChrome = false
+        /// Chromium's Manifest::Location (1 internal, 4 unpacked, 8 command line); nil when unknown.
+        var installLocation: Int?
+        /// True for an unpacked extension loaded directly via chrome://extensions ("Load unpacked", location 4),
+        /// excluding app-bundled extensions (UnpackedCopies.linksInPlace).
+        var isChromeUnpacked: Bool {
+            managedByChrome && !fromWebStore && installLocation == UnpackedCopies.unpackedLocation
+                && !UnpackedCopies.linksInPlace(path: url.path)
+        }
+        /// True for a Cra-managed unpacked copy in Extensions/ (not a symlink into an .app bundle).
+        var isCraUnpackedCopy: Bool {
+            !managedByChrome && (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == nil
+                && !UnpackedCopies.linksInPlace(path: url.path)
+        }
         /// Chromium profile folders ("Default", "Profile <id>") it is installed in; nil for an
         /// --load-extension one that loads into every profile (extension-profiles.json, GitHub #131).
         var profiles: Set<String>?
@@ -172,10 +185,53 @@ extension ExtensionStore {
     /// CraEngine loads the same folder (it also honours CRA_DATA_DIR).
     nonisolated static var directory: URL { AppPaths.supportDir.appendingPathComponent("Extensions", isDirectory: true) }
 
+    /// Staging and rollback backups for auto-reloaded Cra copies, kept outside `Extensions/` so `--load-extension`
+    /// never sees a temporary directory.
+    nonisolated static var hotReloadStagingDirectory: URL {
+        AppPaths.supportDir.appendingPathComponent("ExtensionHotReloadStaging", isDirectory: true)
+    }
+
+    nonisolated static var hotReloadConfigFile: URL { AppPaths.file("extension-hot-reload.json") }
+
+    nonisolated static func loadHotReloadConfig() -> ExtensionHotReloadConfig {
+        guard let data = try? Data(contentsOf: hotReloadConfigFile) else { return ExtensionHotReloadConfig() }
+        return (try? JSONDecoder().decode(ExtensionHotReloadConfig.self, from: data)) ?? ExtensionHotReloadConfig()
+    }
+
+    nonisolated static func saveHotReloadConfig(_ config: ExtensionHotReloadConfig) {
+        do {
+            if config.isEmpty {
+                if FileManager.default.fileExists(atPath: hotReloadConfigFile.path) {
+                    try FileManager.default.removeItem(at: hotReloadConfigFile)
+                }
+            } else {
+                try JSONEncoder().encode(config).write(to: hotReloadConfigFile, options: .atomic)
+            }
+        } catch { CraLog.note("extension hot reload: could not save (\(error.localizedDescription))") }
+    }
+
+    /// Notified when `ExtensionStore` updates hot-reload config or drops extensions (wired by `ExtensionHotReloadService`).
+    static var onHotReloadConfigChanged: (() -> Void)?
+
+    /// Test/preview override for `canReloadUnpacked`; production checks the engine selector directly.
+    static var canReloadUnpackedOverride: Bool?
+
+    /// Whether this engine can reload an unpacked extension in place without unloading the running version first.
+    static var canReloadUnpacked: Bool {
+        if let override = canReloadUnpackedOverride { return override }
+        return CraEngineRuntime.responds(to: #selector(CraEngineRuntime.reloadUnpackedExtension(atPath:commandLine:profilePath:completion:)))
+    }
+
     /// The folders --load-extension loads at start-up, in name order, and the switch that says
     /// which profiles load each (CraEngineRuntime.setExtensionPaths).
     nonisolated static func loadList(profileIsFree: Bool = true) -> (paths: [String], profiles: String?) {
         let fm = FileManager.default
+        if profileIsFree {
+            let restored = HotReloadSyncLimits.recoverStagingIfNeeded(extensionsDir: directory,
+                                                                      stagingDir: hotReloadStagingDirectory,
+                                                                      fileManager: fm)
+            for name in restored { CraLog.note("extension hot reload: recovered \(name) from backup") }
+        }
         // Before Chromium starts: a copy the store already installed in a profile must not load
         // there again, or --load-extension would put the copy back over the store's install.
         let profiles = chromiumProfiles()
@@ -187,7 +243,7 @@ extension ExtensionStore {
             dropUnpackedCopies(profiles: profiles, settings: settings)
         }
         let names = ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
-            .filter { fm.fileExists(atPath: directory.appendingPathComponent($0).appendingPathComponent("manifest.json").path) }
+            .filter { !$0.hasPrefix(".") && fm.fileExists(atPath: directory.appendingPathComponent($0).appendingPathComponent("manifest.json").path) }
         return (names.map { loadFolder(directory.appendingPathComponent($0, isDirectory: true)).path },
                 loadProfiles().commandLineValue(forFolders: names, containers: containerFoldersForLoadList()))
     }
@@ -800,13 +856,14 @@ extension ExtensionStore {
         })
         dropRemovedStoreInstalls(profiles: profiles, live: live)
         dropRemovedCopies(profiles: profiles, live: live)
-        let names = (try? fm.contentsOfDirectory(atPath: ExtensionStore.directory.path)) ?? []
+        let names = ((try? fm.contentsOfDirectory(atPath: ExtensionStore.directory.path)) ?? []).filter { !$0.hasPrefix(".") }
         let disabled = settings.mapValues(ExtensionImporter.disabledIDs(settings:))
         let incognito = settings.mapValues(ExtensionIncognito.allowedIDs(settings:))
         let scopes = Self.loadProfiles()
         var list = names.sorted().compactMap { name -> Entry? in
             guard var entry = Self.entry(id: name, folder: ExtensionStore.directory.appendingPathComponent(name, isDirectory: true),
                                          extensionID: nil) else { return nil }
+            entry.installLocation = ExtensionCopyRemovals.commandLineLocation
             entry.profiles = scopes.profiles(ofFolder: name)
             // The store's install, or the folder it copies loaded in place (#299), stands in for it there.
             let migrated = Set(profiles.filter {
@@ -839,6 +896,7 @@ extension ExtensionStore {
                 var i = managed.firstIndex(where: { $0.extensionID == e.id })
                 if i == nil, var entry = Self.entry(id: e.id, folder: e.folder, extensionID: e.id) {
                     entry.managedByChrome = true
+                    entry.installLocation = e.location
                     entry.profiles = []
                     managed.append(entry)
                     i = managed.count - 1
@@ -846,6 +904,9 @@ extension ExtensionStore {
                 guard let i else { continue }
                 managed[i].profiles?.insert(profile)
                 if WebStoreInstalls.isStoreInstall(settings: settings[profile]?[e.id] as? [String: Any]) { managed[i].fromWebStore = true }
+                if !managed[i].fromWebStore, e.location == UnpackedCopies.unpackedLocation, managed[i].url == e.folder {
+                    managed[i].installLocation = e.location
+                }
                 if !e.isEnabled { managed[i].disabledProfiles.insert(profile) }
                 if incognito[profile]?.contains(e.id) == true { managed[i].incognitoProfiles.insert(profile) }
             }
@@ -869,6 +930,12 @@ extension ExtensionStore {
             applySharedSwitch(e.extensionID, changed: flipped)
         }
         pinned.removeAll { id in !entries.contains { $0.extensionID == id } }
+        let installedIDs = Set(entries.map(\.extensionID))
+        var hotReload = Self.loadHotReloadConfig()
+        if hotReload.prune(keeping: installedIDs) {
+            Self.saveHotReloadConfig(hotReload)
+            Self.onHotReloadConfigChanged?()
+        }
         noteProxyControllers(settings: settings)
         settleShared(live: live)
         // A change in a profile's extensions reaches the containers' folders that are open.
@@ -1302,6 +1369,13 @@ extension ExtensionStore {
             n += 1
         }
         try fm.copyItem(at: folder, to: dest)
+        let key = Self.manifest(in: dest)?["key"] as? String
+        let id = Self.chromiumID(key: key, folder: dest)
+        var hotReload = Self.loadHotReloadConfig()
+        if hotReload.recordUnpackedCopy(id: id, folderName: dest.lastPathComponent, sourcePath: folder.standardizedFileURL.path) {
+            Self.saveHotReloadConfig(hotReload)
+            Self.onHotReloadConfigChanged?()
+        }
         needsRestart = true
         reload()
     }
@@ -1312,6 +1386,11 @@ extension ExtensionStore {
             var scopes = Self.loadProfiles()
             scopes.remove(folder: entry.id)
             try? Self.saveProfiles(scopes)
+        }
+        var hotReload = Self.loadHotReloadConfig()
+        if hotReload.remove(id: entry.extensionID) {
+            Self.saveHotReloadConfig(hotReload)
+            Self.onHotReloadConfigChanged?()
         }
         needsRestart = true
         reload()

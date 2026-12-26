@@ -217,7 +217,8 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   `Fixtures/Model` holds data-folder files, current and older shapes, each with what Cra
   saved after loading it (recorded before the model moved here, #51).
 - `Tests/test-browser-manager.sh`, `scripts/test-floating-sidebar.sh`,
-  `scripts/test-extension-popup-candidate.sh`, `scripts/test-extension-state.sh`: compile a
+  `scripts/test-extension-popup-candidate.sh`, `scripts/test-extension-state.sh`,
+  `scripts/test-extension-hot-reload.sh`: compile a
   few production files with `swiftc` against fakes (`Tests/BrowserManagerSupport` stands in
   for CraEngine and the rest of the app). When the manager calls something new from the app, add
   a stub to `AppServices.swift`.

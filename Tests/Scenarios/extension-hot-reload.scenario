@@ -1,0 +1,11 @@
+# Baseline unpacked extension load check for the extension hot-reload path:
+# On engine -32 (where CraEngineRuntime.reloadUnpackedExtension is not yet built), verifies an unpacked extension
+# added through Cra loads and reports its version cleanly. Live in-place reload and broken-manifest preservation
+# assertions expand here once the -33 engine build ships the native selector.
+budget rss=800
+cra://debug?installExtension=${FIXTURES}/UnpackedExtension
+relaunch
+cra://open?url=chrome://extensions/
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'loaded:'+JSON.stringify(l.filter(e=>e.name=='Cra Unpacked Fixture').map(e=>[e.state,e.version])))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*loaded:\[\[\\"ENABLED\\",\\"1\.0\\"\]\]

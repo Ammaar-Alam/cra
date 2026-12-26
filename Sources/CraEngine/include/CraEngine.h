@@ -899,6 +899,15 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
            profilePath:(nullable NSString *)profilePath
             completion:(void (^)(NSString * _Nullable error))completion
     NS_SWIFT_NAME(installPackage(_:extension:manifest:profilePath:completion:));
+/// Loads or reloads an unpacked extension at `path` in a loaded profile (nil profilePath is Default) without
+/// unloading the running version first: when manifest.json or its resources fail to load, the running extension stays
+/// intact and `completion` gets the error on the main queue. `commandLine` keeps ManifestLocation::kCommandLine for
+/// Cra's own copies in Extensions/; NO loads as kUnpacked (chrome://extensions "Load unpacked"). Doesn't load the profile.
++ (void)reloadUnpackedExtensionAtPath:(NSString *)path
+                          commandLine:(BOOL)commandLine
+                          profilePath:(nullable NSString *)profilePath
+                           completion:(void (^)(NSString * _Nullable extensionID, NSString * _Nullable error))completion
+    NS_SWIFT_NAME(reloadUnpackedExtension(atPath:commandLine:profilePath:completion:));
 /// Uninstalls an extension from a loaded profile (nil profilePath is Default) with its data, as chrome://extensions'
 /// Remove does, without asking. NO when the profile hasn't loaded (this doesn't load it), the extension isn't there,
 /// or a policy keeps it: take it out of setManagedExtensionIDs first.
