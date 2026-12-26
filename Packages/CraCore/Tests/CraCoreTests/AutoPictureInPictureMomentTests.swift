@@ -3,6 +3,21 @@ import Foundation
 import Testing
 
 struct AutoPictureInPictureMomentTests {
+    @Test func minimizingKeepsTheVideoInItsTabByDefault() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!old.autoPictureInPictureOnMinimize)
+        #expect(!AppSettings().autoPictureInPictureOnMinimize)
+        var settings = old
+        settings.autoPictureInPictureOnMinimize = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.autoPictureInPictureOnMinimize)
+        #expect(saved.autoPictureInPicture)
+        #expect(!AutoPictureInPictureMoment.allowsVideo(minimized: true, onMinimize: old.autoPictureInPictureOnMinimize, capturing: false))
+        #expect(AutoPictureInPictureMoment.allowsVideo(minimized: false, onMinimize: false, capturing: false))
+        #expect(AutoPictureInPictureMoment.allowsVideo(minimized: true, onMinimize: saved.autoPictureInPictureOnMinimize, capturing: false))
+        #expect(AutoPictureInPictureMoment.allowsVideo(minimized: true, onMinimize: false, capturing: true))
+    }
+
     @MainActor
     @Test(.bug("https://github.com/crabrowser/cra/issues/1044"))
     func anAgentAttachedToACallRespectsItsVisibilityWhileAway() {

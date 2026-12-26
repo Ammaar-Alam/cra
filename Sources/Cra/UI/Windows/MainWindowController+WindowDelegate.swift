@@ -90,6 +90,7 @@ extension MainWindowController {
     func windowWillMiniaturize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         dockTrip.willMinimize()
+        browsers.windowMinimizedChanged(true)
         refreshShadow()
     }
 
@@ -97,6 +98,7 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         let back = CACurrentMediaTime()
         dockTrip.didDeminimize(at: back)
+        browsers.windowMinimizedChanged(false)
         refreshShadow()
         DispatchQueue.main.asyncAfter(deadline: .now() + WindowDockTrip.settle + 0.02) { [weak self] in
             guard let self, !isTornDown, !dockTrip.inDock(at: CACurrentMediaTime()) else { return }
@@ -504,7 +506,7 @@ extension MainWindowController {
     }
 
     /// Arc's autoPictureInPictureOnWindowOccluded: a window that isn't key and is completely out
-    /// of sight (another app or desktop in front, minimised) sends its video to Picture in
+    /// of sight (another app or desktop in front, or minimised with the setting on) sends its video to Picture in
     /// Picture, checked when it resigns key and when what covers it changes; the video comes home
     /// when the window is key again (windowDidBecomeKey). Arc 1.171, 2 Nov 2026: hiding an Arc that
     /// had not been active opened nothing; losing focus with its window on another desktop did.
