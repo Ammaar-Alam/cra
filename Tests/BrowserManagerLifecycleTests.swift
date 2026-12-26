@@ -5730,6 +5730,7 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #2863
     @MainActor
     private static func minimizedVideoCase() {
         let store = SidebarStore()
@@ -5748,7 +5749,9 @@ enum BrowserManagerLifecycleTests {
         func left() { manager.browser(page, didChangePictureInPicture: false) }
 
         manager.windowMinimizedChanged(true)
-        expect(!manager.hasAutoPiPCandidate, "no window coverage checks for the minimized video")
+        expect(manager.hasAutoPiPCandidate, "a minimized window's video goes to automatic PiP as shipped")
+        store.settings.autoPictureInPictureOnMinimize = false
+        expect(!manager.hasAutoPiPCandidate, "switched off, no window coverage checks for the minimized video")
         store.settings.autoPictureInPictureOnMinimize = true
         expect(manager.hasAutoPiPCandidate, "the switch opts a minimized video back into automatic PiP")
         store.settings.autoPictureInPictureOnMinimize = false

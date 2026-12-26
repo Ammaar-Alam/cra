@@ -1,10 +1,11 @@
-# Minimizing the browser keeps video playing in its tab by default.
-# Covering the restored window should still open PiP.
-# promise: #533
+# promise: #2863
+# With "Also when you minimize the window" off, minimizing the window keeps its video playing in its tab.
+# Covering the restored window still opens PiP. On, as shipped: pip-window-minimised.
 requires screen
 env CRA_TEST_BACKGROUND=0
 budget rss=900 stalls50=40
 pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoPictureInPictureOnMinimize": false}
 
 cra://open?url=${ORIGIN}/sound-video.html
 expect-log loaded 127\.0\.0\.1

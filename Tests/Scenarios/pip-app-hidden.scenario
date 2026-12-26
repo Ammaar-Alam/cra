@@ -1,7 +1,7 @@
 # promise: #1126
 # ⌘H while a video plays sound opened Picture in Picture (0.1.62): the hidden app's window isn't on screen, and the
 # looks after it lost key (#1043) took that as out of sight. Hiding Cra is not leaving the tab: the video stays in the
-# page, even when minimising would send it away (pip-window-minimised). WindowCoverageRecheckTests.aHiddenAppLeavesNothing
+# page, and a minimised window still sends it away (pip-window-minimised). WindowCoverageRecheckTests.aHiddenAppLeavesNothing
 # has the rule.
 requires screen
 env CRA_TEST_BACKGROUND=0

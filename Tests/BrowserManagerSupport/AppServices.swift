@@ -82,7 +82,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     static let documentReplaced = Notification.Name("CraSidebarDocumentReplaced")
     struct Settings {
         var autoPictureInPicture = false
-        var autoPictureInPictureOnMinimize = false
+        var autoPictureInPictureOnMinimize = true
         /// Hosts whose Site Control Center switch turned automatic Picture in Picture off.
         var autoPictureInPictureOff: Set<String> = []
         func allowsAutoPictureInPicture(url: String) -> Bool {
