@@ -1,2 +1,4 @@
 #2878  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::theThreeButtonsAreInTheMiddle  f72caa95fc7c
 #2878  Tests/Scenarios/player-island-middle.scenario  6067359cb27a
+#2878  Tests/Scenarios/player-island-opens-as-arc.scenario  4df0a5a9ce73
+#2878  Tests/Scenarios/player-volume-drawer-rides.scenario  16343783b76e

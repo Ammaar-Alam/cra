@@ -350,6 +350,8 @@ final class SidebarView: NSView {
     var debugIslandHits: String { player.debugIslandHits }
     func debugIslandSpot(_ name: String) -> NSPoint? { player.debugIslandSpot(name) }
     func debugSetPlayerOpen(_ open: Bool) { player.debugSetOpen(open) }
+    func debugPressPlayerVolume() { player.debugPressVolume() }
+    var debugPlayerContents: String? { player.debugContents }
 
     required init?(coder: NSCoder) { fatalError() }
 
