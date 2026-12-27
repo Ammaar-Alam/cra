@@ -5301,6 +5301,13 @@ extension SidebarStore {
         scheduleHistorySave()
     }
 
+    /// The page at `url` only sent the tab on, so the visit just recorded was none (HistoryVisits, #2928).
+    func takeBackVisit(url: String) {
+        guard let e = history[url] else { return }
+        history[url] = HistoryVisits.takingBackVisit(e)
+        scheduleHistorySave()
+    }
+
     static let historyCap = 5000
     static let historyTrimTarget = 4800
 

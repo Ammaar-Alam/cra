@@ -4014,6 +4014,14 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     if (handle->IsSameDocument() && [_delegate respondsToSelector:@selector(browser:didNavigateWithinPageToURL:replaced:)]) {
       [_delegate browser:self didNavigateWithinPageToURL:NS(handle->GetURL().spec()) replaced:handle->DidReplaceEntry()];
     }
+    // The page's own script put another in its place: where HistoryBackend::AddPage takes the end of the chain from the
+    // page's visit too.
+    const GURL& from = handle->GetPreviousPrimaryMainFrameURL();
+    if (!handle->IsSameDocument() && handle->DidReplaceEntry() && from != handle->GetURL() &&
+        (handle->GetPageTransition() & ui::PAGE_TRANSITION_CLIENT_REDIRECT) &&
+        [_delegate respondsToSelector:@selector(browser:pageSentOnFromURL:)]) {
+      [_delegate browser:self pageSentOnFromURL:NS(from.spec())];
+    }
   }
   [self pageAddressChanged];
   // Back or Forward to an entry that already has its title sends no TitleWasSet (a page from the back/forward

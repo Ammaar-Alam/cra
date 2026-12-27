@@ -252,6 +252,9 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// page changed its own entry's address (replaceState); otherwise it is a page of its own in the tab's history.
 /// Only the Chromium engine reports it.
 - (void)browser:(CraBrowser *)browser didNavigateWithinPageToURL:(NSString *)url replaced:(BOOL)replaced;
+/// The page at `url` sent the tab on to another, which took its place in the tab's history (location.replace, a refresh
+/// at once): it was no visit of its own (GitHub #2928). Sent as the page it went to commits.
+- (void)browser:(CraBrowser *)browser pageSentOnFromURL:(NSString *)url;
 /// The page's main-frame load failed with a net error (ERR_ABORTED, a navigation cut off,
 /// is left out): `url` is the address that failed.
 - (void)browser:(CraBrowser *)browser didFailLoadingURL:(NSString *)url errorCode:(NSInteger)errorCode;
@@ -931,9 +934,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
               profilePath:(nullable NSString *)profilePath NS_SWIFT_NAME(removeLinkHandler(_:url:blocked:profilePath:));
 /// The profile's Chromium history (nil profilePath is Default) searched for `text`, as Arc's command bar asks
 /// the profile's HistoryService (GitHub #730): every page whose title or address has a word starting with each
-/// typed word, the most recently visited first, at most `maxCount`. Each row: url, title, visitCount, typedCount,
-/// lastVisit (seconds since 1970). On the main queue; empty when the profile hasn't loaded (this doesn't load it)
-/// or a newer search started before this one ran.
+/// typed word, the most recently visited first, at most `maxCount`, without the addresses that only sent the page on
+/// (GitHub #2928). Each row: url, title, visitCount, typedCount, lastVisit (seconds since 1970). On the main queue; empty
+/// when the profile hasn't loaded (this doesn't load it) or a newer search started before this one ran.
 + (void)searchHistory:(NSString *)text profilePath:(nullable NSString *)profilePath maxCount:(NSInteger)maxCount
            completion:(void (^)(NSArray<NSDictionary<NSString *, id> *> *rows))completion;
 /// Deletes the page at `url` from the profile's Chromium history (nil profilePath is Default), every visit, as

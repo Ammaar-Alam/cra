@@ -6670,6 +6670,10 @@ picture.
 - **Cra's history.json from before #609 has no profiles**, so `CommandBarProfileScope` suggested it
   everywhere. Each profile's own Chromium `History` (`urls.url`) says whose a page was: on one real
   profile pair, 4,752 of 4,757 such entries were found, 12 of them in both (#729).
+- **Redirects and errors (#2928, 27 Dec 2026).** The reporter's Arc never suggested the address a Gmail link goes through
+  (`https://www.google.com/url?q=…`). Not measured here: Arc is switched off. Chromium hides an address that answered with
+  an error from the omnibox and lists only the end of a redirect chain on chrome://history. Cra's bar follows both
+  (`HistoryVisits`, `engine/chromium/cra/history.mm`).
 - **Open question:** how Arc's bar ranks `searchHistory`'s results against open tabs, and its
   `maxResults`. Neither is in the strings.
 

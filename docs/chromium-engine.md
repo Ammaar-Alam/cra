@@ -837,3 +837,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - As the menu opens the engine asks the app for that row's words (`browserPageTranslationMenuTitle:`): "Use Original" on
     a translated page, nil for Chromium's "Translate to <language>". The press still goes to
     `browserRequestsPageTranslation:`, which does what the row said. Scenario `translate-page-menu-original`.
+- 27 Dec 2026: **engine-159.0.8154.113-34**: ⌘T's search of the profile's history leaves out addresses that only sent the
+  page on (#2928), `history.mm` and `bridge.mm` only.
+  - Chromium keeps a row for every address of a redirect chain, titled as the page it ended on, and marks the visit that
+    ended there (`PAGE_TRANSITION_CHAIN_END`). chrome://history lists only those. `SearchHistory` now does the same, by an
+    address's latest 20 visits: at least half passed on, and it isn't a page.
+  - `browser:pageSentOnFromURL:` tells the app that a page's script put another in its place, so Cra's own history takes
+    the page's visit back (`HistoryVisits` in CraCore). Scenario `command-bar-no-redirects`.

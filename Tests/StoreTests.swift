@@ -139,6 +139,7 @@ enum StoreTests {
             { littleWindowArchiveKeepsItsProfile() },
             { reopenPassesOverALittleWindow() },
             { aLateTitleRetitlesTheVisit() },
+            { aPageThatSentTheTabOnIsNoVisit() },
             { historyFromBeforeProfilesTakesThemFromChromium() },
             { pagesDeletedInHistoryLeaveCrasToo() },
             { persistenceFaults() },
@@ -3920,6 +3921,23 @@ enum StoreTests {
         expect(store.history["https://linear.app/cra/issue/CRA-13/other"] == nil, "an address the page moved to is no visit")
         store.retitleVisit(url: url, title: "")
         expect(store.history[url]?.title == "CRA-12 Command bar jumps", "an empty title leaves it")
+    }
+
+    // promise: #2928
+    /// A link wrapper's visit is taken back as its script sends the tab on; another visit of the address stays.
+    @MainActor
+    private static func aPageThatSentTheTabOnIsNoVisit() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let hop = "https://www.google.com/url?q=https://github.com/crabrowser/cra"
+        store.recordVisit(url: hop, title: "", profile: nil)
+        store.takeBackVisit(url: hop)
+        expect(store.history[hop] == nil, "its only visit takes the entry with it")
+        store.takeBackVisit(url: hop)
+        expect(store.history[hop] == nil, "nothing to take back leaves history as it is")
+        store.recordVisit(url: hop, title: "", profile: nil)
+        store.recordVisit(url: hop, title: "", profile: nil)
+        store.takeBackVisit(url: hop)
+        expect(store.history[hop]?.visitCount == 1, "one of two visits stays")
     }
 
     // promise: #609

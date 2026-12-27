@@ -421,7 +421,17 @@ extension LittleWindowController {
         peekParent?.syncPeekAddress()
         guard !isIncognito else { return }
         BrowserManager.watchDeletedPages(browser, store: store)
+        savedVisit = nil
+        guard HistoryVisits.counts(statusCode: statusCode) else { return }
         store.recordVisit(url: url, title: title, profile: state.profileID)
+        savedVisit = url
+    }
+
+    /// As a tab's: a page that only sent the window on was no visit (#2928).
+    func browser(_ browser: CraBrowser, pageSentOnFromURL url: String) {
+        guard savedVisit == url else { return }
+        savedVisit = nil
+        store.takeBackVisit(url: url)
     }
 
     func browser(_ browser: CraBrowser, didLoadFavicon image: NSImage, forURL iconURL: String) {

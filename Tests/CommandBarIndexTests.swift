@@ -20,6 +20,7 @@ enum CommandBarIndexTests {
         setenv("CRA_DATA_DIR", data.path, 1)
 
         indexReusedAcrossOpensAndSliceInvalidation()
+        typedAddressThatWasNoPageIsNotListed()
         prepareIndexCoalescesAndEvictDropsCache()
         cachedHistoryURLSetAndTopKNarrowing()
         localResultCacheAvoidsRescanOnAsyncCallbacks()
@@ -47,6 +48,28 @@ enum CommandBarIndexTests {
             exit(1)
         }
         checks += 1
+    }
+
+    // promise: #2928
+    /// A link wrapper pasted in the bar is counted as typed before it loads, and only sent the page on: ⌘T doesn't list
+    /// it. Once it was a page of its own it does, and a site's own address stays wherever it leads.
+    @MainActor
+    private static func typedAddressThatWasNoPageIsNotListed() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let hop = "https://wrapper.test/url?q=https://github.com/crabrowser/cra"
+        func listed(_ query: String) -> [String] {
+            engine.beginSession(spaceShown: nil, prepareAsync: false)
+            defer { engine.endSession() }
+            return engine.suggestions(for: query, mode: .newTab, currentTabID: nil).items.filter { $0.kind == .history }.compactMap(\.url)
+        }
+        store.recordTyped(url: hop, profile: nil)
+        store.recordTyped(url: "https://shorty.test", profile: nil)
+        check(!listed("crabrowser").contains(hop), "a typed address that only sent the page on isn't listed")
+        check(listed("shorty").contains("https://shorty.test/"), "a site's own address typed is")
+        store.recordVisit(url: hop, title: "Redirect Notice", profile: nil)
+        check(listed("crabrowser").contains(hop), "the address is listed once it was a page")
     }
 
     @MainActor

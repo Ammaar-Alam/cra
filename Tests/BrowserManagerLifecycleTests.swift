@@ -477,6 +477,7 @@ enum BrowserManagerLifecycleTests {
         reuseExistingTabsCase()
         commandPeriodFromPageCase()
         mainDocumentLoadingCase()
+        historyVisitCase()
         await quitHistoryCase()
         fullscreenVideoOwnSpaceCase()
         downloadSourceAdoptionCase()
@@ -2686,6 +2687,31 @@ enum BrowserManagerLifecycleTests {
         await drainMainQueue()
         clock.advance(by: 1)
         expect(saves == 1 && pages.allSatisfy { !$0.hasPending("Cra.getHistory") }, "late replies never save or complete twice")
+        manager.closeAll()
+    }
+
+    // promise: #2928
+    /// A tab's page that sent it on, or that answered with an error, leaves no visit; the page it went to does.
+    @MainActor
+    private static func historyVisitCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let hop = "https://wrapper.test/url?q=article", article = "https://example.test/article-2928"
+        let browser = manager.ensureRuntime(for: store.createTab(url: hop).id)!.browser
+        manager.browser(browser, didFinishLoadingURL: hop, title: "", statusCode: 200)
+        expect(store.visits == [hop], "set up: the wrapper's load ended before it sent the tab on")
+        manager.browser(browser, pageSentOnFromURL: hop)
+        expect(store.visits.isEmpty, "a page that sent the tab on is no visit")
+        manager.browser(browser, didFinishLoadingURL: article, title: "Article", statusCode: 200)
+        expect(store.visits == [article], "the page it went to is")
+        manager.browser(browser, pageSentOnFromURL: hop)
+        expect(store.visits == [article], "one sent on before its load ended takes no other page's visit")
+        manager.browser(browser, didFinishLoadingURL: article, title: "Not found", statusCode: 404)
+        expect(store.visits == [article], "an error adds none to a page visited before")
+        manager.browser(browser, pageSentOnFromURL: article)
+        expect(store.visits == [article], "and an error page sent on takes back no earlier visit")
+        manager.browser(browser, didFinishLoadingURL: hop, title: "Error", statusCode: 503)
+        expect(store.visits == [article], "an address that only answered with an error isn't one")
         manager.closeAll()
     }
 

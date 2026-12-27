@@ -200,6 +200,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// What the page asked for and nobody answered yet, the first one's card up while the page is in sight (#371).
     var permissionRequests: [PermissionRequest] = []
     var favicon: NSImage?
+    /// The address of the page's visit in Cra's history, until the page sends the window on (HistoryVisits, #2928).
+    var savedVisit: String?
     var promoted = false
     /// The Peek goes because it expands into a tab: the page bounces in its card as it lands (#1827).
     var expandsIntoTab = false

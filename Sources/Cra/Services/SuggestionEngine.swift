@@ -1043,7 +1043,7 @@ final class SuggestionEngine {
             let text = Self.score(query, rows[n].1, url: h.url)
             guard text > 0 else { return }
             if recordHits { hits.append(n) }
-            guard !openURLs.contains(h.url) || h.url == edited else { return }
+            guard h.url == edited || (!openURLs.contains(h.url) && h.listsAsPage) else { return }
             var score = text * 0.8
             if score < 30 { return }
             let key = rows[n].1

@@ -59,6 +59,8 @@ final class TabRuntime {
     var askOnPageAwaitsLoad = false
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
+    /// The address of the page's visit in Cra's history, until the page sends the tab on (HistoryVisits, #2928).
+    var savedVisit: String?
     /// Whether the document showing now reported a title since it started (PageTitleAfterLoad, #1560).
     var titleSinceDocumentStarted = true
     /// Whether a title the page sets now names the tab: not the error page's (ErrorPageTitle).
@@ -3018,6 +3020,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
               rt.historyTitle.movedWithinPage(to: url, replaced: replaced, at: clock.now) else { return }
         // The document's title until the page sets the new page's, as Chromium's entry keeps it.
         store.recordVisit(url: url, title: browser.currentTitle, profile: store.profileID(item: id))
+        rt.savedVisit = url
+    }
+
+    /// The page only sent the tab on (a link wrapper's script): its visit, if its load had ended by then, was none (#2928).
+    func browser(_ browser: CraBrowser, pageSentOnFromURL url: String) {
+        guard let id = tabID(of: browser), let rt = runtimes[id], rt.savedVisit == url else { return }
+        rt.savedVisit = nil
+        store.takeBackVisit(url: url)
     }
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
@@ -3054,7 +3064,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         if url.hasPrefix("chrome://settings") { watchClearBrowsingData(browser, item: id) }
         Self.watchDeletedPages(browser, store: store)
+        runtimes[id]?.savedVisit = nil
+        guard HistoryVisits.counts(statusCode: statusCode) else { return }
         store.recordVisit(url: url, title: title.isEmpty ? (store.item(id)?.tab?.savedTitle ?? "") : title, profile: store.profileID(item: id))
+        runtimes[id]?.savedVisit = url
     }
 
     /// A page that loaded without reporting a title names the tab by its own `document.title` (#1560): one without a

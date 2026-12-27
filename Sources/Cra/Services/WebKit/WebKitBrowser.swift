@@ -36,6 +36,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     /// The page's own navigation to another app's address asks once per load (decidePolicyFor).
     private var appRedirects = AppLinks.RedirectGuard()
     private var lastStatus = 0
+    /// The page a navigation under way leaves, at the address it has in the back list.
+    private var leaving: String?
     private var lastLoadingState: [Bool] = []
     private var observations: [NSKeyValueObservation] = []
     private var observesPlayingAudio = false
@@ -583,6 +585,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         starts += 1
+        leaving = webView.backForwardList.currentItem?.url.absoluteString
         failedURL = nil
         setCommitted(false)
     }
@@ -590,6 +593,13 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         appRedirects.pageLoaded()
         setCommitted(true)
+        // The page left is in neither list: its script put this one in its place (location.replace, a refresh at once).
+        let list = webView.backForwardList
+        if let from = leaving, from != webView.url?.absoluteString,
+           !(list.backList + list.forwardList).contains(where: { $0.url.absoluteString == from }) {
+            delegate?.browser?(self, pageSentOnFromURL: from)
+        }
+        leaving = nil
         // The new page took every frame's link with it, whether or not their scripts' pagehide got here.
         if let url = hover.pageCommitted() { delegate?.browser(self, didChangeStatusMessage: url) }
     }
