@@ -102,10 +102,16 @@ extension LiveFolderPluginConfiguration {
 
     /// The origins a refresh may ask. A folder saves its plugin's origins when it's made; when an update of Cra gives
     /// one of its own plugins another site (Documents: Notion, #1918), the folders made before get it too. An installed
-    /// plugin keeps what its folder was made with: the user agreed to those sites.
-    public func allowedOrigins(_ manifest: LiveFolderPluginManifest, bundled: Bool) -> [String] {
-        guard bundled else { return sessionOrigins }
-        return sessionOrigins + manifest.sessionOrigins.filter { !sessionOrigins.contains($0) }
+    /// plugin may use only sites that remain in both its current setup and the consent saved with the folder.
+    public func allowedOrigins(_ manifest: LiveFolderPluginManifest, bundled: Bool) throws -> [String] {
+        if bundled {
+            return sessionOrigins + manifest.sessionOrigins.filter { !sessionOrigins.contains($0) }
+        }
+        let current = Set(try Self.origins(for: manifest, settings: settings).map { try LiveFolderSessionOrigin($0) })
+        return sessionOrigins.filter { origin in
+            guard let normalized = try? LiveFolderSessionOrigin(origin) else { return false }
+            return current.contains(normalized)
+        }
     }
 
     /// Whether a refresh asks the plugin for its sign-in link and labels first. Once they're known a routine poll skips

@@ -220,10 +220,24 @@ struct LiveFolderPluginTests {
     func aBundledPluginsOlderFoldersGetItsNewSites() throws {
         let manifest = try postingManifest(nil)
         let old = LiveFolderPluginConfiguration(id: "cra.documents", settings: [:], filters: ["docs"], sessionOrigins: ["https://drive.google.com"])
-        #expect(old.allowedOrigins(manifest, bundled: true) == ["https://drive.google.com", "https://app.notion.com"])
-        #expect(old.allowedOrigins(manifest, bundled: false) == ["https://drive.google.com"])
+        #expect(try old.allowedOrigins(manifest, bundled: true) == ["https://drive.google.com", "https://app.notion.com"])
+        #expect(try old.allowedOrigins(manifest, bundled: false) == ["https://drive.google.com"])
         let server = LiveFolderPluginConfiguration(id: "cra.jira", settings: [:], filters: [], sessionOrigins: ["https://jira.example.test"])
-        #expect(server.allowedOrigins(manifest, bundled: true).first == "https://jira.example.test")
+        #expect(try server.allowedOrigins(manifest, bundled: true).first == "https://jira.example.test")
+    }
+
+    @Test func anInstalledPluginGetsOnlyOriginsInBothTheReceiptAndCurrentSetup() throws {
+        let manifest = manifest(version: "2", origins: ["https://kept.example", "https://new.example"])
+        let folder = LiveFolderPluginConfiguration(id: "example", settings: [:], filters: [], sessionOrigins: ["https://old.example", "https://kept.example"])
+        #expect(try folder.allowedOrigins(manifest, bundled: false) == ["https://kept.example"])
+    }
+
+    @Test func anInstalledPluginWithBrokenSetupGetsNoOrigins() throws {
+        let manifest = manifest(version: "2", origins: [], setting: "server")
+        let folder = LiveFolderPluginConfiguration(id: "example", settings: [:], filters: [], sessionOrigins: ["https://old.example"])
+        #expect(throws: LiveFolderPluginError.invalidManifest("Missing session address")) {
+            try folder.allowedOrigins(manifest, bundled: false)
+        }
     }
 
     /// A routine poll skips the plugin's sign-in call once its link and labels are known (PR #2027); a forced refresh,

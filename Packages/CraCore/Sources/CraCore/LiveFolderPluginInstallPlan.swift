@@ -1,12 +1,26 @@
 import Foundation
 
+public struct LiveFolderPluginUpdate: Equatable, Sendable {
+    public let addedOrigins: [String]
+    public let sessionOrigins: [UUID: [String]]
+    public let installedManifest: LiveFolderPluginManifest
+    public let installingManifest: LiveFolderPluginManifest
+
+    public init(addedOrigins: [String], sessionOrigins: [UUID: [String]],
+                installedManifest: LiveFolderPluginManifest, installingManifest: LiveFolderPluginManifest) {
+        self.addedOrigins = addedOrigins
+        self.sessionOrigins = sessionOrigins
+        self.installedManifest = installedManifest
+        self.installingManifest = installingManifest
+    }
+}
+
 /// What adding a plugin ZIP does when a plugin with the same `id` may already be installed.
 public enum LiveFolderPluginInstallPlan: Equatable, Sendable {
     /// No plugin with this `id` is installed.
     case install
-    /// The ZIP is a newer version of the installed plugin. `addedOrigins` are the session origins it asks for that the
-    /// installed version didn't have, written as the new manifest writes them.
-    case update(addedOrigins: [String])
+    /// The ZIP is a newer version of the installed plugin.
+    case update(LiveFolderPluginUpdate)
     /// The installed plugin ships with Cra.
     case builtIn
     case sameVersion
@@ -16,8 +30,11 @@ public enum LiveFolderPluginInstallPlan: Equatable, Sendable {
     /// The new version asks for a setup value the installed one doesn't, so the folders made from the installed one
     /// have no value for it.
     case setupChanged
+    /// At least one existing folder has no valid value for the setup address the new version requires.
+    case folderSetupInvalid
 
-    public init(installing new: LiveFolderPluginManifest, installed: LiveFolderPluginManifest?, installedIsBuiltIn: Bool) {
+    public init(installing new: LiveFolderPluginManifest, installed: LiveFolderPluginManifest?,
+                installedIsBuiltIn: Bool, folders: [UUID: LiveFolderPluginConfiguration] = [:]) {
         guard let installed else {
             self = .install
             return
@@ -34,7 +51,7 @@ public enum LiveFolderPluginInstallPlan: Equatable, Sendable {
             if new.sessionSetting != nil, new.sessionSetting != installed.sessionSetting {
                 self = .setupChanged
             } else {
-                self = .update(addedOrigins: Self.addedOrigins(new: new.sessionOrigins, installed: installed.sessionOrigins))
+                self = Self.updatePlan(installing: new, installed: installed, folders: folders)
             }
         }
     }
@@ -70,6 +87,8 @@ public enum LiveFolderPluginInstallPlan: Equatable, Sendable {
             return (title, L10n.tr("Cra can’t tell whether version \(version) of “\(name)” is newer than the installed \(installedVersion). To use it anyway, remove the plugin, then add this version."))
         case .setupChanged:
             return (title, L10n.tr("Version \(version) sets up its folders differently, so your current “\(name)” folders wouldn’t work with it. To use it, delete those folders, remove the plugin, add version \(version), and create the folders again."))
+        case .folderSetupInvalid:
+            return (title, L10n.tr("Version \(version) can’t use one or more current “\(name)” folders because their setup address is missing or invalid. Fix or delete those folders, then add the plugin again."))
         }
     }
 
@@ -82,6 +101,40 @@ public enum LiveFolderPluginInstallPlan: Equatable, Sendable {
         return numbers
     }
 
+    private static func updatePlan(installing new: LiveFolderPluginManifest, installed: LiveFolderPluginManifest,
+                                   folders: [UUID: LiveFolderPluginConfiguration]) -> Self {
+        let matching = folders.filter { $0.value.id == new.id }
+        guard !matching.isEmpty else {
+            return .update(LiveFolderPluginUpdate(
+                addedOrigins: addedOrigins(new: new.sessionOrigins, installed: installed.sessionOrigins),
+                sessionOrigins: [:], installedManifest: installed, installingManifest: new))
+        }
+
+        var targetOrigins: [UUID: [String]] = [:]
+        for (id, folder) in matching {
+            guard let origins = try? LiveFolderPluginConfiguration.origins(for: new, settings: folder.settings) else {
+                return .folderSetupInvalid
+            }
+            targetOrigins[id] = origins
+        }
+
+        let manifestOrigins = uniqueOrigins(new.sessionOrigins)
+        let manifestSet = Set(manifestOrigins.compactMap { try? LiveFolderSessionOrigin($0) })
+        let settingOrigins = uniqueOrigins(targetOrigins.values.flatMap { $0 }.filter {
+            guard let origin = try? LiveFolderSessionOrigin($0) else { return false }
+            return !manifestSet.contains(origin)
+        }).compactMap { LiveFolderPluginConfiguration.normalizedAddress($0) }.sorted()
+        let candidates = manifestOrigins + settingOrigins
+        let added = candidates.filter { candidate in
+            guard let origin = try? LiveFolderSessionOrigin(candidate) else { return false }
+            return matching.values.contains { folder in
+                !Set(folder.sessionOrigins.compactMap { try? LiveFolderSessionOrigin($0) }).contains(origin)
+            }
+        }
+        return .update(LiveFolderPluginUpdate(addedOrigins: added, sessionOrigins: targetOrigins,
+                                              installedManifest: installed, installingManifest: new))
+    }
+
     private static func addedOrigins(new: [String], installed: [String]) -> [String] {
         var known = Set(installed.compactMap { try? LiveFolderSessionOrigin($0) })
         var added: [String] = []
@@ -90,5 +143,13 @@ public enum LiveFolderPluginInstallPlan: Equatable, Sendable {
             added.append(origin)
         }
         return added
+    }
+
+    private static func uniqueOrigins(_ origins: [String]) -> [String] {
+        var known = Set<LiveFolderSessionOrigin>()
+        return origins.filter { origin in
+            guard let normalized = try? LiveFolderSessionOrigin(origin) else { return false }
+            return known.insert(normalized).inserted
+        }
     }
 }
