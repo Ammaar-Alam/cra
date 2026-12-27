@@ -305,14 +305,4 @@ public enum LiveFolderPluginInstaller {
 
         if let firstError { throw firstError }
     }
-
-    /// Swaps an installed live folder plugin directory in one operation.
-    public static func replace(
-        installed: URL,
-        with source: URL,
-        move: @escaping (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }
-    ) throws {
-        let replacement = try beginReplacing(installed: installed, with: source, move: move)
-        replacement.commit()
-    }
 }

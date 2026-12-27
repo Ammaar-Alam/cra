@@ -1,6 +1,28 @@
 import Foundation
 import CraCore
 
+struct LiveFolderPluginInstallConfirmation: Equatable {
+    let decision: LiveFolderPluginInstallPlan
+    let installing: LiveFolderPluginPackage
+    let installed: LiveFolderPluginPackage?
+
+    init(
+        installingAt installingDirectory: URL,
+        installedAt installedDirectory: URL?,
+        installedIsBuiltIn: Bool,
+        folders: [UUID: LiveFolderPluginConfiguration]
+    ) throws {
+        installing = try LiveFolderPluginPackage(directory: installingDirectory)
+        installed = try installedDirectory.map(LiveFolderPluginPackage.init(directory:))
+        decision = LiveFolderPluginInstallPlan(
+            installing: installing.manifest,
+            installed: installed?.manifest,
+            installedIsBuiltIn: installedIsBuiltIn,
+            folders: folders
+        )
+    }
+}
+
 struct LiveFolderPluginUpdateJournal: Codable, Equatable {
     let pluginID: String
     let installedDirectory: URL

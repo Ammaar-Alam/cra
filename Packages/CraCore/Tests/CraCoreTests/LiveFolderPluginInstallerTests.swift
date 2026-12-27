@@ -133,7 +133,7 @@ struct LiveFolderPluginInstallerTests {
         var calls = 0
 
         #expect(throws: (any Error).self) {
-            try LiveFolderPluginInstaller.replace(installed: fixture.installed, with: fixture.source, move: { from, to in
+            try LiveFolderPluginInstaller.beginReplacing(installed: fixture.installed, with: fixture.source, move: { from, to in
                 calls += 1
                 if to == fixture.installed && from.lastPathComponent.hasPrefix(".install-") {
                     throw CocoaError(.fileWriteUnknown)
@@ -152,7 +152,7 @@ struct LiveFolderPluginInstallerTests {
         defer { fixture.remove() }
 
         #expect(throws: (any Error).self) {
-            try LiveFolderPluginInstaller.replace(installed: fixture.installed, with: fixture.source, move: { _, _ in
+            try LiveFolderPluginInstaller.beginReplacing(installed: fixture.installed, with: fixture.source, move: { _, _ in
                 throw CocoaError(.fileWriteUnknown)
             })
         }
@@ -166,7 +166,7 @@ struct LiveFolderPluginInstallerTests {
         defer { fixture.remove() }
 
         #expect(throws: (any Error).self) {
-            try LiveFolderPluginInstaller.replace(installed: fixture.installed, with: fixture.source.appendingPathComponent("missing"))
+            try LiveFolderPluginInstaller.beginReplacing(installed: fixture.installed, with: fixture.source.appendingPathComponent("missing"))
         }
 
         #expect(try fixture.text(of: fixture.installed) == "old")
@@ -344,7 +344,7 @@ struct LiveFolderPluginInstallerTests {
         var calls = 0
 
         do {
-            try LiveFolderPluginInstaller.replace(installed: fixture.installed, with: fixture.source, move: { from, to in
+            try LiveFolderPluginInstaller.beginReplacing(installed: fixture.installed, with: fixture.source, move: { from, to in
                 calls += 1
                 if calls == 2 { throw CocoaError(.fileWriteUnknown) }  // the new version in
                 if calls == 3 { throw CocoaError(.fileWriteNoPermission) }  // the old version back

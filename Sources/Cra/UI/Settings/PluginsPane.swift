@@ -74,15 +74,19 @@ struct PluginsPane: View {
                 do {
                     let archive = try await Task.detached { try LiveFolderPluginArchive(url: url) }.value
                     let package = archive.package
-                    let plan = registry.plan(for: package)
-                    switch plan {
+                    let confirmation = try registry.plan(for: package)
+                    switch confirmation.decision {
                     case .install:
                         confirmInstall(archive, over: window)
-                    case .update(let addedOrigins):
-                        confirmUpdate(archive, plan: plan, addedOrigins: addedOrigins, over: window)
+                    case .update(let update):
+                        confirmUpdate(archive, confirmation: confirmation, addedOrigins: update.addedOrigins, over: window)
                     default:
-                        let installedVersion = registry.packages.first { $0.manifest.id == package.manifest.id }?.manifest.version ?? ""
-                        error = plan.refusal(name: package.manifest.name, version: package.manifest.version, installedVersion: installedVersion)?.message
+                        let installedVersion = confirmation.installed?.manifest.version ?? ""
+                        error = confirmation.decision.refusal(
+                            name: package.manifest.name,
+                            version: package.manifest.version,
+                            installedVersion: installedVersion
+                        )?.message
                         preparing = false
                     }
                 } catch {
@@ -114,8 +118,13 @@ struct PluginsPane: View {
     }
 
     /// Asks before replacing the installed plugin; only the sites the new version adds are listed, since the user has already accepted the others.
-    /// The store updates only while `plan`, the plan the dialog shows, still holds.
-    private func confirmUpdate(_ archive: LiveFolderPluginArchive, plan: LiveFolderPluginInstallPlan, addedOrigins: [String], over window: NSWindow) {
+    /// The store updates only while `confirmation`, the packages and decision the dialog shows, still holds.
+    private func confirmUpdate(
+        _ archive: LiveFolderPluginArchive,
+        confirmation: LiveFolderPluginInstallConfirmation,
+        addedOrigins: [String],
+        over window: NSWindow
+    ) {
         let package = archive.package
         let message = addedOrigins.isEmpty
             ? L10n.tr("Its folders and settings stay.")
@@ -125,7 +134,7 @@ struct PluginsPane: View {
             guard result == .alertFirstButtonReturn else { preparing = false; return }
             Task {
                 defer { preparing = false }
-                do { try await registry.update(archive.package.directory, confirmed: plan); error = nil }
+                do { try await registry.update(archive.package.directory, confirmed: confirmation); error = nil }
                 catch { self.error = error.localizedDescription }
             }
         }
