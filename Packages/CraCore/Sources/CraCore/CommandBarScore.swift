@@ -2,9 +2,8 @@ import Foundation
 
 /// How well typed text matches a tab, an archived tab or a visited page in the command bar (GitHub #617).
 /// The same rules SuggestionEngine had; at 5,000 tabs they ran on Swift strings, grapheme by grapheme,
-/// and scoring alone took about 16 ms a keystroke. An ASCII query against ASCII text (nearly every title
-/// and address) is now matched on its UTF-8 bytes, which gives the same answer; anything else still goes
-/// through String.
+/// and scoring alone took about 16 ms a keystroke. Match ASCII on UTF-8 bytes where they give the
+/// same answer, leaving matches at a Unicode boundary to String.
 public enum CommandBarScore {
     /// One row's text, prepared once per bar opening.
     public struct Key: Sendable {
@@ -285,24 +284,30 @@ public enum CommandBarScore {
         return withUTF8(text) { tBuf in q.withUnsafeBufferPointer { fuzzy($0, in: tBuf) } }
     }
 
-    private static func titleScoreAscii(_ qb: [UInt8], allWordBytes: Bool, title: String) -> Double {
-        if qb.isEmpty { return 100 }
-        return withUTF8(title) { tBuf in
-            qb.withUnsafeBufferPointer { qBuf in
-                if let first = findBytes(tBuf, from: 0, qBuf) {
-                    if first == 0 { return 100 }
-                    if allWordBytes {
-                        var idx = first
-                        while true {
-                            if !isWordByte(tBuf[idx - 1]) { return 85 }
-                            guard let next = findBytes(tBuf, from: idx + 1, qBuf) else { break }
-                            idx = next
-                        }
+    /// An accent elsewhere in the title needn't send every hit through String. Return nil when
+    /// a match or its preceding word boundary might be part of a larger Character.
+    private static func titleScoreAscii(_ query: Query, _ key: Key) -> Double? {
+        if query.bytes.isEmpty { return 100 }
+        return withUTF8(key.nfcTitle) { title in
+            query.bytes.withUnsafeBufferPointer { bytes in
+                var start = 0
+                while let i = findBytes(title, from: start, bytes) {
+                    if !key.titleAscii {
+                        // A mark can extend the last character. A Unicode prefix can join either
+                        // the first character or the one immediately before it (the word test).
+                        let end = i + bytes.count
+                        if end < title.count && title[end] >= 0x80 { return nil }
+                        if i > 0 && title[i - 1] >= 0x80 { return nil }
+                        if i > 1 && title[i - 2] >= 0x80 { return nil }
                     }
-                    return 65
+                    if i == 0 { return 100 }
+                    if !query.allWordBytes { return 65 }
+                    if !isWordByte(title[i - 1]) { return 85 }
+                    start = i + 1
                 }
-                if let f = fuzzy(qBuf, in: tBuf) { return 25 + 25 * f }
-                return 0
+                if start > 0 { return 65 }
+                guard let f = fuzzy(bytes, in: title) else { return 0 }
+                return key.titleAscii ? 25 + 25 * f : nil
             }
         }
     }
@@ -357,17 +362,9 @@ public enum CommandBarScore {
             return score
         }
 
-        if key.titleAscii {
-            score = titleScoreAscii(qb, allWordBytes: query.allWordBytes, title: key.title)
-        } else {
-            let q = query.text
-            let nfcTitle = key.nfcTitle
-            let inTitle = containsUTF8(nfcTitle, qb)
-            if inTitle, key.title.hasPrefix(q) { score = 100 }
-            else if inTitle, key.words.contains(where: { $0.hasPrefix(q) }) { score = 85 }
-            else if inTitle, key.title.contains(q) { score = 65 }
-            else if fuzzyUTF8(qb, in: nfcTitle) != nil, let f = fuzzy(q, in: key.title) { score = 25 + 25 * f }
-        }
+        guard let titleScore = titleScoreAscii(query, key) else { return unicodeScore(query, key) }
+        if titleScore == 100 { return titleScore }
+        score = titleScore
 
         let hostMatched: Bool
         if key.hostAscii {

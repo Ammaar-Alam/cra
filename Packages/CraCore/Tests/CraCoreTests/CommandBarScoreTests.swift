@@ -54,6 +54,16 @@ struct CommandBarScoreTests {
         }
     }
 
+    @Test func asciiHitsInsideUnicodeTitlesKeepTheirCharacterAndWordBoundaries() {
+        for title in ["atelier | équipe", "déjà mon atelier", "étéatelier", "méta atelier", "xa atelier",
+                      "éa a", "q\u{303}abc", "a\u{FE0F}b", "🇫🇷atelier", "é a…t…e", "café\r\natelier", "\u{0600}ab"] {
+            let row = key(title, "example.org/path", "example.org")
+            for q in ["a", "at", "ate", "atelier", "ta", "b", "ab", "q", "é", "a a", "m-", "exa", "path"] {
+                #expect(CommandBarScore.score(q, row) == CommandBarScore.stringScore(q, row), "\(q) in \(title)")
+            }
+        }
+    }
+
     @Test func knownScores() {
         let k = key("React Hooks Guide - GitHub", "github.com/facebook/react", "www.github.com")
         #expect(CommandBarScore.score("react", k) == 100)
