@@ -1660,7 +1660,13 @@ class PageHost : public TabStripModelObserver {
     }
     // Only a page that opened in front: a background one (an extension's tabs.create with active: false) leaves
     // Chrome's active tab on the page the user is on, which extensions read.
+    base::WeakPtr<content::WebContents> active;
     if (!background) {
+      if (content::WebContents* front = browser_->GetTabStripModel()->GetActiveWebContents(); front && front != page.get()) {
+        active = front->GetWeakPtr();
+      } else if (opener) {
+        active = opener;
+      }
       KeepPlaceholderActive();
     }
     // A page's own pop-up has no visible address yet (renderer-initiated): the one it was opened for.
@@ -1706,6 +1712,15 @@ class PageHost : public TabStripModelObserver {
     if (!host) {
       // Not Cra's to show (blocked, or no page of Cra's opened it): it goes.
       chrome::CloseWebContents(browser_, page.get(), false);
+      // The page that was active is again, unless the app put another one in front: the blank page stayed active, so
+      // extensions saw it as the tab in use and Chrome's own pages found no tab behind them (crash-new-tab-page-customize).
+      if (active && placeholder_ && browser_) {
+        TabStripModel* tabs = browser_->GetTabStripModel();
+        int index = tabs->GetIndexOfWebContents(active.get());
+        if (index != TabStripModel::kNoTab && tabs->GetActiveWebContents() == placeholder_.get()) {
+          tabs->ActivateTabAt(index);
+        }
+      }
       return;
     }
     [host adoptContents:page.get()];

@@ -171,7 +171,9 @@
 #   helper-framework-gone <suffix>  runs the engine's "Cra Helper (<suffix>)" as a renderer (--type=renderer) while its
 #                               framework's versioned folder has lost its ICU data, as when Cra.app is replaced under
 #                               a helper that is starting (crash-helper-app-replaced); fails unless it exits in 10 s
-#                               without a signal. The scenario runs its own copy of the app, as replace-app does
+#                               without a signal. The scenario runs its own copy of the app, as replace-app does. With
+#                               `folder` at the end the whole folder goes, right after the helper loaded the framework
+#                               (scripts/helper-folder-gone); not for the Aperitif helpers, which load it before main
 #   second-launch <address>     starts Cra's binary again on the scenario's own data folder with <address>, as `open -n --args`
 #                               and a launcher do; fails unless that one ends by itself within 15 s, without an error
 #   app-framework-gone          starts a second Cra from the scenario's copy (a data folder of its own) while the
@@ -1257,18 +1259,33 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         [ "$hs" -eq 0 ] || problem "the second launch exited $hs"
       fi ;;
     helper-framework-gone)
-      helper="Cra Helper (${line#helper-framework-gone })"
+      suffix="${line#helper-framework-gone }"; whole=
+      case "$suffix" in *" folder") suffix="${suffix% folder}"; whole=1 ;; esac
+      helper="Cra Helper ($suffix)"
       version="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current"
       exe="$version/Helpers/$helper.app/Contents/MacOS/$helper"
       icu="$version/Resources/icudtl.dat"
+      if [ -n "$whole" ]; then
+        helper gone.dylib gone-build.log "$ROOT/scripts/helper-folder-gone/gone.c" clang -dynamiclib -arch arm64 -arch x86_64
+        # The path without the Current link: that is what goes.
+        version="$(cd "$version" && pwd -P)"; exe="$version/Helpers/$helper.app/Contents/MacOS/$helper"
+      fi
       if [ ! -x "$exe" ] || [ ! -f "$icu" ]; then problem "no $helper or ICU data in the engine"
+      elif [ -n "$whole" ] && [ ! -f "$OUT/gone.dylib" ]; then problem "gone.dylib did not build (gone-build.log)"
       else
-        mv "$icu" "$icu.gone"
-        "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+        if [ -n "$whole" ]; then
+          CRA_TEST_GONE_FROM="$version" CRA_TEST_GONE_TO="$version.gone" DYLD_INSERT_LIBRARIES="$OUT/gone.dylib" \
+            "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+        else
+          mv "$icu" "$icu.gone"
+          "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+        fi
         for _ in $(seq 1 50); do kill -0 "$hp" 2>/dev/null || break; sleep 0.2; done
         if kill -0 "$hp" 2>/dev/null; then kill -9 "$hp" 2>/dev/null; wait "$hp" 2>/dev/null; hs=-1; else wait "$hp"; hs=$?; fi
-        mv "$icu.gone" "$icu"
-        echo "  $helper with its framework gone: exit $hs"
+        if [ -z "$whole" ]; then mv "$icu.gone" "$icu"
+        elif [ -d "$version.gone" ]; then mv "$version.gone" "$version"
+        else problem "$helper kept its folder (gone.dylib not loaded: a hardened build?)"; fi
+        echo "  $helper with its framework ${whole:+folder }gone: exit $hs"
         if [ "$hs" -lt 0 ]; then problem "$helper with its framework gone still runs after 10 s"
         elif [ "$hs" -gt 128 ]; then problem "$helper with its framework gone ended on signal $((hs - 128))"
         fi
