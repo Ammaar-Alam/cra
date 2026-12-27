@@ -3358,6 +3358,7 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   `FavoriteTileModel.cells` + `FavoriteTileMetrics.cut` (an even-odd mask, dropped while the split is open), a
   click opens the split on the pressed pane, the tooltip names the hovered pane, the menu is the split row's with
   "Remove from Favorites" first. Not seen in Arc: the open split's icons (offline Arc had no favicons).
+  A split with an icon of its own (Change Icon…) is one uncut tile with that icon, as its row; not compared with Arc.
 
 ### Folder previews (Arc 1.171, 31 Oct 2026, Swift metadata + offline Arc, 120 fps recordings)
 - [O static] `Previews.FolderPreviewState { itemID, title, allPossibleChildren: [FolderPreviewItem] }`,
