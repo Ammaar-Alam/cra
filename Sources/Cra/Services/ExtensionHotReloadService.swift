@@ -84,7 +84,9 @@ final class FSEventDirectoryWatcher: FileSystemWatching {
         }
         closedir(dir)
 
-        let box = CallbackBox(root: key, onChange: onChange, onRootRemoved: onRootRemoved)
+        // FSEvents names files by their real path: compared with the folder as picked, one reached through a symlink
+        // (~/code on another disk) would never reload.
+        let box = CallbackBox(root: HotReloadSyncLimits.realPath(key), onChange: onChange, onRootRemoved: onRootRemoved)
         var context = FSEventStreamContext(
             version: 0,
             info: Unmanaged.passUnretained(box).toOpaque(),
@@ -173,6 +175,11 @@ final class ExtensionHotReloadService {
         _shared?.stopAll()
     }
 
+    /// One at a time: turned off and on again during a reload, two of them would write the same staging folder.
+    nonisolated static let fileQueue = DispatchQueue(label: "dk.kildahl.cra.extension-hot-reload.files", qos: .userInitiated)
+
+    /// Reloads that went through since launch, by extension (cra://debug?extensionAutoReload=).
+    @ObservationIgnored private(set) var reloadCounts: [String: Int] = [:]
     private(set) var config: ExtensionHotReloadConfig
     private(set) var statuses: [String: HotReloadStatus] = [:]
 
@@ -187,13 +194,15 @@ final class ExtensionHotReloadService {
     @ObservationIgnored private var coalescers: [String: HotReloadCoalescer] = [:]
     @ObservationIgnored private var pendingDebounces: [String: ScheduledWork] = [:]
     @ObservationIgnored private var watchedPaths: [String: String] = [:]
+    /// The source folder as the last reload found it, loaded or refused: an event that leaves it so is no edit.
+    @ObservationIgnored private var lastTried: [String: HotReloadSyncLimits.Snapshot] = [:]
 
     init(watcher: FileSystemWatching? = nil,
          engine: ExtensionHotReloadEngine? = nil,
          scheduler: Scheduler? = nil,
          storeProvider: @escaping @MainActor () -> ExtensionStore = { ExtensionStore.shared },
          profilesProvider: @escaping @MainActor () -> [String] = { ExtensionStore.profileFolders },
-         backgroundRunner: @escaping (@escaping @Sendable () -> Void) -> Void = { DispatchQueue.global(qos: .userInitiated).async(execute: $0) },
+         backgroundRunner: @escaping (@escaping @Sendable () -> Void) -> Void = { ExtensionHotReloadService.fileQueue.async(execute: $0) },
          deliverOnMain: @escaping (@escaping @MainActor () -> Void) -> Void = { block in DispatchQueue.main.async { MainActor.assumeIsolated { block() } } },
          debounceInterval: TimeInterval = HotReloadCoalescer.defaultDebounceInterval) {
         self.watcher = watcher ?? FSEventDirectoryWatcher()
@@ -247,7 +256,7 @@ extension ExtensionHotReloadService {
             ExtensionStore.saveHotReloadConfig(config)
         }
         if enabled {
-            startWatching(id: entry.extensionID, sourcePath: kind.sourcePath)
+            startWatching(id: entry.extensionID, kind: kind)
         } else {
             stopWatching(id: entry.extensionID, clearStatus: true)
         }
@@ -274,7 +283,7 @@ extension ExtensionHotReloadService {
         for (id, item) in config.entries where item.enabled {
             let norm = HotReloadSyncLimits.normalizedPath(item.kind.sourcePath)
             if watchedPaths[id] != norm {
-                startWatching(id: id, sourcePath: norm)
+                startWatching(id: id, kind: item.kind)
             }
         }
     }
@@ -284,6 +293,7 @@ extension ExtensionHotReloadService {
         pendingDebounces.removeAll()
         coalescers.removeAll()
         watchedPaths.removeAll()
+        lastTried.removeAll()
         watcher.stopAll()
     }
 
@@ -299,9 +309,10 @@ extension ExtensionHotReloadService {
         return nil
     }
 
-    private func startWatching(id: String, sourcePath: String) {
+    private func startWatching(id: String, kind: ExtensionHotReloadConfig.Kind) {
         stopWatching(id: id, clearStatus: false)
-        let norm = HotReloadSyncLimits.normalizedPath(sourcePath)
+        let norm = HotReloadSyncLimits.normalizedPath(kind.sourcePath)
+        defer { if watchedPaths[id] != nil { catchUp(id: id, kind: kind) } }
         // Reuse the existing underlying watch if another extension already watches this exact directory,
         // fanning out events to every extension ID mapped to `norm`.
         if watchedPaths.values.contains(norm) {
@@ -322,6 +333,18 @@ extension ExtensionHotReloadService {
         }
     }
 
+    /// Edits made before the switch was on, or while Cra was closed: Cra's own copy is behind them. One loaded in place
+    /// isn't, as Chromium reads its folder at every start.
+    private func catchUp(id: String, kind: ExtensionHotReloadConfig.Kind) {
+        guard case .unpackedCopy(let source, let folderName) = kind else { return }
+        let copy = ExtensionStore.directory.appendingPathComponent(folderName, isDirectory: true)
+        let deliver = deliverOnMain
+        backgroundRunner { [weak self] in
+            guard !HotReloadSyncLimits.isUpToDate(copy: copy, with: URL(fileURLWithPath: source, isDirectory: true)) else { return }
+            deliver { self?.handleFileEvent(for: id) }
+        }
+    }
+
     private func handleFileEvent(atPath path: String) {
         let ids = watchedPaths.filter { $0.value == path }.map(\.key).sorted()
         for id in ids { handleFileEvent(for: id) }
@@ -336,6 +359,7 @@ extension ExtensionHotReloadService {
         pendingDebounces.removeValue(forKey: id)?.cancel()
         coalescers[id]?.reset()
         coalescers.removeValue(forKey: id)
+        lastTried.removeValue(forKey: id)
         if let path = watchedPaths.removeValue(forKey: id) {
             // Only stop the underlying stream if no other extension watches the exact same directory.
             if !watchedPaths.values.contains(path) {
@@ -386,16 +410,18 @@ extension ExtensionHotReloadService {
         let targetProfiles = profilesProvider().filter { profile in
             entry.isEnabled(inProfile: profile) && engine.isProfileLoaded(ExtensionStore.profilePath(profile))
         }
-        statuses[id] = .reloading
-
         let sourceURL = URL(fileURLWithPath: kind.sourcePath, isDirectory: true)
+        let last = lastTried[id]
         switch kind {
         case .chromeUnpacked:
             let deliver = deliverOnMain
             backgroundRunner { [weak self] in
+                let found = HotReloadSyncLimits.snapshot(of: sourceURL)
+                guard found != last else { return deliver { self?.finishUnchanged(id: id) } }
                 let validation = ManifestSanityCheck.validate(folder: sourceURL)
                 deliver {
                     guard let self else { return }
+                    self.lastTried[id] = found
                     guard self.config.isEnabled(id: id) else {
                         self.finishReload(id: id, status: .idle)
                         return
@@ -418,14 +444,16 @@ extension ExtensionHotReloadService {
             let backupDir = stagingRoot.appendingPathComponent("\(folderName).backup", isDirectory: true)
             let deliver = deliverOnMain
             backgroundRunner { [weak self] in
+                let found = HotReloadSyncLimits.snapshot(of: sourceURL)
+                guard found != last else { return deliver { self?.finishUnchanged(id: id) } }
                 let stageResult = Self.stageAndSwapCopy(source: sourceURL, active: activeDir,
                                                         staging: stagingDir, backup: backupDir)
                 deliver {
                     guard let self else { return }
+                    self.lastTried[id] = found
                     guard self.config.isEnabled(id: id) else {
                         if case .success = stageResult {
-                            Self.restoreBackup(active: activeDir, backup: backupDir,
-                                               stagingRoot: stagingRoot, folderName: folderName)
+                            self.restoreBackup((active: activeDir, backup: backupDir, stagingRoot: stagingRoot, folderName: folderName))
                         }
                         self.finishReload(id: id, status: .idle)
                         return
@@ -454,6 +482,8 @@ extension ExtensionHotReloadService {
         if case .invalid(let reason) = ManifestSanityCheck.validate(folder: source, fileManager: fm) {
             return .failure(reason.message)
         }
+        let removed = StageResult.failure(L10n.tr("The extension was removed."))
+        guard fm.fileExists(atPath: active.path) else { return removed }
         do {
             try fm.createDirectory(at: staging.deletingLastPathComponent(), withIntermediateDirectories: true)
             try HotReloadSyncLimits.copyFiltered(from: source, to: staging, fileManager: fm)
@@ -462,9 +492,12 @@ extension ExtensionHotReloadService {
                 return .failure(reason.message)
             }
             try? fm.removeItem(at: backup)
-            if fm.fileExists(atPath: active.path) {
-                try fm.moveItem(at: active, to: backup)
+            // Removed from Cra while it was copied: putting the new copy in place would bring it back.
+            guard fm.fileExists(atPath: active.path) else {
+                try? fm.removeItem(at: staging)
+                return removed
             }
+            try fm.moveItem(at: active, to: backup)
             do {
                 try fm.moveItem(at: staging, to: active)
             } catch {
@@ -484,25 +517,32 @@ extension ExtensionHotReloadService {
         }
     }
 
-    nonisolated private static func restoreBackup(active: URL, backup: URL, stagingRoot: URL, folderName: String) {
+    /// Puts the version that still runs back. Without a backup there is nothing to put back: the extension was removed
+    /// meanwhile (ExtensionStore.remove takes the backup too).
+    private func restoreBackup(_ rollback: RollbackInfo) {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: backup.path) else { return }
-        let failed = stagingRoot.appendingPathComponent("\(folderName).failed", isDirectory: true)
-        try? fm.removeItem(at: failed)
-        if fm.fileExists(atPath: active.path) {
-            try? fm.moveItem(at: active, to: failed)
+        guard fm.fileExists(atPath: rollback.backup.path) else { return }
+        let failed = rollback.stagingRoot.appendingPathComponent("\(rollback.folderName).failed", isDirectory: true)
+        if fm.fileExists(atPath: rollback.active.path) {
+            try? fm.moveItem(at: rollback.active, to: failed)
         }
-        try? fm.moveItem(at: backup, to: active)
-        try? fm.removeItem(at: failed)
+        try? fm.moveItem(at: rollback.backup, to: rollback.active)
+        delete(failed)
+    }
+
+    /// Off the main thread: a project's folder can hold tens of thousands of files.
+    private func delete(_ folder: URL) {
+        backgroundRunner { try? FileManager.default.removeItem(at: folder) }
     }
 
     private typealias RollbackInfo = (active: URL, backup: URL, stagingRoot: URL, folderName: String)
 
     private func reloadInProfiles(id: String, loadPath: String, commandLine: Bool,
                                   profiles: [String], rollback: RollbackInfo?) {
+        statuses[id] = .reloading
         guard !profiles.isEmpty else {
             // No loaded profile has this extension enabled right now: keep updated files (or backup cleaned) quietly.
-            if let rollback { try? FileManager.default.removeItem(at: rollback.backup) }
+            if let rollback { delete(rollback.backup) }
             storeProvider().reload()
             finishReload(id: id, status: .watching)
             return
@@ -514,9 +554,10 @@ extension ExtensionHotReloadService {
     private func reloadProfileStep(index: Int, succeededProfiles: [String], id: String, loadPath: String,
                                    commandLine: Bool, profiles: [String], rollback: RollbackInfo?) {
         if index >= profiles.count {
-            if let rollback { try? FileManager.default.removeItem(at: rollback.backup) }
+            if let rollback { delete(rollback.backup) }
             storeProvider().reload()
             CraLog.note("extension hot reload \(id): reloaded in \(profiles.joined(separator: ", "))")
+            reloadCounts[id, default: 0] += 1
             finishReload(id: id, status: .reloaded)
             return
         }
@@ -527,8 +568,7 @@ extension ExtensionHotReloadService {
             if let error, !error.isEmpty {
                 CraLog.note("extension hot reload \(id): failed in \(profile) (\(error))")
                 if let rollback {
-                    Self.restoreBackup(active: rollback.active, backup: rollback.backup,
-                                       stagingRoot: rollback.stagingRoot, folderName: rollback.folderName)
+                    self.restoreBackup(rollback)
                     // If an earlier profile already loaded the broken copy, roll it back to the restored backup too.
                     for earlier in succeededProfiles {
                         self.engine.reloadUnpacked(atPath: rollback.active.path, commandLine: commandLine,
@@ -544,11 +584,17 @@ extension ExtensionHotReloadService {
         }
     }
 
+    /// Nothing was edited since the last try, whose outcome the row goes on showing.
+    private func finishUnchanged(id: String) {
+        finishReload(id: id, status: statuses[id] ?? .watching)
+    }
+
     private func finishReload(id: String, status: HotReloadStatus) {
         if config.isEnabled(id: id) {
             statuses[id] = status
         } else {
             statuses.removeValue(forKey: id)
+            lastTried.removeValue(forKey: id)
         }
         var coalescer = coalescers[id] ?? HotReloadCoalescer()
         let action = coalescer.reloadFinished()

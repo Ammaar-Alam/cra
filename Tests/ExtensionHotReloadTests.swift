@@ -161,6 +161,10 @@ enum ExtensionHotReloadTests {
         try testDisableMidReloadCancelsAndRestoresBackup()
         try testSamePathFanOutAndStorePruneAndWebStoreCollision()
         try testFSEventDirectoryWatcherLifecycle()
+        try testFSEventsThroughSymlink()
+        try testRemovedMidReloadStaysRemoved()
+        try testCatchesUpWithEarlierEdits()
+        try testEventWithoutEditReloadsNothing()
 
         print("ExtensionHotReloadTests: \(checks) checks, \(failures.count) failures")
         if !failures.isEmpty { exit(1) }
@@ -325,6 +329,7 @@ enum ExtensionHotReloadTests {
         check(service.status(for: entry) == .reloading, "status is reloading while in-flight")
 
         // Multiple events during in-flight reload coalesce into 1 trailing reload
+        try writeManifest(in: src, name: "Unpacked Ext", version: "1.0.1")
         watcher.emitChange(at: src.path)
         watcher.emitChange(at: src.path)
         engine.flushHeld()
@@ -416,14 +421,17 @@ enum ExtensionHotReloadTests {
         try fm.createDirectory(at: ExtensionStore.hotReloadStagingDirectory, withIntermediateDirectories: true)
         let backup = ExtensionStore.hotReloadStagingDirectory.appendingPathComponent("\(entry.id).backup", isDirectory: true)
         try fm.moveItem(at: entry.url, to: backup)
-        let strayDot = ExtensionStore.directory.appendingPathComponent(".stray-temp", isDirectory: true)
-        try writeManifest(in: strayDot, name: "Stray", version: "1.0")
+        // A build folder can start with a dot (.output): its copy loads as any other.
+        let dotFolder = root.appendingPathComponent(".output", isDirectory: true)
+        try writeManifest(in: dotFolder, name: "Dot Folder", version: "1.0")
+        try store.add(folder: dotFolder)
 
         let loaded = ExtensionStore.loadList(profileIsFree: true)
         check(fm.fileExists(atPath: entry.url.appendingPathComponent("manifest.json").path),
               "loadList recovers missing activeDir from .backup")
         check(loaded.paths.contains(entry.url.path), "recovered extension included in loadList")
-        check(!loaded.paths.contains(where: { $0.contains(".stray-temp") }), "dot-prefixed folders excluded from loadList")
+        check(loaded.paths.contains(where: { $0.hasSuffix("/.output") }), "a folder whose name starts with a dot loads")
+        check(store.entries.contains { $0.name == "Dot Folder" }, "and is listed")
     }
 
     /// Removing extension cleans config & stops watcher; unreadable/deleted source fails gracefully and stops watching.
@@ -599,5 +607,156 @@ enum ExtensionHotReloadTests {
         check(fsWatcher.startWatching(path: dir.path, onChange: {}, onRootRemoved: {}),
               "FSEventDirectoryWatcher restarts cleanly")
         fsWatcher.stopAll()
+    }
+
+    /// Runs the main queue until `done`, at most `seconds`: FSEvents answers within a second, a busy Mac later.
+    static func wait(_ seconds: TimeInterval, until done: () -> Bool) {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while !done(), Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+    }
+
+    /// The real watcher: a source folder reached through a symlink reports its edits (FSEvents names the real path), and
+    /// Chromium's own _metadata folder, written by every load, doesn't count as one.
+    static func testFSEventsThroughSymlink() throws {
+        let fm = FileManager.default
+        let base = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CRA_DATA_DIR"]!, isDirectory: true)
+            .appendingPathComponent("fsevent-link", isDirectory: true)
+        try fm.createDirectory(at: base.appendingPathComponent("real/ext/_metadata"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: base.appendingPathComponent("link").path, withDestinationPath: "real")
+        let real = base.appendingPathComponent("real/ext", isDirectory: true)
+        // Edits from before the watcher started may still be on their way.
+        wait(1) { false }
+        var changes = 0
+        let watcher = FSEventDirectoryWatcher()
+        check(watcher.startWatching(path: base.appendingPathComponent("link/ext").path, onChange: { changes += 1 }, onRootRemoved: {}),
+              "watches a folder through a symlink")
+        wait(1) { false }
+        changes = 0
+        try Data("rules".utf8).write(to: real.appendingPathComponent("_metadata/_ruleset1"))
+        wait(1.5) { changes > 0 }
+        check(changes == 0, "Chromium's _metadata folder isn't an edit")
+        try Data("1".utf8).write(to: real.appendingPathComponent("bg.js"))
+        wait(10) { changes > 0 }
+        check(changes > 0, "an edit under a symlinked path is reported")
+        // A build that starts by deleting its output folder.
+        try fm.removeItem(at: real)
+        wait(1) { false }
+        changes = 0
+        try fm.createDirectory(at: real, withIntermediateDirectories: true)
+        try Data("2".utf8).write(to: real.appendingPathComponent("bg.js"))
+        wait(10) { changes > 0 }
+        check(changes > 0, "a folder deleted and made again is still watched")
+        watcher.stopAll()
+    }
+
+    /// Removed from Cra while its new version is being copied or loaded, an extension doesn't come back.
+    static func testRemovedMidReloadStaysRemoved() throws {
+        let fm = FileManager.default
+        func leftovers() -> [String] { (try? fm.contentsOfDirectory(atPath: ExtensionStore.hotReloadStagingDirectory.path)) ?? [] }
+
+        // While Chromium loads it: the reload then fails, which puts the backup back.
+        let (root, watcher, engine, scheduler, store, service) = try freshEnv("removed-mid-reload")
+        let src = root.appendingPathComponent("gone", isDirectory: true)
+        try writeManifest(in: src, name: "Gone", version: "1.0")
+        try store.add(folder: src)
+        let entry = store.entries.first { $0.name == "Gone" }!
+        service.setEnabled(true, for: entry)
+        try writeManifest(in: src, name: "Gone", version: "1.1")
+        engine.holdCompletions = true
+        engine.handler = { _ in (nil, "Manifest file is missing or unreadable") }
+        watcher.emitChange(at: src.path)
+        scheduler.advance(by: 0.3)
+        check(engine.calls.count == 1, "reload in flight")
+        store.remove(entry)
+        engine.flushHeld()
+        check(!fm.fileExists(atPath: entry.url.path), "removed while Chromium loads it: stays removed")
+        _ = ExtensionStore.loadList(profileIsFree: true)
+        check(!fm.fileExists(atPath: entry.url.path), "and at the next launch")
+        check(leftovers().isEmpty, "nothing left in the staging folder")
+
+        // While its files are copied: the copy isn't put where the removed one was.
+        engine.holdCompletions = false
+        try store.add(folder: src)
+        let again = store.entries.first { $0.name == "Gone" }!
+        service.setEnabled(true, for: again)
+        try writeManifest(in: src, name: "Gone", version: "1.2")
+        watcher.emitChange(at: src.path)
+        try fm.removeItem(at: again.url)
+        let calls = engine.calls.count
+        scheduler.advance(by: 0.3)
+        check(engine.calls.count == calls, "removed while its files are copied: not loaded")
+        check(!fm.fileExists(atPath: again.url.path), "and not put back")
+    }
+
+    /// Turned on, or at the next launch: edits made before then reach Cra's copy without another save. An extension
+    /// that is up to date isn't reloaded, which would look like an update to it at every launch.
+    static func testCatchesUpWithEarlierEdits() throws {
+        let (root, _, engine, scheduler, store, service) = try freshEnv("catch-up")
+        let src = root.appendingPathComponent("behind", isDirectory: true)
+        try writeManifest(in: src, name: "Behind", version: "1.0")
+        try store.add(folder: src)
+        let entry = store.entries.first { $0.name == "Behind" }!
+        service.setEnabled(true, for: entry)
+        scheduler.advance(by: 0.3)
+        check(engine.calls.isEmpty, "an up-to-date copy isn't reloaded")
+        service.setEnabled(false, for: entry)
+        try writeManifest(in: src, name: "Behind", version: "1.0.1")
+        service.setEnabled(true, for: entry)
+        scheduler.advance(by: 0.3)
+        check(engine.calls.count == 1, "turned on: earlier edits are loaded")
+
+        // The next launch, after an edit with Cra closed.
+        service.stopAll()
+        try writeManifest(in: src, name: "Behind", version: "1.0.22")
+        service.startIfNeeded()
+        scheduler.advance(by: 0.3)
+        check(engine.calls.count == 2, "launch: edits made while Cra was closed are loaded")
+        check(store.entries.first { $0.name == "Behind" }?.version == "1.0.22", "with their version")
+        service.stopAll()
+        service.startIfNeeded()
+        scheduler.advance(by: 0.3)
+        check(engine.calls.count == 2, "the launch after that loads nothing again")
+    }
+
+    /// Copying the source clones its files, which macOS reports as a change to each: every reload was followed by the
+    /// next, 380 in two minutes. An event that leaves the folder as the last try found it reloads nothing.
+    static func testEventWithoutEditReloadsNothing() throws {
+        let (root, watcher, engine, scheduler, store, service) = try freshEnv("event-without-edit")
+        let src = root.appendingPathComponent("still", isDirectory: true)
+        try writeManifest(in: src, name: "Still", version: "1.0")
+        try store.add(folder: src)
+        let inPlace = root.appendingPathComponent("in-place", isDirectory: true)
+        let id = "abcdabcdabcdabcdabcdabcdabcdabcd"
+        try writeManifest(in: inPlace, name: "In Place", version: "1.0")
+        try setLiveSettings([id: ["location": 4, "path": inPlace.path]])
+        store.reload()
+        for (name, folder) in [("Still", src), ("In Place", inPlace)] {
+            let entry = store.entries.first { $0.name == name }!
+            service.setEnabled(true, for: entry)
+            func event() { watcher.emitChange(at: folder.path); scheduler.advance(by: 0.3) }
+            try writeManifest(in: folder, name: name, version: "1.0.1")
+            let before = engine.calls.count
+            event(); event(); event()
+            check(engine.calls.count == before + 1, "\(name): one edit, one reload")
+            check(service.status(for: entry) == .reloaded, "\(name): the row still says so")
+
+            // Refused by Chromium: not tried again and again either, until the next save.
+            engine.handler = { _ in (nil, "refused") }
+            try writeManifest(in: folder, name: name, version: "1.0.22")
+            event(); event(); event()
+            check(engine.calls.count == before + 2, "\(name): a refused version is tried once")
+            check(service.status(for: entry) == .failed("refused"), "\(name): and the row still says why")
+            engine.handler = nil
+            try writeManifest(in: folder, name: name, version: "1.0.333")
+            event()
+            check(engine.calls.count == before + 3, "\(name): the next save is loaded")
+        }
+        // A folder that can't be copied (a link out of it) isn't tried again and again: its other files were cloned.
+        try FileManager.default.createSymbolicLink(atPath: src.appendingPathComponent("out").path, withDestinationPath: "/etc/hosts")
+        let still = store.entries.first { $0.name == "Still" }!
+        watcher.emitChange(at: src.path); scheduler.advance(by: 0.3)
+        let first = service.status(for: still)
+        watcher.emitChange(at: src.path); scheduler.advance(by: 0.3)
+        check(first.errorMessage != nil && service.status(for: still) == first, "a link out of the folder: said once")
     }
 }

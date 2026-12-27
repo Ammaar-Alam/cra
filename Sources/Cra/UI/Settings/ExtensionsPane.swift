@@ -200,10 +200,11 @@ struct ExtensionsPane: View {
                             .font(.system(size: Design.TypeSize.caption))
                             .foregroundStyle(.secondary)
                     case .failed(let reason):
-                        Text(L10n.tr("Reload failed — keeping current version: \(reason)"))
+                        Text(L10n.tr("Kept the last version: \(reason)"))
                             .font(.system(size: Design.TypeSize.caption))
                             .foregroundStyle(.red)
                             .lineLimit(2)
+                            .help(reason)
                     }
                 }
             }

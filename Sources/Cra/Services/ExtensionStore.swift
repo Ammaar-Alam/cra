@@ -243,7 +243,7 @@ extension ExtensionStore {
             dropUnpackedCopies(profiles: profiles, settings: settings)
         }
         let names = ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
-            .filter { !$0.hasPrefix(".") && fm.fileExists(atPath: directory.appendingPathComponent($0).appendingPathComponent("manifest.json").path) }
+            .filter { fm.fileExists(atPath: directory.appendingPathComponent($0).appendingPathComponent("manifest.json").path) }
         return (names.map { loadFolder(directory.appendingPathComponent($0, isDirectory: true)).path },
                 loadProfiles().commandLineValue(forFolders: names, containers: containerFoldersForLoadList()))
     }
@@ -856,7 +856,7 @@ extension ExtensionStore {
         })
         dropRemovedStoreInstalls(profiles: profiles, live: live)
         dropRemovedCopies(profiles: profiles, live: live)
-        let names = ((try? fm.contentsOfDirectory(atPath: ExtensionStore.directory.path)) ?? []).filter { !$0.hasPrefix(".") }
+        let names = (try? fm.contentsOfDirectory(atPath: ExtensionStore.directory.path)) ?? []
         let disabled = settings.mapValues(ExtensionImporter.disabledIDs(settings:))
         let incognito = settings.mapValues(ExtensionIncognito.allowedIDs(settings:))
         let scopes = Self.loadProfiles()
@@ -1383,6 +1383,8 @@ extension ExtensionStore {
     func remove(_ entry: Entry) {
         try? FileManager.default.removeItem(at: entry.url)
         if !entry.managedByChrome {
+            // Mid-reload, the version before it would be put back, now or at the next launch.
+            try? FileManager.default.removeItem(at: Self.hotReloadStagingDirectory.appendingPathComponent("\(entry.id).backup"))
             var scopes = Self.loadProfiles()
             scopes.remove(folder: entry.id)
             try? Self.saveProfiles(scopes)

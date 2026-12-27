@@ -85,6 +85,12 @@ struct ExtensionHotReloadTests {
         #expect(HotReloadIgnorePolicy.shouldIgnore(absolutePath: "/tmp/ext2/manifest.json", root: "/tmp/ext"))
         #expect(!HotReloadIgnorePolicy.shouldIgnore(absolutePath: "/tmp/ext/dist/popup.js", root: "/tmp/ext/"))
         #expect(!HotReloadIgnorePolicy.shouldIgnore(absolutePath: "/tmp/ext", root: "/tmp/ext"))
+
+        // Chromium's own folder, at the root only; a path FSEvents reports for a file that is already gone.
+        #expect(HotReloadIgnorePolicy.shouldIgnore(relativePath: "_metadata/generated_indexed_rulesets/_ruleset1"))
+        #expect(HotReloadIgnorePolicy.shouldIgnore(relativePath: "_metadata"))
+        #expect(!HotReloadIgnorePolicy.shouldIgnore(relativePath: "src/_metadata/a.js"))
+        #expect(!HotReloadIgnorePolicy.shouldIgnore(absolutePath: "/private/tmp/cra-gone/a.js", root: "/private/tmp/cra-gone"))
     }
 
     @Test("Manifest sanity check accepts valid MV2/MV3 and rejects malformed manifests")
@@ -189,7 +195,7 @@ struct ExtensionHotReloadTests {
         #expect(fm.fileExists(atPath: dst.appendingPathComponent("sub/bg.js").path))
         #expect(fm.fileExists(atPath: dst.appendingPathComponent("bg-link.js").path))
         #expect(!fm.fileExists(atPath: dst.appendingPathComponent(".git").path))
-        #expect(!fm.fileExists(atPath: dst.appendingPathComponent("node_modules").path))
+        #expect(fm.fileExists(atPath: dst.appendingPathComponent("node_modules/pkg/a.js").path), "an extension may load files from it")
         #expect(!fm.fileExists(atPath: dst.appendingPathComponent("temp.swp").path))
 
         // File count cap & byte cap
@@ -235,5 +241,53 @@ struct ExtensionHotReloadTests {
         for failure: HotReloadSyncLimits.Failure in [.sourceMissing, .symlinkEscapesRoot("x"), .symlinkLoop("loop"), .tooManyFiles(1), .tooLarge(1)] {
             #expect(!failure.message.isEmpty)
         }
+    }
+
+    @Test("A copy is up to date until a file of its source is edited, added or deleted")
+    func copyUpToDate() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-uptodate-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let src = root.appendingPathComponent("src", isDirectory: true), copy = root.appendingPathComponent("copy", isDirectory: true)
+        try fm.createDirectory(at: src.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: src.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: src.appendingPathComponent("manifest.json"))
+        try Data("1".utf8).write(to: src.appendingPathComponent("sub/bg.js"))
+        try fm.createSymbolicLink(atPath: src.appendingPathComponent("link.js").path, withDestinationPath: "sub/bg.js")
+        #expect(!HotReloadSyncLimits.isUpToDate(copy: copy, with: src), "no copy yet")
+        // As Add Unpacked Extension… leaves it, and as a reload does.
+        try fm.copyItem(at: src, to: copy)
+        #expect(HotReloadSyncLimits.isUpToDate(copy: copy, with: src))
+        try HotReloadSyncLimits.copyFiltered(from: src, to: copy)
+        #expect(HotReloadSyncLimits.isUpToDate(copy: copy, with: src))
+
+        // What a reload leaves out doesn't count, Chromium's own folder in the copy neither.
+        try Data("ref".utf8).write(to: src.appendingPathComponent(".git/HEAD"))
+        try fm.createDirectory(at: copy.appendingPathComponent("_metadata"), withIntermediateDirectories: true)
+        try Data("rules".utf8).write(to: copy.appendingPathComponent("_metadata/r"))
+        #expect(HotReloadSyncLimits.isUpToDate(copy: copy, with: src))
+
+        // Same size, another date.
+        try Data("2".utf8).write(to: src.appendingPathComponent("sub/bg.js"))
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: src.appendingPathComponent("sub/bg.js").path)
+        #expect(!HotReloadSyncLimits.isUpToDate(copy: copy, with: src))
+        try HotReloadSyncLimits.copyFiltered(from: src, to: copy)
+        #expect(HotReloadSyncLimits.isUpToDate(copy: copy, with: src))
+        try fm.removeItem(at: src.appendingPathComponent("link.js"))
+        #expect(!HotReloadSyncLimits.isUpToDate(copy: copy, with: src))
+        try fm.removeItem(at: src)
+        #expect(!HotReloadSyncLimits.isUpToDate(copy: copy, with: src))
+    }
+
+    @Test("The real path follows symlinks in every part, as FSEvents reports files")
+    func realPath() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-real-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root.appendingPathComponent("real/ext"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("link").path, withDestinationPath: "real")
+        #expect(HotReloadSyncLimits.realPath(root.appendingPathComponent("link/ext").path).hasSuffix("/real/ext"))
+        #expect(HotReloadSyncLimits.realPath("/tmp").hasPrefix("/private/"))
+        #expect(HotReloadSyncLimits.realPath("/no/such/folder") == "/no/such/folder")
     }
 }

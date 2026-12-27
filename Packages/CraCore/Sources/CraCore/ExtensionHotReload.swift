@@ -89,13 +89,18 @@ public struct ExtensionHotReloadConfig: Codable, Equatable, Sendable {
 
 /// Filters VCS, package-manager, and editor temporary paths out of recursive file-watch events and staging copies.
 public enum HotReloadIgnorePolicy {
-    private static let ignoredNames: Set<String> = [".git", "node_modules", ".DS_Store", "Thumbs.db"]
+    static let packagesFolder = "node_modules"
+    private static let ignoredNames: Set<String> = [".git", packagesFolder, ".DS_Store", "Thumbs.db"]
+    /// Chromium's own folder at an unpacked extension's root (its indexed blocking rules). It is removed and written
+    /// again by every load, so watching it would reload an extension with rules forever.
+    private static let chromiumFolder = "_metadata"
     private static let ignoredSuffixes = [".swp", ".swo", ".tmp", ".part", "~"]
 
     /// Whether a path relative to an extension root should be ignored.
     public static func shouldIgnore(relativePath: String) -> Bool {
         let trimmed = relativePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !trimmed.isEmpty else { return false }
+        if trimmed.split(separator: "/").first.map(String.init) == chromiumFolder { return true }
         for component in trimmed.split(separator: "/") {
             let name = String(component)
             if name == ".." { return true }
@@ -106,8 +111,13 @@ public enum HotReloadIgnorePolicy {
         return false
     }
 
-    /// Whether an absolute filesystem event path under `root` should be ignored.
+    /// Whether an absolute filesystem event path under `root` should be ignored. FSEvents names real paths, so `root`
+    /// has to be one too (`HotReloadSyncLimits.realPath`). As written first: standardizing takes /private off a path
+    /// only while the file exists, and the event may be about one just deleted.
     public static func shouldIgnore(absolutePath: String, root: String) -> Bool {
+        if absolutePath.hasPrefix(root + "/") {
+            return shouldIgnore(relativePath: String(absolutePath.dropFirst(root.count + 1)))
+        }
         let normRoot = HotReloadSyncLimits.normalizedPath(root)
         let normPath = HotReloadSyncLimits.normalizedPath(absolutePath)
         if normPath == normRoot { return false }
@@ -279,83 +289,117 @@ public enum HotReloadSyncLimits {
         return candidate.hasPrefix(prefix)
     }
 
-    /// Copies `source` into `destination`, skipping ignored paths, rejecting symlinks whose targets escape
-    /// `source`, and enforcing file count and total byte caps.
-    public static func copyFiltered(from source: URL, to destination: URL,
-                                    maxFiles: Int = maxFiles, maxTotalBytes: UInt64 = maxTotalBytes,
-                                    fileManager: FileManager = .default) throws {
+    /// The path with every symlink in it followed, /private included, as FSEvents names files; `path` when it is gone.
+    public static func realPath(_ path: String) -> String {
+        guard let real = realpath(path, nil) else { return path }
+        defer { free(real) }
+        return String(cString: real)
+    }
+
+    /// Every folder and file of `source` that belongs in a copy, symlinks inside it followed, by path from its root.
+    /// `packages` gets a node_modules folder as a whole: an extension may load files from it, but no one edits them there.
+    private static func walk(_ source: URL, fileManager: FileManager,
+                             folder: (String) throws -> Void, file: (String, URL) throws -> Void,
+                             packages: (String, URL) throws -> Void) throws {
         var isDir: ObjCBool = false
         guard fileManager.fileExists(atPath: source.path, isDirectory: &isDir), isDir.boolValue else {
             throw Failure.sourceMissing
         }
         let realRoot = normalizedPath(source.resolvingSymlinksInPath().path)
-        try? fileManager.removeItem(at: destination)
-        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
 
-        var fileCount = 0
-        var totalBytes: UInt64 = 0
-
-        func walk(currentSource: URL, currentDest: URL, relativePrefix: String,
-                  visitedDirs: Set<String>, depth: Int) throws {
-            let names = try fileManager.contentsOfDirectory(atPath: currentSource.path).sorted()
-            for name in names {
-                let relative = relativePrefix.isEmpty ? name : "\(relativePrefix)/\(name)"
+        func visit(_ current: URL, prefix: String, visited: Set<String>, depth: Int) throws {
+            for name in try fileManager.contentsOfDirectory(atPath: current.path).sorted() {
+                let relative = prefix.isEmpty ? name : "\(prefix)/\(name)"
+                let item = current.appendingPathComponent(name)
+                let type = try fileManager.attributesOfItem(atPath: item.path)[.type] as? FileAttributeType
+                if name == HotReloadIgnorePolicy.packagesFolder, type == .typeDirectory {
+                    try packages(relative, item)
+                    continue
+                }
                 if HotReloadIgnorePolicy.shouldIgnore(relativePath: relative) { continue }
-                let srcItem = currentSource.appendingPathComponent(name)
-                let dstItem = currentDest.appendingPathComponent(name)
-                let attrs = try fileManager.attributesOfItem(atPath: srcItem.path)
-                let type = attrs[.type] as? FileAttributeType
+                let resolved = normalizedPath(item.resolvingSymlinksInPath().path)
+                var isFolder = type == .typeDirectory
                 if type == .typeSymbolicLink {
-                    let resolved = normalizedPath(srcItem.resolvingSymlinksInPath().path)
-                    guard isWithinRoot(resolved, rootPath: realRoot) else {
-                        throw Failure.symlinkEscapesRoot(relative)
-                    }
                     var targetIsDir: ObjCBool = false
-                    guard fileManager.fileExists(atPath: resolved, isDirectory: &targetIsDir) else {
+                    guard isWithinRoot(resolved, rootPath: realRoot),
+                          fileManager.fileExists(atPath: resolved, isDirectory: &targetIsDir) else {
                         throw Failure.symlinkEscapesRoot(relative)
                     }
-                    if targetIsDir.boolValue {
-                        guard depth < maxDepth, !visitedDirs.contains(resolved) else {
-                            throw Failure.symlinkLoop(relative)
-                        }
-                        try fileManager.createDirectory(at: dstItem, withIntermediateDirectories: true)
-                        try walk(currentSource: URL(fileURLWithPath: resolved, isDirectory: true),
-                                 currentDest: dstItem, relativePrefix: relative,
-                                 visitedDirs: visitedDirs.union([resolved]), depth: depth + 1)
-                    } else {
-                        try copyRegularFile(at: URL(fileURLWithPath: resolved), to: dstItem)
-                    }
-                } else if type == .typeDirectory {
-                    let canonical = normalizedPath(srcItem.resolvingSymlinksInPath().path)
-                    guard depth < maxDepth, !visitedDirs.contains(canonical) else {
-                        throw Failure.symlinkLoop(relative)
-                    }
-                    try fileManager.createDirectory(at: dstItem, withIntermediateDirectories: true)
-                    try walk(currentSource: srcItem, currentDest: dstItem, relativePrefix: relative,
-                             visitedDirs: visitedDirs.union([canonical]), depth: depth + 1)
-                } else if type == .typeRegular {
-                    try copyRegularFile(at: srcItem, to: dstItem)
+                    isFolder = targetIsDir.boolValue
+                } else if type != .typeDirectory, type != .typeRegular {
+                    continue
+                }
+                if isFolder {
+                    guard depth < maxDepth, !visited.contains(resolved) else { throw Failure.symlinkLoop(relative) }
+                    try folder(relative)
+                    try visit(URL(fileURLWithPath: resolved, isDirectory: true), prefix: relative,
+                              visited: visited.union([resolved]), depth: depth + 1)
+                } else {
+                    try file(relative, URL(fileURLWithPath: resolved))
                 }
             }
         }
+        try visit(source, prefix: "", visited: [realRoot], depth: 0)
+    }
 
-        func copyRegularFile(at src: URL, to dst: URL) throws {
-            fileCount += 1
-            if fileCount > maxFiles { throw Failure.tooManyFiles(fileCount) }
-            let attrs = try fileManager.attributesOfItem(atPath: src.path)
-            let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
-            totalBytes &+= size
-            if totalBytes > maxTotalBytes { throw Failure.tooLarge(totalBytes) }
-            try fileManager.copyItem(at: src, to: dst)
-        }
-
+    /// Copies `source` into `destination`, skipping ignored paths, rejecting symlinks whose targets escape
+    /// `source`, and enforcing file count and total byte caps on everything but node_modules.
+    public static func copyFiltered(from source: URL, to destination: URL,
+                                    maxFiles: Int = maxFiles, maxTotalBytes: UInt64 = maxTotalBytes,
+                                    fileManager: FileManager = .default) throws {
+        guard fileManager.fileExists(atPath: source.path) else { throw Failure.sourceMissing }
+        try? fileManager.removeItem(at: destination)
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+        var fileCount = 0
+        var totalBytes: UInt64 = 0
         do {
-            try walk(currentSource: source, currentDest: destination, relativePrefix: "",
-                     visitedDirs: [realRoot], depth: 0)
+            try walk(source, fileManager: fileManager, folder: { relative in
+                try fileManager.createDirectory(at: destination.appendingPathComponent(relative), withIntermediateDirectories: true)
+            }, file: { relative, src in
+                fileCount += 1
+                if fileCount > maxFiles { throw Failure.tooManyFiles(fileCount) }
+                let size = (try fileManager.attributesOfItem(atPath: src.path)[.size] as? NSNumber)?.uint64Value ?? 0
+                totalBytes &+= size
+                if totalBytes > maxTotalBytes { throw Failure.tooLarge(totalBytes) }
+                try fileManager.copyItem(at: src, to: destination.appendingPathComponent(relative))
+            }, packages: { relative, src in
+                // One call clones 46,000 files in under a second where copying them one by one takes 13; it needs APFS
+                // and both on one disk.
+                let target = destination.appendingPathComponent(relative)
+                if clonefile(src.path, target.path, 0) != 0 { try fileManager.copyItem(at: src, to: target) }
+            })
         } catch {
             try? fileManager.removeItem(at: destination)
             throw error
         }
+    }
+
+    /// What an extension's folder holds, as far as a reload goes: each file's size and date, and why it could not be read
+    /// to the end. An event alone doesn't mean an edit: copying the folder clones its files on APFS, which macOS reports as
+    /// a change to each of them, so a reload that trusted the event started the next one, for ever.
+    public struct Snapshot: Equatable, Sendable {
+        struct Stamp: Equatable, Sendable { let size: UInt64; let date: Date? }
+        var files: [String: Stamp] = [:]
+        var failure: String?
+    }
+
+    public static func snapshot(of folder: URL, fileManager: FileManager = .default) -> Snapshot {
+        var found = Snapshot()
+        do {
+            try walk(folder, fileManager: fileManager, folder: { _ in }, file: { relative, file in
+                let attributes = try fileManager.attributesOfItem(atPath: file.path)
+                found.files[relative] = .init(size: (attributes[.size] as? NSNumber)?.uint64Value ?? 0,
+                                              date: attributes[.modificationDate] as? Date)
+            }, packages: { _, _ in })
+        } catch { found.failure = "\(error)" }
+        return found
+    }
+
+    /// Whether `copy` has the files `source` has, with the same sizes and dates (a copy keeps the dates). False when
+    /// either can't be read, so the reload that follows says why.
+    public static func isUpToDate(copy: URL, with source: URL, fileManager: FileManager = .default) -> Bool {
+        let wanted = snapshot(of: source, fileManager: fileManager)
+        return wanted.failure == nil && wanted == snapshot(of: copy, fileManager: fileManager)
     }
 
     /// Restores any `.backup` folder in `stagingDir` whose active counterpart in `extensionsDir` went missing
