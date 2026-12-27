@@ -2760,12 +2760,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     }
 
     /// Arc's recording dot (RecordingDot): before the favicon, pulsing. Made once per row and shown or hidden.
-    private lazy var captureDot: NSView = {
-        let d = CGFloat(RecordingDot.diameter)
-        let dot = NSView(frame: NSRect(x: 0, y: 0, width: d, height: d))
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = d / 2
-        dot.layer?.backgroundColor = NSColor.systemRed.cgColor
+    private lazy var captureDot: RecordingDotView = {
+        let dot = RecordingDotView()
         _ = ArcTooltipAnchorView.attach(to: dot, help: L10n.tr("This tab is using your camera or microphone"))
         addSubview(dot)
         return dot
@@ -2777,30 +2773,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     var recordingDotReadout: String {
         guard showsCaptureDot else { return "dot=0 icon=\(Int(favicon.frame.minX))" }
-        let pulsing = captureDot.layer?.animation(forKey: "pulse") != nil
-        return "dot=1 x=\(Int(captureDot.frame.minX)) w=\(Int(captureDot.frame.width)) icon=\(Int(favicon.frame.minX)) pulse=\(pulsing ? 1 : 0)"
-    }
-
-    /// Arc's pulse: the red toward white and back, forever; still under Reduce Motion.
-    private func syncCapturePulse() {
-        guard let layer = captureDot.layer else { return }
-        let pulse = showsCaptureDot && window != nil && !ReduceMotion.isOn
-        guard pulse != (layer.animation(forKey: "pulse") != nil) else { return }
-        guard pulse else { layer.removeAnimation(forKey: "pulse"); return }
-        let red = NSColor.systemRed
-        let a = CABasicAnimation(keyPath: "backgroundColor")
-        a.fromValue = red.cgColor
-        a.toValue = (red.blended(withFraction: CGFloat(RecordingDot.pulseWhite), of: .white) ?? red).cgColor
-        a.duration = RecordingDot.pulseHalfPeriod
-        a.autoreverses = true
-        a.repeatAsAmbient()
-        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        layer.add(a, forKey: "pulse")
+        return "dot=1 x=\(Int(captureDot.frame.minX)) w=\(Int(captureDot.frame.width)) icon=\(Int(favicon.frame.minX)) pulse=\(captureDot.isPulsing ? 1 : 0)"
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if showsCaptureDot { syncCapturePulse() }
+        if showsCaptureDot { captureDot.syncPulse() }
     }
     /// Arc 1.171: a playing or muted tab shows a speaker between the favicon and the title (17.5 pt
     /// wide, 8 pt before the title, in the glyph tone); clicking it mutes or unmutes the tab
@@ -2895,7 +2873,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             captureDot.isHidden = !m.capturing
             needsLayout = true
         }
-        if showsCaptureDot { syncCapturePulse() }
+        if showsCaptureDot { captureDot.syncPulse() }
         if soundControl.sync(in: self, audible: m.audible, muted: m.muted, editing: m.editing, make: { [weak self] in
             SidebarGlyphButton(symbol: Self.soundSymbol, size: Self.closeSize, iconSize: 13,
                                help: L10n.tr("Mute Tab"), colors: self?.colors ?? SidebarColors(), hoverFade: .tabRowButton) { [weak self] in
