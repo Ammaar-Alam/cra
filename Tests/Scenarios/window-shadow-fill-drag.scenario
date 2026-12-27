@@ -5,6 +5,8 @@ budget rss=900 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true}
 cra://open?url=${PAGE}?n=fill-drag
 expect-log loaded 127\.0\.0\.1
+# The drawn shadow needs a translucent window. GitHub's virtual Mac has Reduce Transparency on.
+cra://debug?reduceTransparency=off
 cra://debug?state=active
 cra://debug?shadowMacOS=27.3
 until-log cra://debug?drawnShadow=before drawn shadow before: system=false drawn=(active|inactive) visible=true below=true
