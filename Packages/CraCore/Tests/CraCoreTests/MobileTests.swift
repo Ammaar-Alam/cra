@@ -2103,6 +2103,19 @@ struct MobileSpacesTests {
         return (document, folder.id)
     }
 
+    @Test func theShareSheetOffersTheSameSpacesInTheSameOrder() {
+        var (document, _) = Self.sidebar()
+        var blank = document.spaces[0]
+        blank.id = UUID()
+        blank.standaloneWindowID = UUID()
+        document.spaces.append(blank)
+        let first = document.spaces[0].id, second = document.spaces[1].id
+        document.spaceOrder = [blank.id, second, UUID()]
+        let spaces = MobileSpaces.orderedSpaces(in: document)
+        #expect(spaces.map(\.id) == [second, first])
+        #expect(spaces.map(\.id) == MobileSpaces.spaces(in: document).map(\.id))
+    }
+
     /// Arc Search's Spaces sheet (Victor's screenshots, 13 Nov): the pinned tabs and folders,
     /// folders shut until tapped, a line, then Today. Favorites stay out, as Arc Search leaves out
     /// the desktop's favorites.
