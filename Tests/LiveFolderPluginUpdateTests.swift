@@ -83,6 +83,7 @@ private final class TestPluginStoreProbe {
     var beginCount = 0
     var events: [String] = []
     var failLoadNew = false
+    var failLoadOld = false
     var refreshCount = 0
     var refreshSawCommitted = false
     var verificationGate: TestPluginVerificationGate?
@@ -200,6 +201,7 @@ private final class StoreFixture {
             loadEntry: { [probe] _, package in
                 probe.events.append("load:\(package.script)")
                 if probe.failLoadNew, package.script == "new" { throw FixtureError.loadFailed }
+                if probe.failLoadOld, package.script == "old" { throw FixtureError.loadFailed }
                 return LiveFolderPluginStore.Entry(
                     package: package,
                     presentation: presentation,
@@ -254,8 +256,19 @@ private final class StoreFixture {
         return fixture
     }
 
-    static func pendingRecovery() async throws -> StoreFixture {
+    /// A launch with one plugin of Cra's own beside the added one, and a recovery journal nothing can read.
+    static func unreadableJournal() async throws -> StoreFixture {
         let fixture = try StoreFixture(disabled: false, malformedSecondFolder: false, secondPlugin: false, installedDirectoryName: "example.plugin")
+        try writePackage(at: fixture.root.appendingPathComponent("builtin/cra.example"), id: "cra.example", version: "1",
+                         origins: ["https://builtin.example"], script: "builtin")
+        try Data("not a journal".utf8).write(to: fixture.journalURL)
+        await fixture.store.reload()
+        return fixture
+    }
+
+    static func pendingRecovery(oldFailsToLoad: Bool = false) async throws -> StoreFixture {
+        let fixture = try StoreFixture(disabled: false, malformedSecondFolder: false, secondPlugin: false, installedDirectoryName: "example.plugin")
+        fixture.probe.failLoadOld = oldFailsToLoad
         let replacement = try LiveFolderPluginInstaller.beginReplacing(
             installed: fixture.installed,
             with: fixture.incoming
@@ -605,6 +618,8 @@ private enum LiveFolderPluginUpdateTests {
             ("store-save-failure-rollback", saveFailureRollsBackTheProductionStoreState),
             ("store-pending-recovery", aPendingJournalRecoversBeforeTheNormalScan),
             ("store-recovery-no-recursion", recoveryReloadDoesNotRecurse),
+            ("store-failed-recovery-keeps-built-ins", aFailedRecoveryKeepsCrasOwnPlugins),
+            ("store-recovery-of-a-broken-plugin", recoveryEndsWhenTheOldPluginWasAlreadyBroken),
             ("store-refresh-after-commit", refreshRunsOnlyAfterCommit),
             ("store-serializes-concurrent-updates", concurrentUpdatesAreRejectedBeforeVerification),
             ("store-suspension-boundary", changeAtFormerRunSuspensionDoesNotApplyAStalePlan),
@@ -834,6 +849,25 @@ private enum LiveFolderPluginUpdateTests {
         let fixture = try await StoreFixture.pendingRecovery()
         let loads = fixture.probe.events.filter { $0.hasPrefix("load:") }
         expectEqual(loads, ["load:old", "load:old"], "recovery scan count")
+    }
+
+    private static func aFailedRecoveryKeepsCrasOwnPlugins() async throws {
+        let fixture = try await StoreFixture.unreadableJournal()
+        expectEqual(fixture.store.packages.map(\.manifest.id), ["cra.example"], "packages after a failed recovery")
+        expectEqual(Array(fixture.store.entries.keys), ["cra.example"], "loaded plugins after a failed recovery")
+        expectEqual(fixture.store.failures.count, 1, "failures shown after a failed recovery")
+        expectEqual(try fixture.installedContents(), "old", "installed package after a failed recovery")
+    }
+
+    /// Recovery is done once the old files and sites are back. A plugin that didn't load before the update either is
+    /// listed with its error, where Remove… reaches it, and doesn't hold recovery up at every launch.
+    private static func recoveryEndsWhenTheOldPluginWasAlreadyBroken() async throws {
+        let fixture = try await StoreFixture.pendingRecovery(oldFailsToLoad: true)
+        expectEqual(try fixture.installedContents(), "old", "installed package after recovering a broken plugin")
+        expectEqual(fixture.sidebar.persisted, fixture.oldOrigins, "persisted origins after recovering a broken plugin")
+        expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after recovering a broken plugin")
+        expectEqual(fixture.store.packages.map(\.manifest.id), ["example.plugin"], "packages after recovering a broken plugin")
+        expectEqual(fixture.store.failures.count, 1, "failures shown after recovering a broken plugin")
     }
 
     private static func refreshRunsOnlyAfterCommit() async throws {

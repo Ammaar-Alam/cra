@@ -399,7 +399,6 @@ extension LiveFolderPluginStore {
         }
         let sidebar = try sidebarStore()
         let id = journal.pluginID
-        let enabled = isEnabled(id)
         let operation = LiveFolderPluginUpdateOperation(
             pluginID: id,
             installed: journal.installedDirectory,
@@ -415,9 +414,9 @@ extension LiveFolderPluginStore {
             loadNew: {},
             loadOld: { [unowned self] in
                 await loadPackages(recoverPendingUpdate: false)
-                guard let restored = packages.first(where: {
-                    $0.manifest.id == id && $0.directory == journal.installedDirectory
-                }), !enabled || entries[id]?.package == restored else {
+                // The old files being back is enough: a plugin that didn't load before the update either shows its
+                // own error and can be removed, instead of failing recovery at every launch.
+                guard packages.contains(where: { $0.manifest.id == id && $0.directory == journal.installedDirectory }) else {
                     throw LiveFolderPluginError.invalidManifest(L10n.tr("The old plugin couldn’t be loaded during recovery."))
                 }
             }
@@ -426,23 +425,21 @@ extension LiveFolderPluginStore {
     }
 
     private func loadPackages(recoverPendingUpdate: Bool = true) async {
+        var recoveryFailure: String?
         if recoverPendingUpdate && !suppressPendingUpdateRecovery {
             do {
                 try await recoverPendingPluginUpdate()
             } catch {
-                packages = []
-                entries = [:]
-                failures = [error.localizedDescription]
-                loaded = true
-                return
+                recoveryFailure = error.localizedDescription
             }
         }
         let builtin = dependencies.builtinDirectory
-        let userDir = dependencies.userDirectory
+        // Added plugins wait until the interrupted update is settled. Cra's own don't depend on it.
+        let roots = recoveryFailure == nil ? [builtin, dependencies.userDirectory] : [builtin]
         let scanned: (packages: [LiveFolderPluginPackage], errors: [String]) = await Task.detached(priority: .utility) {
             var directories: [URL] = []
             var errors: [String] = []
-            for root in [builtin, userDir] {
+            for root in roots {
                 do {
                     guard FileManager.default.fileExists(atPath: root.path) else { continue }
                     directories += try FileManager.default.contentsOfDirectory(at: root,
@@ -456,7 +453,7 @@ extension LiveFolderPluginStore {
             return (catalog.packages, errors)
         }.value
         packages = scanned.packages
-        var errors = scanned.errors
+        var errors = (recoveryFailure.map { [$0] } ?? []) + scanned.errors
         var loadedEntries: [String: Entry] = [:]
         for package in scanned.packages {
             do {

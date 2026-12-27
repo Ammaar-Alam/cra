@@ -13,9 +13,9 @@ public enum LiveFolderPluginReplacementError: LocalizedError {
         switch self {
         case .rollbackFailed(let primary, let recovery, let backup):
             if let primary {
-                return "The update failed (\(primary.localizedDescription)), and the old plugin could not be restored (\(recovery.localizedDescription)). The backup remains at \(backup.path)."
+                return L10n.tr("The update failed (\(primary.localizedDescription)), and the old plugin could not be restored (\(recovery.localizedDescription)). The backup remains at \(backup.path).")
             }
-            return "The old plugin could not be restored (\(recovery.localizedDescription)). The backup remains at \(backup.path)."
+            return L10n.tr("The old plugin could not be restored (\(recovery.localizedDescription)). The backup remains at \(backup.path).")
         }
     }
 }
