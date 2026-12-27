@@ -135,6 +135,15 @@ struct PictureInPictureTuckTests {
         #expect(square.frame == CGRect(x: 1704, y: 400, width: 640, height: 640))
         #expect(square.home == CGRect(x: home.minX, y: home.maxY - 640, width: 640, height: 640))
         #expect(square.resized(to: CGSize(width: 640, height: 360), displays: [mac]) == .tucked(t))
+        // Chromium sized it while the strip was being dragged: let go along the edge, or past the other one, it stays as wide.
+        let grown = CGSize(width: 284, height: 160)
+        #expect(least.dropped(at: CGRect(origin: least.frame.origin, size: grown), pointer: nil, displays: [mac]) == .tucked(least),
+                "let go along the edge")
+        guard case .tucked(let other) = least.dropped(at: CGRect(x: -200, y: 400, width: 284, height: 160), pointer: nil, displays: [mac]) else {
+            Issue.record("dragged past the other edge, it tucks away there")
+            return
+        }
+        #expect(other.side == .left && other.frame.size == least.frame.size, "past the other edge")
     }
 
     /// Two fingers move the window by `dx, dy` in five steps, with the pointer at `grip` from its left edge, and lift.
