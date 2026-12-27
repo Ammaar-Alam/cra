@@ -3,8 +3,42 @@ import CraEngine
 import Observation
 
 @MainActor
+private final class LiveFolderPluginSidebarAdapter: LiveFolderPluginSidebar {
+    private let store: SidebarStore
+
+    init(_ store: SidebarStore) { self.store = store }
+
+    func applyLiveFolderPluginSessionOrigins(_ origins: [UUID: [String]]) {
+        store.applyLiveFolderPluginSessionOrigins(origins)
+    }
+
+    func liveFolderPluginConfigurations() -> [UUID: LiveFolderPluginConfiguration] {
+        store.liveFolderPluginConfigurations()
+    }
+
+    func saveSidebarNow() -> Bool { store.saveSidebarNow() }
+}
+
+@MainActor
 @Observable
 final class LiveFolderPluginStore {
+    struct Dependencies {
+        typealias BeginReplacement = (URL, URL) throws -> LiveFolderPluginReplacement
+        typealias LoadEntry = @MainActor (LiveFolderPluginStore, LiveFolderPluginPackage) async throws -> Entry
+        typealias Refresh = @MainActor () -> Void
+        typealias Sidebar = @MainActor () -> (any LiveFolderPluginSidebar)?
+        typealias Verify = @MainActor (LiveFolderPluginStore, LiveFolderPluginPackage) async throws -> Void
+
+        let beginReplacement: BeginReplacement
+        let builtinDirectory: URL
+        let loadEntry: LoadEntry
+        let refresh: Refresh
+        let sidebar: Sidebar
+        let updateJournalURL: URL
+        let userDirectory: URL
+        let verify: Verify
+    }
+
     private(set) var entries: [String: Entry] = [:]
 
     private(set) var packages: [LiveFolderPluginPackage] = []
@@ -17,9 +51,22 @@ final class LiveFolderPluginStore {
 
     private(set) var disabled: Set<String>
 
-    @ObservationIgnored private let disabledFile = JSONStore<[String]>("disabled-live-folder-plugins.json")
+    @ObservationIgnored private let dependencies: Dependencies
 
-    private init() { disabled = Set(disabledFile.load(or: { [] })) }
+    @ObservationIgnored private let disabledFile: JSONStore<[String]>
+
+    private init() {
+        let disabledFile = JSONStore<[String]>("disabled-live-folder-plugins.json")
+        self.dependencies = Self.production
+        self.disabledFile = disabledFile
+        disabled = Set(disabledFile.load(or: { [] }))
+    }
+
+    init(dependencies: Dependencies, disabled: Set<String> = []) {
+        self.dependencies = dependencies
+        disabledFile = JSONStore<[String]>("disabled-live-folder-plugins.json")
+        self.disabled = disabled
+    }
 
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
 
@@ -38,12 +85,26 @@ extension LiveFolderPluginStore {
         var shownName: String { L10n.lookup(package.manifest.name) }
     }
 
+    private static var production: Dependencies {
+        let directory = Self.directory
+        return Dependencies(
+            beginReplacement: { try LiveFolderPluginInstaller.beginReplacing(installed: $0, with: $1) },
+            builtinDirectory: Bundle.main.resourceURL!.appendingPathComponent("live-folder-plugins", isDirectory: true),
+            loadEntry: { store, package in try await store.loadEntry(package) },
+            refresh: { LiveFolderManager.shared.refreshStale() },
+            sidebar: { (NSApp.delegate as? AppDelegate).map { LiveFolderPluginSidebarAdapter($0.store) } },
+            updateJournalURL: directory.appendingPathComponent(".plugin-update.json"),
+            userDirectory: directory,
+            verify: { store, package in try await store.verify(package) }
+        )
+    }
+
     static let shared = LiveFolderPluginStore()
 
     func isEnabled(_ id: String) -> Bool { !disabled.contains(id) }
 
     func isBundled(_ package: LiveFolderPluginPackage) -> Bool {
-        package.isInside(Bundle.main.resourceURL!)
+        package.isInside(dependencies.builtinDirectory)
     }
 
     /// The sites `configuration`'s folder may be read from with the user's session.
@@ -56,7 +117,7 @@ extension LiveFolderPluginStore {
         disabledFile.saveNow(disabled.sorted())
         await reload()
         await LiveFolderManager.shared.migrateFolders()
-        LiveFolderManager.shared.refreshStale()
+        dependencies.refresh()
     }
 
     /// What adding `package` does, together with the exact packages and folder consent shown to the user.
@@ -75,12 +136,12 @@ extension LiveFolderPluginStore {
         guard !packages.contains(where: { $0.manifest.id == package.manifest.id }) else {
             throw LiveFolderPluginError.invalidManifest("A plugin with this ID is already installed")
         }
-        try await verify(package)
-        try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-        let staging = Self.directory.appendingPathComponent(".install-" + UUID().uuidString, isDirectory: true)
+        try await dependencies.verify(self, package)
+        try FileManager.default.createDirectory(at: dependencies.userDirectory, withIntermediateDirectories: true)
+        let staging = dependencies.userDirectory.appendingPathComponent(".install-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         try FileManager.default.copyItem(at: directory, to: staging)
-        try FileManager.default.moveItem(at: staging, to: Self.directory.appendingPathComponent(package.manifest.id, isDirectory: true))
+        try FileManager.default.moveItem(at: staging, to: dependencies.userDirectory.appendingPathComponent(package.manifest.id, isDirectory: true))
         await reload()
     }
 
@@ -92,7 +153,7 @@ extension LiveFolderPluginStore {
         guard let confirmedInstalled = confirmed.installed,
               !isBundled(confirmedInstalled),
               confirmedInstalled.directory.deletingLastPathComponent()
-                == Self.directory.resolvingSymlinksInPath().standardizedFileURL else {
+                == dependencies.userDirectory.resolvingSymlinksInPath().standardizedFileURL else {
             throw LiveFolderPluginError.invalidManifest(L10n.tr("Only installed user plugins can be updated."))
         }
 
@@ -103,19 +164,21 @@ extension LiveFolderPluginStore {
             folders: sidebar.liveFolderPluginConfigurations()
         )
         try requireMatchingConfirmation(fresh, confirmed: confirmed)
-        try await verify(fresh.installing)
+        try await dependencies.verify(self, fresh.installing)
 
         // verify runs the package asynchronously. Read both packages and every folder again immediately
         // before the journal and replacement are written.
+        let finalFolders = sidebar.liveFolderPluginConfigurations()
         fresh = try updateConfirmation(
             installingAt: directory,
             installedAt: confirmedInstalled.directory,
-            folders: sidebar.liveFolderPluginConfigurations()
+            folders: finalFolders
         )
         try requireMatchingConfirmation(fresh, confirmed: confirmed)
         guard case .update(let update) = fresh.decision else {
             throw LiveFolderPluginError.invalidManifest(L10n.tr("This plugin can no longer be updated. Add the plugin again."))
         }
+        let oldOrigins = try completeOldOrigins(for: update.sessionOrigins, in: finalFolders)
 
         let id = fresh.installing.manifest.id
         let installedDirectory = confirmedInstalled.directory
@@ -124,13 +187,8 @@ extension LiveFolderPluginStore {
             pluginID: id,
             installed: installedDirectory,
             source: directory,
-            journalURL: Self.updateJournalURL,
-            readOrigins: {
-                let configurations = sidebar.liveFolderPluginConfigurations()
-                return Dictionary(uniqueKeysWithValues: update.sessionOrigins.keys.compactMap { folder in
-                    configurations[folder].map { (folder, $0.sessionOrigins) }
-                })
-            },
+            journalURL: dependencies.updateJournalURL,
+            readOrigins: { oldOrigins },
             applyOrigins: { sidebar.applyLiveFolderPluginSessionOrigins($0) },
             saveOrigins: {
                 guard sidebar.saveSidebarNow() else {
@@ -146,6 +204,12 @@ extension LiveFolderPluginStore {
                       !expectedEnabled || entries[id]?.package == expected else {
                     throw LiveFolderPluginError.invalidManifest(L10n.tr("The updated plugin couldn’t be loaded."))
                 }
+                guard folderPlanningState(in: sidebar.liveFolderPluginConfigurations(), matches: finalFolders,
+                                          folders: Array(update.sessionOrigins.keys)) else {
+                    throw LiveFolderPluginError.invalidManifest(
+                        L10n.tr("The plugin or one of its folders changed after confirmation. Add the plugin again.")
+                    )
+                }
             },
             loadOld: { [unowned self] in
                 await loadPackages(recoverPendingUpdate: false)
@@ -153,13 +217,44 @@ extension LiveFolderPluginStore {
                       !expectedEnabled || entries[id]?.package == confirmedInstalled else {
                     throw LiveFolderPluginError.invalidManifest(L10n.tr("The old plugin couldn’t be loaded during recovery."))
                 }
-            }
+            },
+            beginReplacement: dependencies.beginReplacement
         )
 
         updating = true
         defer { updating = false }
-        try await operation.run(newOrigins: update.sessionOrigins)
-        LiveFolderManager.shared.refreshStale()
+        let prepared = try operation.prepare(oldOrigins: oldOrigins)
+        try await operation.finish(prepared, newOrigins: update.sessionOrigins)
+        dependencies.refresh()
+    }
+
+    private func completeOldOrigins(
+        for target: [UUID: [String]],
+        in folders: [UUID: LiveFolderPluginConfiguration]
+    ) throws -> [UUID: [String]] {
+        var result: [UUID: [String]] = [:]
+        for folder in target.keys {
+            guard let configuration = folders[folder] else {
+                throw LiveFolderPluginError.invalidManifest(
+                    L10n.tr("The plugin or one of its folders changed after confirmation. Add the plugin again.")
+                )
+            }
+            result[folder] = configuration.sessionOrigins
+        }
+        return result
+    }
+
+    private func folderPlanningState(
+        in current: [UUID: LiveFolderPluginConfiguration],
+        matches expected: [UUID: LiveFolderPluginConfiguration],
+        folders: [UUID]
+    ) -> Bool {
+        folders.allSatisfy { folder in
+            guard let current = current[folder], let expected = expected[folder] else { return false }
+            return current.id == expected.id
+                && current.sessionOrigins == expected.sessionOrigins
+                && current.settings == expected.settings
+        }
     }
 
     private func updateConfirmation(
@@ -192,11 +287,26 @@ extension LiveFolderPluginStore {
         }
     }
 
-    private func sidebarStore() throws -> SidebarStore {
-        guard let sidebar = (NSApp.delegate as? AppDelegate)?.store else {
+    private func sidebarStore() throws -> any LiveFolderPluginSidebar {
+        guard let sidebar = dependencies.sidebar() else {
             throw LiveFolderPluginError.invalidManifest(L10n.tr("The plugin update can’t access the current folders."))
         }
         return sidebar
+    }
+
+    private func loadEntry(_ package: LiveFolderPluginPackage) async throws -> Entry {
+        if !package.isInside(dependencies.builtinDirectory), package.manifest.needsBundledPackage {
+            throw LiveFolderPluginError.invalidManifest("Legacy migration metadata and POST requests are reserved for bundled plugins")
+        }
+        let data = try await invoke(package, method: "describe", input: Data("{}".utf8), origins: [], profile: nil)
+        let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: data)
+        try presentation.validate()
+        let iconURL = try package.resource(presentation.icon)
+        guard let icon = NSImage(contentsOf: iconURL) else {
+            throw LiveFolderPluginError.invalidManifest("Invalid plugin icon")
+        }
+        icon.isTemplate = true
+        return Entry(package: package, presentation: presentation, icon: icon)
     }
 
     /// The checks every plugin passes before it is added: a manifest Cra accepts, a `describe` answer it can show, an icon.
@@ -213,7 +323,7 @@ extension LiveFolderPluginStore {
     }
 
     func remove(_ package: LiveFolderPluginPackage) async throws {
-        guard !isBundled(package), package.directory.deletingLastPathComponent() == Self.directory.resolvingSymlinksInPath().standardizedFileURL else {
+        guard !isBundled(package), package.directory.deletingLastPathComponent() == dependencies.userDirectory.resolvingSymlinksInPath().standardizedFileURL else {
             throw LiveFolderPluginError.invalidManifest("Only installed user plugins can be removed")
         }
         try FileManager.default.trashItem(at: package.directory, resultingItemURL: nil)
@@ -221,8 +331,6 @@ extension LiveFolderPluginStore {
     }
 
     static var directory: URL { AppPaths.supportDir.appendingPathComponent("LiveFolderPlugins", isDirectory: true) }
-
-    private static var updateJournalURL: URL { directory.appendingPathComponent(".plugin-update.json") }
 
     func entry(for live: LiveFolderData) -> Entry? {
         if let id = live.plugin?.id { return entries[id] }
@@ -263,10 +371,10 @@ extension LiveFolderPluginStore {
     }
 
     private func recoverPendingPluginUpdate() async throws {
-        let journalURL = Self.updateJournalURL
+        let journalURL = dependencies.updateJournalURL
         guard FileManager.default.fileExists(atPath: journalURL.path) else {
-            if FileManager.default.fileExists(atPath: Self.directory.path) {
-                try LiveFolderPluginInstaller.recover(in: Self.directory)
+            if FileManager.default.fileExists(atPath: dependencies.userDirectory.path) {
+                try LiveFolderPluginInstaller.recover(in: dependencies.userDirectory)
             }
             return
         }
@@ -275,7 +383,7 @@ extension LiveFolderPluginStore {
             LiveFolderPluginUpdateJournal.self,
             from: Data(contentsOf: journalURL)
         )
-        let pluginRoot = Self.directory.resolvingSymlinksInPath().standardizedFileURL
+        let pluginRoot = dependencies.userDirectory.resolvingSymlinksInPath().standardizedFileURL
         guard journal.installedDirectory.deletingLastPathComponent() == pluginRoot else {
             throw LiveFolderPluginError.invalidManifest(L10n.tr("The pending plugin update has invalid recovery information."))
         }
@@ -287,12 +395,7 @@ extension LiveFolderPluginStore {
             installed: journal.installedDirectory,
             source: journal.installedDirectory,
             journalURL: journalURL,
-            readOrigins: {
-                let configurations = sidebar.liveFolderPluginConfigurations()
-                return Dictionary(uniqueKeysWithValues: journal.oldSessionOrigins.keys.compactMap { folder in
-                    configurations[folder].map { (folder, $0.sessionOrigins) }
-                })
-            },
+            readOrigins: { journal.oldSessionOrigins },
             applyOrigins: { sidebar.applyLiveFolderPluginSessionOrigins($0) },
             saveOrigins: {
                 guard sidebar.saveSidebarNow() else {
@@ -324,8 +427,8 @@ extension LiveFolderPluginStore {
                 return
             }
         }
-        let builtin = Bundle.main.resourceURL!.appendingPathComponent("live-folder-plugins", isDirectory: true)
-        let userDir = Self.directory
+        let builtin = dependencies.builtinDirectory
+        let userDir = dependencies.userDirectory
         let scanned: (packages: [LiveFolderPluginPackage], errors: [String]) = await Task.detached(priority: .utility) {
             var directories: [URL] = []
             var errors: [String] = []
@@ -347,19 +450,8 @@ extension LiveFolderPluginStore {
         var loadedEntries: [String: Entry] = [:]
         for package in scanned.packages {
             do {
-                if !package.isInside(builtin), package.manifest.needsBundledPackage {
-                    throw LiveFolderPluginError.invalidManifest("Legacy migration metadata and POST requests are reserved for bundled plugins")
-                }
                 guard isEnabled(package.manifest.id) else { continue }
-                let data = try await invoke(package, method: "describe", input: Data("{}".utf8), origins: [], profile: nil)
-                let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: data)
-                try presentation.validate()
-                let iconURL = try package.resource(presentation.icon)
-                guard let icon = NSImage(contentsOf: iconURL) else {
-                    throw LiveFolderPluginError.invalidManifest("Invalid plugin icon")
-                }
-                icon.isTemplate = true
-                loadedEntries[package.manifest.id] = Entry(package: package, presentation: presentation, icon: icon)
+                loadedEntries[package.manifest.id] = try await dependencies.loadEntry(self, package)
             } catch { errors.append("\(package.manifest.id): \(error.localizedDescription)") }
         }
         entries = loadedEntries

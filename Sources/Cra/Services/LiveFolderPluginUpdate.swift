@@ -1,6 +1,13 @@
 import Foundation
 import CraCore
 
+@MainActor
+protocol LiveFolderPluginSidebar: AnyObject {
+    func applyLiveFolderPluginSessionOrigins(_ origins: [UUID: [String]])
+    func liveFolderPluginConfigurations() -> [UUID: LiveFolderPluginConfiguration]
+    func saveSidebarNow() -> Bool
+}
+
 struct LiveFolderPluginInstallConfirmation: Equatable {
     let decision: LiveFolderPluginInstallPlan
     let installing: LiveFolderPluginPackage
@@ -41,6 +48,11 @@ enum LiveFolderPluginUpdateError: LocalizedError {
             return L10n.tr("The update failed (\(primary.localizedDescription)), and the old plugin could not be restored (\(recovery.localizedDescription)). Recovery information remains at \(recoveryURL.path).")
         }
     }
+}
+
+struct LiveFolderPluginPreparedUpdate {
+    fileprivate let oldOrigins: [UUID: [String]]
+    fileprivate let replacement: LiveFolderPluginReplacement
 }
 
 final class LiveFolderPluginUpdateOperation {
@@ -89,7 +101,12 @@ final class LiveFolderPluginUpdateOperation {
     }
 
     func run(newOrigins: Origins) async throws {
-        let oldOrigins = readOrigins()
+        let prepared = try prepare(oldOrigins: readOrigins())
+        try await finish(prepared, newOrigins: newOrigins)
+    }
+
+    /// Writes the recovery journal and starts replacement without suspending the caller's actor.
+    func prepare(oldOrigins: Origins) throws -> LiveFolderPluginPreparedUpdate {
         let journal = LiveFolderPluginUpdateJournal(
             pluginID: pluginID,
             installedDirectory: installed,
@@ -97,9 +114,11 @@ final class LiveFolderPluginUpdateOperation {
         )
         try JSONEncoder().encode(journal).write(to: journalURL, options: .atomic)
 
-        let replacement: LiveFolderPluginReplacement
         do {
-            replacement = try beginReplacement(installed, source)
+            return LiveFolderPluginPreparedUpdate(
+                oldOrigins: oldOrigins,
+                replacement: try beginReplacement(installed, source)
+            )
         } catch {
             let primary = error
             do {
@@ -120,16 +139,18 @@ final class LiveFolderPluginUpdateOperation {
             }
             throw primary
         }
+    }
 
+    func finish(_ prepared: LiveFolderPluginPreparedUpdate, newOrigins: Origins) async throws {
         do {
             try await loadNew()
             applyOrigins(newOrigins)
             try saveOrigins()
             try FileManager.default.removeItem(at: journalURL)
-            replacement.commit()
+            prepared.replacement.commit()
         } catch {
             let primary = error
-            applyOrigins(oldOrigins)
+            applyOrigins(prepared.oldOrigins)
 
             var recoveryError: (any Error)?
             do {
@@ -140,7 +161,7 @@ final class LiveFolderPluginUpdateOperation {
 
             var filesRestored = false
             do {
-                try replacement.rollback()
+                try prepared.replacement.rollback()
                 filesRestored = true
             } catch {
                 if recoveryError == nil { recoveryError = error }

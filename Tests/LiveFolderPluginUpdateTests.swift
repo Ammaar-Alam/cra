@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 private let fixtureFolder = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
@@ -10,86 +11,58 @@ private enum FixtureError: Error {
     case saveFailed
 }
 
-private final class ConfirmationFixture {
-    let installed: URL
-    let journalURL: URL
-    let root: URL
-    let source: URL
-    var currentOrigins: [UUID: [String]]
-    var settings: [UUID: [String: String]]
+@MainActor
+private final class TestPluginSidebar: LiveFolderPluginSidebar {
+    typealias Origins = [UUID: [String]]
 
-    let oldOrigins: [UUID: [String]]
+    var configurations: [UUID: LiveFolderPluginConfiguration]
+    var failNextSave = false
+    var persisted: Origins
+    var snapshotCalls = 0
+    var mutationAfterSnapshotCall: (call: Int, body: @MainActor () -> Void)?
+    let events: TestPluginStoreProbe
 
-    init() throws {
-        root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cra-plugin-confirmation-tests-\(UUID().uuidString)")
-        installed = root.appendingPathComponent("installed")
-        source = root.appendingPathComponent("source")
-        journalURL = root.appendingPathComponent("update.json")
-        oldOrigins = [fixtureFolder: ["https://old.example"]]
-        currentOrigins = oldOrigins
-        settings = [fixtureFolder: ["server": "https://folder.example/path"]]
-        try writePackage(at: installed, version: "1", script: "old")
-        try writePackage(at: source, version: "2", script: "new")
+    init(configurations: [UUID: LiveFolderPluginConfiguration], events: TestPluginStoreProbe) {
+        self.configurations = configurations
+        persisted = Dictionary(uniqueKeysWithValues: configurations.map { ($0.key, $0.value.sessionOrigins) })
+        self.events = events
     }
 
-    deinit { try? FileManager.default.removeItem(at: root) }
-
-    func confirmation() throws -> LiveFolderPluginInstallConfirmation {
-        try makeConfirmation()
+    func applyLiveFolderPluginSessionOrigins(_ origins: Origins) {
+        events.events.append("apply")
+        for (folder, value) in origins { configurations[folder]?.sessionOrigins = value }
     }
 
-    func reconfirm(_ confirmed: LiveFolderPluginInstallConfirmation) throws {
-        guard try makeConfirmation() == confirmed else { throw FixtureError.confirmationChanged }
+    func liveFolderPluginConfigurations() -> [UUID: LiveFolderPluginConfiguration] {
+        snapshotCalls += 1
+        if let mutation = mutationAfterSnapshotCall, mutation.call == snapshotCalls {
+            mutationAfterSnapshotCall = nil
+            DispatchQueue.main.async { MainActor.assumeIsolated { mutation.body() } }
+        }
+        return configurations
     }
 
-    func installedContents() throws -> String {
-        try String(contentsOf: installed.appendingPathComponent("main.js"), encoding: .utf8)
-    }
-
-    func writeIncomingScript(_ script: String) throws {
-        try script.write(to: source.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
-    }
-
-    func writeInstalledScript(_ script: String) throws {
-        try script.write(to: installed.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
-    }
-
-    private func makeConfirmation() throws -> LiveFolderPluginInstallConfirmation {
-        let configurations = Dictionary(uniqueKeysWithValues: settings.map { id, values in
-            (id, LiveFolderPluginConfiguration(
-                id: "example.plugin",
-                settings: values,
-                filters: ["open"],
-                sessionOrigins: currentOrigins[id] ?? []
-            ))
-        })
-        return try LiveFolderPluginInstallConfirmation(
-            installingAt: source,
-            installedAt: installed,
-            installedIsBuiltIn: false,
-            folders: configurations
-        )
-    }
-
-    private func writePackage(at directory: URL, version: String, script: String) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let manifest: [String: Any] = [
-            "apiVersion": 1,
-            "entry": "main.js",
-            "id": "example.plugin",
-            "name": "Example",
-            "sessionOrigins": ["https://old.example"],
-            "sessionSetting": "server",
-            "version": version,
-        ]
-        try JSONSerialization.data(withJSONObject: manifest).write(
-            to: directory.appendingPathComponent("manifest.json")
-        )
-        try script.write(to: directory.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+    func saveSidebarNow() -> Bool {
+        events.events.append("save")
+        if failNextSave {
+            failNextSave = false
+            return false
+        }
+        persisted = Dictionary(uniqueKeysWithValues: configurations.map { ($0.key, $0.value.sessionOrigins) })
+        return true
     }
 }
 
+@MainActor
+private final class TestPluginStoreProbe {
+    var beginCount = 0
+    var events: [String] = []
+    var failLoadNew = false
+    var refreshCount = 0
+    var refreshSawCommitted = false
+}
+
+@MainActor
 private final class StoreFixture {
     struct FolderState: Equatable {
         let filters: [String]
@@ -101,40 +74,30 @@ private final class StoreFixture {
 
     typealias Origins = [UUID: [String]]
 
+    let expectedNewOrigins = ["https://old.example", "https://new.example", "https://folder.example"]
+    let incoming: URL
     let installed: URL
     let journalURL: URL
-    let source: URL
-    let expectedNewOrigins: [String]
-    private(set) var oldOrigins: Origins
-    var disabled: Bool
-    var failLoadNew: Bool
+    let oldOrigins: Origins
+    let probe: TestPluginStoreProbe
+    let root: URL
+    let sidebar: TestPluginSidebar
+    let store: LiveFolderPluginStore
+    var tabs: [UUID: [String]]
 
-    private let confirmed: LiveFolderPluginInstallConfirmation
-    private var configurations: [UUID: LiveFolderPluginConfiguration]
-    private var persisted: Origins
-    private let root: URL
-    private var tabs: [UUID: [String]]
-
-    init(disabled: Bool = false, failLoadNew: Bool = false, malformedSecondFolder: Bool = false) throws {
+    private init(disabled: Bool, malformedSecondFolder: Bool) throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("cra-plugin-store-tests-\(UUID().uuidString)")
-        installed = root.appendingPathComponent("installed")
-        source = root.appendingPathComponent("source")
-        journalURL = root.appendingPathComponent("update.json")
-        expectedNewOrigins = ["https://old.example", "https://new.example", "https://folder.example"]
-        oldOrigins = [fixtureFolder: ["https://old.example"]]
-        self.disabled = disabled
-        self.failLoadNew = failLoadNew
-        tabs = [fixtureFolder: ["tab-1", "tab-2"]]
-
+        let builtin = root.appendingPathComponent("builtin")
+        let user = root.appendingPathComponent("plugins")
+        installed = user.appendingPathComponent("example.plugin")
+        incoming = root.appendingPathComponent("incoming")
+        journalURL = user.appendingPathComponent(".plugin-update.json")
+        probe = TestPluginStoreProbe()
+        try FileManager.default.createDirectory(at: builtin, withIntermediateDirectories: true)
+        try Self.writePackage(at: installed, version: "1", origins: ["https://old.example"], script: "old")
         try Self.writePackage(
-            at: installed,
-            version: "1",
-            origins: ["https://old.example"],
-            script: "old"
-        )
-        try Self.writePackage(
-            at: source,
+            at: incoming,
             version: "2",
             origins: ["https://old.example", "https://new.example"],
             script: "new"
@@ -145,10 +108,11 @@ private final class StoreFixture {
             settings: ["server": "https://folder.example/path"],
             filters: ["open"],
             state: ["cursor": "next"],
-            sessionOrigins: oldOrigins[fixtureFolder]!
+            sessionOrigins: ["https://old.example"]
         )
         configuration.snapshot = LiveFolderPluginSnapshot(items: [], state: ["snapshot": "kept"])
-        configurations = [fixtureFolder: configuration]
+        var configurations = [fixtureFolder: configuration]
+        tabs = [fixtureFolder: ["tab-1", "tab-2"]]
         if malformedSecondFolder {
             let second = UUID(uuidString: "BBBBBBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF")!
             configurations[second] = LiveFolderPluginConfiguration(
@@ -157,37 +121,95 @@ private final class StoreFixture {
                 filters: ["review"],
                 sessionOrigins: ["https://old.example"]
             )
-            oldOrigins[second] = ["https://old.example"]
             tabs[second] = ["tab-3"]
         }
-        persisted = oldOrigins
-        confirmed = try LiveFolderPluginInstallConfirmation(
-            installingAt: source,
-            installedAt: installed,
-            installedIsBuiltIn: false,
-            folders: configurations
+        oldOrigins = Dictionary(uniqueKeysWithValues: configurations.map { ($0.key, $0.value.sessionOrigins) })
+        sidebar = TestPluginSidebar(configurations: configurations, events: probe)
+
+        let presentation = try JSONDecoder().decode(
+            LiveFolderPluginPresentation.self,
+            from: Data(#"{"folderTitle":"Example","menuTitle":"Example","icon":"icon.png","filters":[],"statusMessages":{}}"#.utf8)
+        )
+        let dependencies = LiveFolderPluginStore.Dependencies(
+            beginReplacement: { [probe] installed, source in
+                probe.beginCount += 1
+                probe.events.append("begin")
+                return try LiveFolderPluginInstaller.beginReplacing(installed: installed, with: source)
+            },
+            builtinDirectory: builtin,
+            loadEntry: { [probe] _, package in
+                probe.events.append("load:\(package.script)")
+                if probe.failLoadNew, package.script == "new" { throw FixtureError.loadFailed }
+                return LiveFolderPluginStore.Entry(
+                    package: package,
+                    presentation: presentation,
+                    icon: NSImage(size: NSSize(width: 16, height: 16))
+                )
+            },
+            refresh: { [probe, journalURL, user, sidebar] in
+                probe.refreshCount += 1
+                let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: user.path)) ?? []
+                probe.refreshSawCommitted = !FileManager.default.fileExists(atPath: journalURL.path)
+                    && !leftovers.contains(where: {
+                        $0.hasPrefix(".install-") || $0.hasPrefix(".replaced-") || $0.hasPrefix(".replacement-")
+                    })
+                    && sidebar.persisted[fixtureFolder] == sidebar.configurations[fixtureFolder]?.sessionOrigins
+            },
+            sidebar: { [sidebar] in sidebar },
+            updateJournalURL: journalURL,
+            userDirectory: user,
+            verify: { _, _ in }
+        )
+        store = LiveFolderPluginStore(
+            dependencies: dependencies,
+            disabled: disabled ? ["example.plugin"] : []
         )
 
         if malformedSecondFolder {
             let second = UUID(uuidString: "BBBBBBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF")!
-            configurations[second]?.settings = [:]
+            sidebar.configurations[second]?.settings = [:]
         }
     }
 
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    static func withFolderAndTabs() throws -> StoreFixture { try StoreFixture() }
+    static func make(disabled: Bool = false, malformedSecondFolder: Bool = false) async throws -> StoreFixture {
+        let fixture = try StoreFixture(disabled: disabled, malformedSecondFolder: malformedSecondFolder)
+        await fixture.store.reload()
+        fixture.probe.events = []
+        return fixture
+    }
 
-    static func withMalformedSecondFolder() throws -> StoreFixture {
-        try StoreFixture(malformedSecondFolder: true)
+    static func pendingRecovery() async throws -> StoreFixture {
+        let fixture = try StoreFixture(disabled: false, malformedSecondFolder: false)
+        let replacement = try LiveFolderPluginInstaller.beginReplacing(
+            installed: fixture.installed,
+            with: fixture.incoming
+        )
+        fixture.sidebar.applyLiveFolderPluginSessionOrigins([
+            fixtureFolder: fixture.expectedNewOrigins,
+        ])
+        _ = fixture.sidebar.saveSidebarNow()
+        let journal = LiveFolderPluginUpdateJournal(
+            pluginID: "example.plugin",
+            installedDirectory: try LiveFolderPluginPackage(directory: fixture.installed).directory,
+            oldSessionOrigins: fixture.oldOrigins
+        )
+        try JSONEncoder().encode(journal).write(to: fixture.journalURL, options: .atomic)
+        guard FileManager.default.fileExists(atPath: replacement.backup.path) else {
+            throw FixtureError.beginFailed
+        }
+        fixture.probe.events = []
+        await fixture.store.reload()
+        return fixture
     }
 
     var currentOrigins: Origins {
-        Dictionary(uniqueKeysWithValues: configurations.map { ($0.key, $0.value.sessionOrigins) })
+        Dictionary(uniqueKeysWithValues: sidebar.configurations.map { ($0.key, $0.value.sessionOrigins) })
     }
 
     var folderStateExceptOrigins: [UUID: FolderState] {
-        Dictionary(uniqueKeysWithValues: configurations.map { id, configuration in
+        Dictionary(uniqueKeysWithValues: sidebar.configurations.map { id, configuration in
             (id, FolderState(
                 filters: configuration.filters,
                 settings: configuration.settings,
@@ -198,56 +220,28 @@ private final class StoreFixture {
         })
     }
 
+    func confirmation() throws -> LiveFolderPluginInstallConfirmation {
+        try store.plan(for: LiveFolderPluginPackage(directory: incoming))
+    }
+
     func installedContents() throws -> String {
         try String(contentsOf: installed.appendingPathComponent("main.js"), encoding: .utf8)
     }
 
-    func persistedOrigins() throws -> Origins { persisted }
-
-    func update() async throws {
-        let fresh = try LiveFolderPluginInstallConfirmation(
-            installingAt: source,
-            installedAt: installed,
-            installedIsBuiltIn: false,
-            folders: configurations
-        )
-        guard fresh == confirmed, case .update(let update) = fresh.decision else {
-            throw FixtureError.confirmationChanged
-        }
-
-        let operation = LiveFolderPluginUpdateOperation(
-            pluginID: fresh.installing.manifest.id,
-            installed: installed,
-            source: source,
-            journalURL: journalURL,
-            readOrigins: { [unowned self] in currentOrigins },
-            applyOrigins: { [unowned self] in applyOrigins($0) },
-            saveOrigins: { [unowned self] in try saveOrigins() },
-            loadNew: { [unowned self] in
-                if failLoadNew { throw FixtureError.loadFailed }
-                let loaded = try LiveFolderPluginPackage(directory: installed)
-                guard loaded.manifest == confirmed.installing.manifest,
-                      loaded.script == confirmed.installing.script else {
-                    throw FixtureError.loadFailed
-                }
-            },
-            loadOld: {}
-        )
-        try await operation.run(newOrigins: update.sessionOrigins)
+    func update(_ confirmation: LiveFolderPluginInstallConfirmation? = nil) async throws {
+        let confirmation = try confirmation ?? self.confirmation()
+        try await store.update(incoming, confirmed: confirmation)
     }
 
-    private func applyOrigins(_ origins: Origins) {
-        for (id, value) in origins { configurations[id]?.sessionOrigins = value }
+    func writeIncomingScript(_ script: String) throws {
+        try script.write(to: incoming.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
     }
 
-    private func saveOrigins() throws { persisted = currentOrigins }
+    func writeInstalledScript(_ script: String) throws {
+        try script.write(to: installed.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+    }
 
-    private static func writePackage(
-        at directory: URL,
-        version: String,
-        origins: [String],
-        script: String
-    ) throws {
+    private static func writePackage(at directory: URL, version: String, origins: [String], script: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let manifest: [String: Any] = [
             "apiVersion": 1,
@@ -258,9 +252,7 @@ private final class StoreFixture {
             "sessionSetting": "server",
             "version": version,
         ]
-        try JSONSerialization.data(withJSONObject: manifest).write(
-            to: directory.appendingPathComponent("manifest.json")
-        )
+        try JSONSerialization.data(withJSONObject: manifest).write(to: directory.appendingPathComponent("manifest.json"))
         try script.write(to: directory.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
     }
 }
@@ -510,6 +502,7 @@ private final class Fixture {
 }
 
 @main
+@MainActor
 private enum LiveFolderPluginUpdateTests {
     typealias Origins = Fixture.Origins
     typealias Test = () async throws -> Void
@@ -526,8 +519,14 @@ private enum LiveFolderPluginUpdateTests {
             ("confirmation-saved-consent", changingSavedConsentAfterConfirmationRefusesBeforeReplacement),
             ("store-preserves-folder-state", storeUpdatePreservesSettingsFiltersSnapshotsAndTabs),
             ("store-rejects-malformed-folder", storeUpdateRejectsOneMalformedFolderBeforeMovingFiles),
+            ("store-rejects-disappeared-folder", disappearedFolderRefusesBeforeMovingFiles),
             ("store-preserves-disabled-state", disabledPluginStaysDisabledAfterUpdate),
             ("store-load-failure-rollback", loadedPackageFailureRollsBackTheStoreState),
+            ("store-save-failure-rollback", saveFailureRollsBackTheProductionStoreState),
+            ("store-pending-recovery", aPendingJournalRecoversBeforeTheNormalScan),
+            ("store-recovery-no-recursion", recoveryReloadDoesNotRecurse),
+            ("store-refresh-after-commit", refreshRunsOnlyAfterCommit),
+            ("store-suspension-boundary", changeAtFormerRunSuspensionDoesNotApplyAStalePlan),
             ("success", successfulUpdateCommitsFilesAndOrigins),
             ("load-new-failure", loadFailureRestoresFilesAndOrigins),
             ("save-failure", saveFailureRestoresFilesAndOrigins),
@@ -628,71 +627,140 @@ private enum LiveFolderPluginUpdateTests {
     }
 
     private static func changingTheInstalledScriptAfterConfirmationRefusesBeforeReplacement() async throws {
-        let fixture = try ConfirmationFixture()
+        let fixture = try await StoreFixture.make()
         let confirmation = try fixture.confirmation()
         try fixture.writeInstalledScript("changed")
-        await expectThrows { try fixture.reconfirm(confirmation) }
+        await expectThrows { try await fixture.update(confirmation) }
         expectEqual(try fixture.installedContents(), "changed", "installed package after changed installed script")
         expectEqual(fixture.currentOrigins, fixture.oldOrigins, "origins after changed installed script")
         expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after changed installed script")
     }
 
     private static func changingTheIncomingScriptAfterConfirmationRefusesBeforeReplacement() async throws {
-        let fixture = try ConfirmationFixture()
+        let fixture = try await StoreFixture.make()
         let confirmation = try fixture.confirmation()
         try fixture.writeIncomingScript("changed")
-        await expectThrows { try fixture.reconfirm(confirmation) }
+        await expectThrows { try await fixture.update(confirmation) }
         expectEqual(try fixture.installedContents(), "old", "installed package after changed incoming script")
         expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after changed incoming script")
     }
 
     private static func changingFolderSettingsAfterConfirmationRefusesBeforeReplacement() async throws {
-        let fixture = try ConfirmationFixture()
+        let fixture = try await StoreFixture.make()
         let confirmation = try fixture.confirmation()
-        fixture.settings[fixtureFolder] = ["server": "https://changed.example"]
-        await expectThrows { try fixture.reconfirm(confirmation) }
+        fixture.sidebar.configurations[fixtureFolder]?.settings = ["server": "https://changed.example"]
+        await expectThrows { try await fixture.update(confirmation) }
         expectEqual(try fixture.installedContents(), "old", "installed package after changed folder settings")
         expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after changed folder settings")
     }
 
     private static func changingSavedConsentAfterConfirmationRefusesBeforeReplacement() async throws {
-        let fixture = try ConfirmationFixture()
+        let fixture = try await StoreFixture.make()
         let confirmation = try fixture.confirmation()
-        fixture.currentOrigins[fixtureFolder] = ["https://changed.example"]
-        await expectThrows { try fixture.reconfirm(confirmation) }
+        fixture.sidebar.configurations[fixtureFolder]?.sessionOrigins = ["https://changed.example"]
+        await expectThrows { try await fixture.update(confirmation) }
         expectEqual(try fixture.installedContents(), "old", "installed package after changed saved consent")
         expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after changed saved consent")
     }
 
     private static func storeUpdatePreservesSettingsFiltersSnapshotsAndTabs() async throws {
-        let fixture = try StoreFixture.withFolderAndTabs()
+        let fixture = try await StoreFixture.make()
         let before = fixture.folderStateExceptOrigins
         try await fixture.update()
         expectEqual(fixture.folderStateExceptOrigins, before, "folder state after update")
         expectEqual(fixture.currentOrigins[fixtureFolder], fixture.expectedNewOrigins, "folder origins after update")
+        expect(fixture.store.packages.contains(where: { $0.script == "new" }), "new package was not published")
+        expect(fixture.store.entries["example.plugin"]?.package.script == "new", "enabled entry was not published")
     }
 
     private static func storeUpdateRejectsOneMalformedFolderBeforeMovingFiles() async throws {
-        let fixture = try StoreFixture.withMalformedSecondFolder()
+        let fixture = try await StoreFixture.make(malformedSecondFolder: true)
         await expectThrows { try await fixture.update() }
         expectEqual(try fixture.installedContents(), "old", "installed package after malformed folder")
         expectEqual(fixture.currentOrigins, fixture.oldOrigins, "origins after malformed folder")
+        expectEqual(fixture.probe.beginCount, 0, "replacement began for malformed folder")
         expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after malformed folder")
     }
 
+    private static func disappearedFolderRefusesBeforeMovingFiles() async throws {
+        let fixture = try await StoreFixture.make()
+        let confirmation = try fixture.confirmation()
+        fixture.sidebar.configurations[fixtureFolder] = nil
+
+        await expectThrows { try await fixture.update(confirmation) }
+
+        expectEqual(try fixture.installedContents(), "old", "installed package after folder disappearance")
+        expectEqual(fixture.probe.beginCount, 0, "replacement began after folder disappearance")
+        expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after folder disappearance")
+    }
+
     private static func disabledPluginStaysDisabledAfterUpdate() async throws {
-        let fixture = try StoreFixture(disabled: true)
+        let fixture = try await StoreFixture.make(disabled: true)
         try await fixture.update()
-        expect(fixture.disabled, "disabled plugin was enabled")
+        expect(!fixture.store.isEnabled("example.plugin"), "disabled plugin was enabled")
         expectEqual(try fixture.installedContents(), "new", "installed package after disabled update")
+        expect(fixture.store.packages.contains(where: { $0.script == "new" }), "disabled package was not published")
+        expect(fixture.store.entries["example.plugin"] == nil, "disabled entry was published")
     }
 
     private static func loadedPackageFailureRollsBackTheStoreState() async throws {
-        let fixture = try StoreFixture(failLoadNew: true)
+        let fixture = try await StoreFixture.make()
+        fixture.probe.failLoadNew = true
         await expectThrows { try await fixture.update() }
         expectEqual(try fixture.installedContents(), "old", "installed package after load failure")
         expectEqual(fixture.currentOrigins, fixture.oldOrigins, "origins after load failure")
-        expectEqual(try fixture.persistedOrigins(), fixture.oldOrigins, "persisted origins after load failure")
+        expectEqual(fixture.sidebar.persisted, fixture.oldOrigins, "persisted origins after load failure")
+    }
+
+    private static func saveFailureRollsBackTheProductionStoreState() async throws {
+        let fixture = try await StoreFixture.make()
+        fixture.sidebar.failNextSave = true
+        await expectThrows { try await fixture.update() }
+        expectEqual(try fixture.installedContents(), "old", "installed package after store save failure")
+        expectEqual(fixture.currentOrigins, fixture.oldOrigins, "origins after store save failure")
+        expectEqual(fixture.sidebar.persisted, fixture.oldOrigins, "persisted origins after store save failure")
+    }
+
+    private static func aPendingJournalRecoversBeforeTheNormalScan() async throws {
+        let fixture = try await StoreFixture.pendingRecovery()
+        expectEqual(try fixture.installedContents(), "old", "installed package after store startup recovery")
+        expectEqual(fixture.currentOrigins, fixture.oldOrigins, "origins after store startup recovery")
+        expectEqual(fixture.sidebar.persisted, fixture.oldOrigins, "persisted origins after store startup recovery")
+        expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after store startup recovery")
+        guard let save = fixture.probe.events.firstIndex(of: "save"),
+              let load = fixture.probe.events.firstIndex(where: { $0.hasPrefix("load:") }) else {
+            expect(false, "store recovery events were incomplete")
+            return
+        }
+        expect(save < load, "normal scan loaded a package before recovery saved old origins")
+    }
+
+    private static func recoveryReloadDoesNotRecurse() async throws {
+        let fixture = try await StoreFixture.pendingRecovery()
+        let loads = fixture.probe.events.filter { $0.hasPrefix("load:") }
+        expectEqual(loads, ["load:old", "load:old"], "recovery scan count")
+    }
+
+    private static func refreshRunsOnlyAfterCommit() async throws {
+        let fixture = try await StoreFixture.make()
+        try await fixture.update()
+        expectEqual(fixture.probe.refreshCount, 1, "refresh count")
+        expect(fixture.probe.refreshSawCommitted, "refresh ran before the update committed")
+    }
+
+    private static func changeAtFormerRunSuspensionDoesNotApplyAStalePlan() async throws {
+        let fixture = try await StoreFixture.make()
+        let confirmation = try fixture.confirmation()
+        fixture.sidebar.mutationAfterSnapshotCall = (call: fixture.sidebar.snapshotCalls + 2, body: {
+            fixture.sidebar.configurations[fixtureFolder]?.settings = ["server": "https://changed.example"]
+        })
+
+        await expectThrows { try await fixture.update(confirmation) }
+
+        expectEqual(try fixture.installedContents(), "old", "installed package after suspension-boundary change")
+        expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after suspension-boundary change")
+        expectEqual(fixture.sidebar.configurations[fixtureFolder]?.settings,
+                    ["server": "https://changed.example"], "changed folder settings")
     }
 
     private static func successfulUpdateCommitsFilesAndOrigins() async throws {
