@@ -100,8 +100,11 @@ import CraCore
         function check(tag, type, role, opacity, blockOpacity, holderOpacity, text, textX) {
           const holder = element(element(null, 1), holderOpacity), label = element(holder, 1);
           const field = element(blockOpacity === 1 ? holder : element(holder, blockOpacity), opacity);
-          field.matches = selector => tag === 'input' && selector.includes('input:not(') && !selector.includes('[type="' + type + '"]')
-            || selector.split(',').includes(tag) || !!role && selector.includes('[role="' + role + '"]');
+          // A tag with `:is([type="…"],…)` or `:not(…)`, and `[role="…"]`: all the selectors clearField has.
+          field.matches = selector => selector.split(/,(?![^(]*\\))/).some(s => {
+            const [, name, not, types, wanted] = s.match(/^(\\w*)(?::(?:is|(not))\\((.*)\\))?(?:\\[role="(\\w+)"\\])?$/);
+            return (!name || name === tag) && (!types || types.includes('"' + type + '"') === !not) && (!wanted || wanted === role);
+          });
           field.getBoundingClientRect = () => ({left: 0, top: 0, right: 60, bottom: 30});
           holder.texts = [{data: text, parentElement: label, box: {left: textX, top: 5, right: textX + 20, bottom: 25}}];
           return clearField(field);
@@ -126,6 +129,16 @@ import CraCore
         #expect(!clearField(type: "password") && !clearField(type: "file"))
         #expect(!clearField(holderOpacity: 0), "what holds it is clear too")
         #expect(!clearField(opacity: 1), "a field that shows is `visible`'s to judge")
+    }
+
+    /// A clear button over harmless words is how a page gets a click it shouldn't: whatever it calls itself, it is no field.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2939"), arguments: ["", "spinbutton"])
+    func aClearControlThatActsOnAClickStaysRefused(role: String) {
+        for type in ["submit", "button", "reset", "image", "checkbox", "radio", "file", "password", "hidden"] {
+            #expect(!clearField(type: type, role: role), "input type \(type)")
+        }
+        #expect(!clearField(tag: "button", role: role))
+        #expect(!clearField(tag: "a", role: role))
     }
 
     @Test func hitPointPiercesClosedAndNestedShadowRootsWhilePreservingOcclusion() {
