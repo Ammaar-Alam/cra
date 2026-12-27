@@ -2736,7 +2736,8 @@ Arc's popup this time, so geometry is not measured.
   - An extension's pin badge fades in and out over 0.1 s. It is a full 14 pt circle: 28 % white, or #F0F0F0 once pinned.
     The pin is cut out of it and shows the tile behind. No gap shows round the badge at 1x.
   - Every glyph in a circle is cut out of it, a boost's sparks too. A circle that is off is about 28 % white over the
-    popover (75 to 125, 90 to 137), where Cra's is an opaque #6A6A6F on dark.
+    popover (75 to 125, 90 to 137), and a row's second line about 47 % white (75 to 159, 86 to 169). Cra matches both on
+    dark; its solid #6A6A6F and #979798 sank into the mid-grey popover a white page gives (#2918).
   - An extension's tip has its square bottom left corner 5.5 pt inside the tile's top right one; Pin's and Unpin's has its
     square top left corner 1.5 pt right of and 2 pt below the badge's middle.
   - A boost's name has the row to its end (cut at "Increase width of comm…", so 174 to 177 pt). With the pointer on the
