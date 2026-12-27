@@ -2764,19 +2764,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Chromium, the page's own seek handlers (a page playing audio it never added to the document).
     private func seekMedia(_ id: UUID, by delta: Double, to target: Double?) {
         guard let rt = runtimes[id], delta.isFinite, target?.isFinite ?? true else { return }
-        let js = """
-        ((by, to) => {
-          const inPage = [...document.querySelectorAll('video,audio')];
-          const outside = window.__cra && window.__cra.outside ? window.__cra.outside() : [];
-          const i = \(NowPlayingMedia.choose)(inPage.concat(outside));
-          if (i >= inPage.length) { window.__cra.seekOutside(i - inPage.length, by, to); return 'seeked'; }
-          const m = inPage[i];
-          if (!m) return 'none';
-          const end = isFinite(m.duration) ? m.duration : Infinity;
-          m.currentTime = Math.max(0, Math.min(end, to ?? m.currentTime + by));
-          return 'seeked';
-        })(\(delta), \(target.map { "\($0)" } ?? "null"))
-        """
+        let js = NowPlayingMedia.seekScript(by: delta, to: target)
         rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(js, userGesture: false)) { [weak self, weak rt] result, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
