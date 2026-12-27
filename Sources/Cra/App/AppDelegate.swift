@@ -708,11 +708,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.saveAll()
         let custom = ProcessInfo.processInfo.environment["CRA_DATA_DIR"] != nil
         let target = custom ? (Bundle.main.executablePath ?? "") : Bundle.main.bundlePath
+        // A test copy keeps its -ApplePersistenceIgnoreState: after another copy was killed, macOS asks whether to reopen
+        // its windows, and the question holds up everything until someone answers.
+        let ignore = "-ApplePersistenceIgnoreState"
+        let kept = custom && CommandLine.arguments.contains(ignore) ? [ignore, "YES"] : []
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         let start = custom ? "exec \"$2\"" : "exec /usr/bin/open \"$2\"" + (arguments.isEmpty ? "" : " --args")
         p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; sleep 0.3; " + start + " \"${@:3}\"",
-                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target] + arguments
+                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target] + kept + arguments
         // The copy that comes back is the user's, even when an agent's bridge opened this one (MCPAgentLaunch).
         p.environment = MCPAgentLaunch.relaunchEnvironment(ProcessInfo.processInfo.environment)
         p.standardOutput = FileHandle.nullDevice
