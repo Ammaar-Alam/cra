@@ -117,8 +117,9 @@ public struct PictureInPictureTuck: Equatable, Sendable {
         return .back(Self.back(to: home, size: size, side: side, beside: frame, on: d, displays: displays))
     }
 
-    /// Chromium sized the window again while it's tucked away, now `size`: the video's size changed.
+    /// Chromium sized the window again while it's tucked away, now `size`: the video's size changed. It keeps its width in
+    /// the video's shape, as a new video does: Chromium makes it no smaller than its own smallest, larger than Arc's (#534).
     public func resized(to size: CGSize, displays: [PictureInPictureLayout.Display]) -> Outcome {
-        settled(size: size, displays: displays)
+        settled(size: CGSize(width: frame.width, height: frame.width * size.height / max(size.width, 1)), displays: displays)
     }
 }
