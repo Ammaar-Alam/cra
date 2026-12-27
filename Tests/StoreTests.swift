@@ -250,6 +250,7 @@ enum StoreTests {
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
             { aSpaceOpensNewTabsInItsDefaultContainer() },
+            { aSplitsNewPaneOpensInTheSpacesDefaultContainer() },
             { deletingTheShownSpaceShowsTheOneOnItsLeft() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
@@ -8833,6 +8834,35 @@ enum StoreTests {
         expect(store.space(home)?.defaultContainerID == nil, "removing Work leaves Home with none")
         expect(store.container(ofItem: store.createTab(url: "https://mail.example.com/", in: home, fresh: true).id) == nil,
                "and its new tabs open in none")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2942
+    /// A pane added to a split from nothing (Add Split View, Add Right Split, a link dropped on it, a page from the command
+    /// bar) opens in the space's default container, as a new tab does (Discussion #1749): it had none. A link opened from a
+    /// tab stays in that tab's container, or none.
+    @MainActor
+    private static func aSplitsNewPaneOpensInTheSpacesDefaultContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let side = store.createSpace(title: "Side", emoji: "🎲").id
+        store.setProfile(store.createProfile(name: "Acme").id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        let plain = store.createTab(url: "https://example.com/", in: home, fresh: true)
+        store.setDefaultContainer(work.id, forSpace: home)
+        guard let empty = store.addEmptyPane(nextTo: plain.id), let page = store.addEmptyPane(nextTo: plain.id, url: "https://mail.example.com/")
+        else { return expect(false, "two panes open beside the tab") }
+        expect(store.container(ofItem: empty.id)?.id == work.id, "an empty pane opens in the space's Work")
+        expect(store.container(ofItem: page.id)?.id == work.id && store.profilePath(item: page.id) != store.profilePath(item: plain.id),
+               "a page put in a pane loads in Work's folder")
+        expect(store.container(ofItem: plain.id) == nil, "the tab beside them stays where it was")
+        let link = store.openLinkInSplit("https://example.com/next", from: plain.id)
+        expect(link != nil && link.flatMap { store.container(ofItem: $0.id) } == nil, "a link from a tab in none opens a pane in none")
+        let agent = store.openLinkInSplit("https://example.com/agent", from: store.createTab(url: "https://example.com/", in: home).id, byPage: false)
+        expect(agent.flatMap { store.container(ofItem: $0.id) }?.id == work.id, "an agent's page beside a tab opens in Work, as its new tab does")
+        let acme = store.createTab(url: "https://example.com/", in: side, fresh: true)
+        let acmePane = store.addEmptyPane(nextTo: acme.id)
+        expect(acmePane != nil && acmePane.flatMap { store.container(ofItem: $0.id) } == nil, "a space without a default container opens a pane in none")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
