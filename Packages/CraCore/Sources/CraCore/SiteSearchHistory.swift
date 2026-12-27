@@ -13,7 +13,8 @@ public struct SiteSearchHistory: Equatable, Sendable {
     }
 
     private let place: Place
-    private let host: String
+    private let hosts: Set<String>
+    private let port: Int?
     private let path: String
 
     /// Nil for a site whose searches can't be told from its other pages: words right after the host
@@ -22,7 +23,11 @@ public struct SiteSearchHistory: Equatable, Sendable {
         let mark = "cra0words0"
         guard site != ChatGPTCommandBar.site, let search = URLComponents(string: site.searchURL(mark)),
               let host = search.host?.lowercased(), !host.isEmpty else { return nil }
-        self.host = Self.bare(host)
+        // Chromium saves internationalized names in Punycode. The history can also hold their display spelling.
+        let name = Self.bare(host)
+        let ascii = Self.bare(search.encodedHost?.lowercased() ?? host)
+        hosts = [name, "www." + name, ascii, "www." + ascii]
+        port = Self.nonDefaultPort(search)
         let path = search.percentEncodedPath
         if let name = search.percentEncodedQueryItems?.first(where: { $0.value == mark })?.name {
             place = .parameter(name)
@@ -44,8 +49,9 @@ public struct SiteSearchHistory: Equatable, Sendable {
         // Most of a history is on other sites: they go before the address is taken apart.
         guard let scheme = ["https://", "http://"].first(where: address.hasPrefix) else { return nil }
         let rest = address.dropFirst(scheme.count)
-        guard rest.hasPrefix(host) || rest.hasPrefix("www." + host),
-              let page = URLComponents(string: address), page.host.map({ Self.bare($0.lowercased()) }) == host else { return nil }
+        guard hosts.contains(where: rest.hasPrefix),
+              let page = URLComponents(string: address), let host = page.host?.lowercased(),
+              hosts.contains(host), Self.nonDefaultPort(page) == port else { return nil }
         let raw: Substring?
         switch place {
         case .parameter(let name):
@@ -58,9 +64,24 @@ public struct SiteSearchHistory: Equatable, Sendable {
             guard Self.trimmed(page.percentEncodedPath) == path, let fragment = page.percentEncodedFragment, fragment.hasPrefix(prefix) else { return nil }
             raw = fragment.dropFirst(prefix.count).prefix { $0 != "/" }
         }
-        guard let words = raw?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding?
+        guard let raw else { return nil }
+        // ChromiumSearchEngine.encodePath leaves a literal + alone. Query strings and Gmail's fragment use it for spaces.
+        let encoded: String
+        switch place {
+        case .path: encoded = String(raw)
+        case .parameter, .fragment: encoded = raw.replacingOccurrences(of: "+", with: " ")
+        }
+        guard let words = encoded.removingPercentEncoding?
             .split(whereSeparator: \.isWhitespace).joined(separator: " "), !words.isEmpty, words.count <= Self.longest else { return nil }
         return words
+    }
+
+    /// Keep HTTP and HTTPS history together, but not searches from another service on the same host.
+    private static func nonDefaultPort(_ address: URLComponents) -> Int? {
+        switch (address.scheme?.lowercased(), address.port) {
+        case ("http", 80), ("https", 443): nil
+        default: address.port
+        }
     }
 
     /// Longer than this is a pasted text or an address of the site's own, not words to search for again.
