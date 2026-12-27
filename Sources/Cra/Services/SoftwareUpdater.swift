@@ -146,7 +146,17 @@ extension SoftwareUpdater {
         case failed(String)
     }
 
-    func debugUpdated(_ v: String?) { updatedTo = v }
+    func debugUpdated(_ v: String?) {
+        updatedTo = v
+        noteUpdateOnHomePage()
+    }
+
+    /// The home page's What's New line stays for the version Cra updated to until dismissed, past this launch and past the
+    /// card. Noted as Cra starts: the card can be closed before a home page ever shows (#2943).
+    private func noteUpdateOnHomePage() {
+        guard let updated = updatedTo, let store = app?.store, store.settings.homePage.whatsNewVersion != updated else { return }
+        store.settings.homePage.noteUpdate(to: updated)
+    }
 
     /// Shows the "An update is ready!" banner for `version` (screenshots, cra://debug?bannerReady=).
     func debugReady(_ version: String?) { readyRelease = version.map { Release(version: $0, build: $0) } }
@@ -230,11 +240,16 @@ extension SoftwareUpdater {
                 updatedTo = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             }
         }
+        // Scenarios: a launch as the first one after an update.
+        if ProcessInfo.processInfo.environment["CRA_TEST_UPDATED_LAUNCH"] == "1" {
+            updatedTo = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        }
     }
 
     func start(app: AppDelegate) {
         self.app = app
         prepareLaunchFlags()
+        noteUpdateOnHomePage()
         watchInstalledBundle(clock: app.composition.clock)
         // Dev builds carry no feed (scripts/build.sh drops SUFeedURL outside releases), so they
         // never replace themselves with a release.

@@ -154,10 +154,6 @@ extension MainWindowController {
         page.showBackground(homeBackgroundSource())
         page.sites = homeSites(fresh: !wasShown)
         card.layoutSubtreeIfNeeded()
-        // The version Cra just updated to: its What's New line stays until dismissed, past this launch.
-        if let updated = SoftwareUpdater.shared.updatedTo, store.settings.homePage.whatsNewVersion != updated {
-            store.settings.homePage.noteUpdate(to: updated)
-        }
         // The extras gather again when what they show changed in another window, or the space did (its name in the
         // greeting); a page that just came in gathers them as it appears.
         let extrasKey = homeExtrasInputs()
@@ -407,7 +403,8 @@ extension MainWindowController {
         d.spaceTitle = [space.emoji, space.title].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
         // What's new: after an update, until dismissed.
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        let shownVersion = preview.contains("whatsNew") ? version : HomeWhatsNew.version(updatedTo: SoftwareUpdater.shared.updatedTo, choices: choices)
+        let shownVersion = preview.contains("whatsNew") ? version
+            : HomeWhatsNew.version(running: version, updatedTo: SoftwareUpdater.shared.updatedTo, choices: choices)
         if let updated = shownVersion, !updated.isEmpty {
             d.whatsNew = .init(caption: L10n.tr("Updated"), symbol: "sparkles", title: L10n.tr("Cra \(updated)"), detail: L10n.tr("See what's new"),
                                sample: SoftwareUpdater.shared.updatedTo == nil)

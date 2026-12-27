@@ -330,7 +330,7 @@ extension AppDelegate {
         }
         if let label = dict["homePageLook"] {
             let s = main.homePage.debugSummary
-            let look = ["greeting", "tip", "whatsNew", "defaultBar", "markWidth", "extrasOn", "tipText"].map { "\($0)=\(s[$0] ?? "-")" }
+            let look = ["greeting", "tip", "whatsNew", "whatsNewVersion", "defaultBar", "markWidth", "extrasOn", "tipText"].map { "\($0)=\(s[$0] ?? "-")" }
             CraLog.note("home page look \(label): " + look.joined(separator: " "))
             return true
         }
