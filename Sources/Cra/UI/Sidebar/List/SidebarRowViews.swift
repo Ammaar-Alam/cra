@@ -453,7 +453,7 @@ extension NSView {
 }
 
 /// SidebarIconButton for AppKit rows: a glyph with a rounded hover fill and an Arc tooltip.
-final class SidebarGlyphButton: NSView {
+final class SidebarGlyphButton: NSView, SidebarGlassButton {
     var action: () -> Void
     let size: NSSize
     private let glyph = NSImageView()
@@ -495,6 +495,10 @@ final class SidebarGlyphButton: NSView {
     private let hold = ButtonHold()
     /// The hover fill, on a layer of its own so a press shrinks it (#1750).
     private var pressFill: SidebarPressFill!
+
+    /// The hover stops inside the glass rim. Neighbours in a capsule share an edge.
+    weak var pressGlass: SidebarControlGlass?
+    var glassHover: SidebarPressFill.GlassPart? { didSet { if glassHover != oldValue { needsLayout = true } } }
     /// A pane can fit the hover fill inside its highlight in the button's local coordinates.
     var hoverFillFrame: NSRect? { didSet { if hoverFillFrame != oldValue { needsLayout = true } } }
     /// Back and Forward push their arrow the way it points while held (#1750).
@@ -734,7 +738,7 @@ final class SidebarGlyphButton: NSView {
     private func setPressed(_ on: Bool, animated: Bool = true) {
         let on = on && enabled
         guard on != pressFill.pressed else { return }
-        pressFill.press(on, animated: animated && window != nil, scaling: scalesOnPress ? layer : nil)
+        pressFill.press(on, animated: animated && window != nil, scaling: scalesOnPress ? layer : nil, glass: pressGlass)
         // The glyph's ink fades to its held tone and back over the fill's time.
         let animateInk = animated && window != nil && !ReduceMotion.isOn
         // A crossfade would show two copies of a moving arrow. Animate its tint instead.
@@ -793,12 +797,17 @@ final class SidebarGlyphButton: NSView {
 
     override func layout() {
         super.layout()
-        // The fill takes the corners the button is given, times Corners.
-        let fill = hoverFillFrame ?? bounds
-        let radius = CraMetrics.roundness.radius(arc: corner, side: min(fill.width, fill.height))
-        if layer?.cornerRadius != radius { layer?.cornerRadius = radius }
-        pressFill.place(in: fill, corner: radius)
-        glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
+        var glyphShift: CGFloat = 0
+        if let glassHover {
+            glyphShift = pressFill.placeOnGlass(in: bounds, part: glassHover)
+        } else {
+            // The fill takes the corners the button is given, times Corners.
+            let fill = hoverFillFrame ?? bounds
+            let radius = CraMetrics.roundness.radius(arc: corner, side: min(fill.width, fill.height))
+            if layer?.cornerRadius != radius { layer?.cornerRadius = radius }
+            pressFill.place(in: fill, corner: radius)
+        }
+        glyph.frame = bounds.offsetBy(dx: glyphShift, dy: isFlipped ? glyphDrop : -glyphDrop)
         // The centre on a whole point of the window: a dragged sidebar width is fractional.
         let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY - (isFlipped ? -glyphDrop : glyphDrop)), to: nil)
         let centre = convert(CGPoint(x: mid.x.rounded(), y: mid.y.rounded()), from: nil)

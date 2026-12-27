@@ -1304,7 +1304,7 @@ extension AppDelegate {
             return true
         }
         if let label = dict["spaceDock"] {
-            CraLog.note("space dock \(label): \(SpaceDockView.debugLine(ui: main.sidebarUI) ?? "none")")
+            CraLog.note("space dock \(label): \(SpaceDockView.debugLine(ui: main.sidebarUI, material: dict["material"] != nil) ?? "none")")
             return true
         }
         // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder

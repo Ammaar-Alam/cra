@@ -21,6 +21,7 @@ extension MainWindowController {
             _ = store.spaces
             _ = store.openLocks
             _ = SystemAppearance.shared.isDark
+            _ = ReduceTransparency.shared.isOn
             _ = TidyTabsService.shared.modelAvailable
             _ = PowerSource.shared.onBattery
             _ = PowerSource.shared.lowBattery
@@ -118,6 +119,13 @@ extension MainWindowController {
         shell.syncEmptyCardAfterSwipe(to: space.theme)
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
+        let rowCenter = SidebarControlGlass.navigation(in: store.settings) != nil
+            ? CGFloat(SidebarHeaderLayout.Glass.centre) : CraMetrics.titleRowCenter
+        if let w = window as? CraWindow, w.sidebarRowCenter != rowCenter {
+            w.sidebarRowCenter = rowCenter
+            w.positionTrafficLights()
+        }
+        floatingSidebar?.rowCenter = rowCenter
         // The panel's edge follows its switch where it is out (#1277).
         if shownFloatingSidebarOutline != store.settings.floatingSidebarOutline {
             shownFloatingSidebarOutline = store.settings.floatingSidebarOutline

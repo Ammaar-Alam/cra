@@ -91,6 +91,11 @@ final class FloatingSidebarController {
     private let makeBackground: () -> NSView
     private var gradientHost: NSView?
     private(set) var trafficLights: FloatingTrafficLights?
+    var rowCenter = CraMetrics.titleRowCenter {
+        didSet {
+            if rowCenter != oldValue { trafficLights?.align(in: slider.bounds, center: rowCenter) }
+        }
+    }
     /// The floating sidebar's right edge drags its width, like the anchored sidebar's handle.
     private let resizeHandle = ResizeHandleView()
 
@@ -1856,7 +1861,7 @@ final class FloatingSidebarController {
         p.collectionBehavior = Self.collection(p.collectionBehavior, role: TrafficLightLayout.floatingPanelRole(windowFullScreen: windowFullScreen()))
         if let lights = trafficLights {
             lights.adopt()
-            lights.align(in: slider.bounds)
+            lights.align(in: slider.bounds, center: rowCenter)
             lights.isHidden = windowFullScreen() || usesWindowLights
             slider.addSubview(lights, positioned: .above, relativeTo: host)
         }
@@ -2288,9 +2293,9 @@ final class FloatingTrafficLights: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func align(in sidebar: NSRect) {
+    func align(in sidebar: NSRect, center: CGFloat) {
         setFrameOrigin(NSPoint(x: TrafficLightLayout.leading - buttonFrame.minX,
-                               y: sidebar.maxY - CraMetrics.titleRowCenter - buttonFrame.midY))
+                               y: sidebar.maxY - center - buttonFrame.midY))
     }
 
     /// Scenarios (#1175): the green button pressed, as a click on it does.

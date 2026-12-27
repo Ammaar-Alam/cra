@@ -1103,6 +1103,11 @@ extension AppDelegate {
                 }
                 let row = buttons(content).filter { abs($0.convert($0.bounds, to: nil).midY - lights) < 12 }
                     .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+                if dict["material"] != nil {
+                    let material = (row.first?.superview as? SidebarTopBarView)?.debugNavigationGlass ?? "none"
+                    let summary = row.map(\.debugSymbol).joined(separator: ",") + " glass=" + material
+                    CraLog.note("title row \(label) controls: main\(i) controls=\(summary) supported=\(SidebarControlGlass.isSupported)")
+                }
                 let glyphs = row.map { String(format: "%+.1f", $0.convert($0.glyphFrame, to: nil).midY - lights) }
                 let boxes = row.map { String(format: "%+.1f", $0.convert($0.bounds, to: nil).midY - lights) }
                 CraLog.note("title row \(label): main\(i) glyphs=\(glyphs.joined(separator: ","))")

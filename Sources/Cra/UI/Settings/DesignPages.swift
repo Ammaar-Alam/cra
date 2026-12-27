@@ -74,7 +74,7 @@ struct DesignSidebarPage: View {
                 SettingsCardDivider()
                 // Clear is not in Arc: Tinted is the glass as it shipped, Clear is quieter (ClearGlass).
                 SettingsFeatureRow("Liquid Glass sidebar controls",
-                                   detail: "Tinted or Clear glass on Favorites, the address field and the player; Tinted also on the open tab. macOS 26+.",
+                                   detail: "Tinted or Clear on buttons, Spaces, Favorites, address field and player. Tinted adds the active tab. macOS 26+.",
                                    picture: { SettingsArt.liquidGlassSidebarControls(activeOnly: store.settings.glassStyle == .clear) },
                                    trailing: {
                                        SettingsMenu("Liquid Glass sidebar controls",
