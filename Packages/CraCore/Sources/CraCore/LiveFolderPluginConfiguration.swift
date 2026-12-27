@@ -78,6 +78,28 @@ extension LiveFolderPluginConfiguration {
         return origins
     }
 
+    /// What an update of a plugin does to its folders' saved session origins: the new origins of each folder that
+    /// belongs to the plugin, and the folders whose origins couldn't be worked out, which keep what they have.
+    public struct SessionOriginsRefresh {
+        public var origins: [UUID: [String]] = [:]
+        public var failures: [UUID: any Error] = [:]
+    }
+
+    /// Works out the session origins of every folder in `folders` (keyed by folder ID) that belongs to the plugin
+    /// `pluginID`, from its updated `manifest`. Folders of other plugins appear in neither result.
+    public static func refreshedSessionOrigins(pluginID: String, manifest: LiveFolderPluginManifest,
+                                               folders: [UUID: LiveFolderPluginConfiguration]) -> SessionOriginsRefresh {
+        var refresh = SessionOriginsRefresh()
+        for (folder, configuration) in folders where configuration.id == pluginID {
+            do {
+                refresh.origins[folder] = try origins(for: manifest, settings: configuration.settings)
+            } catch {
+                refresh.failures[folder] = error
+            }
+        }
+        return refresh
+    }
+
     /// The origins a refresh may ask. A folder saves its plugin's origins when it's made; when an update of Cra gives
     /// one of its own plugins another site (Documents: Notion, #1918), the folders made before get it too. An installed
     /// plugin keeps what its folder was made with: the user agreed to those sites.

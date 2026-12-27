@@ -67,22 +67,28 @@ struct PluginsPane: View {
         panel.message = L10n.tr("Choose a ZIP archive containing a live folder plugin.")
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
+            // Stays set until the install or update ends, so no second add starts meanwhile.
+            error = nil
             preparing = true
             Task {
-                defer { preparing = false }
                 do {
                     let archive = try await Task.detached { try LiveFolderPluginArchive(url: url) }.value
                     let package = archive.package
-                    switch registry.plan(for: package) {
+                    let plan = registry.plan(for: package)
+                    switch plan {
                     case .install:
                         confirmInstall(archive, over: window)
                     case .update(let addedOrigins):
-                        confirmUpdate(archive, addedOrigins: addedOrigins, over: window)
-                    case let plan:
+                        confirmUpdate(archive, plan: plan, addedOrigins: addedOrigins, over: window)
+                    default:
                         let installedVersion = registry.packages.first { $0.manifest.id == package.manifest.id }?.manifest.version ?? ""
                         error = plan.refusal(name: package.manifest.name, version: package.manifest.version, installedVersion: installedVersion)?.message
+                        preparing = false
                     }
-                } catch { self.error = error.localizedDescription }
+                } catch {
+                    self.error = error.localizedDescription
+                    preparing = false
+                }
             }
         }
     }
@@ -98,8 +104,9 @@ struct PluginsPane: View {
             : L10n.tr("This plugin can load pages from these sites signed in as you, with the profile of the Space its folder is in, and can send what it reads to any of them:\n\n\(permissions.joined(separator: "\n"))\n\nOnly add plugins from people you trust.")
         AppDialog(title: L10n.tr("Add “\(package.manifest.name)”?"), message: message,
             actions: [DialogAction(L10n.tr("Add Plugin")), .cancel]).present(over: window) { result in
-            guard result == .alertFirstButtonReturn else { return }
+            guard result == .alertFirstButtonReturn else { preparing = false; return }
             Task {
+                defer { preparing = false }
                 do { try await registry.install(archive.package.directory); error = nil }
                 catch { self.error = error.localizedDescription }
             }
@@ -107,16 +114,18 @@ struct PluginsPane: View {
     }
 
     /// Asks before replacing the installed plugin; only the sites the new version adds are listed, since the user has already accepted the others.
-    private func confirmUpdate(_ archive: LiveFolderPluginArchive, addedOrigins: [String], over window: NSWindow) {
+    /// The store updates only while `plan`, the plan the dialog shows, still holds.
+    private func confirmUpdate(_ archive: LiveFolderPluginArchive, plan: LiveFolderPluginInstallPlan, addedOrigins: [String], over window: NSWindow) {
         let package = archive.package
         let message = addedOrigins.isEmpty
             ? L10n.tr("Its folders and settings stay.")
             : L10n.tr("This version can also load pages from these sites signed in as you, with the profile of the Space its folders are in, and can send what it reads to any of them:\n\n\(addedOrigins.map { "• " + $0 }.joined(separator: "\n"))\n\nIts folders and settings stay. Only update plugins from people you trust.")
         AppDialog(title: L10n.tr("Update “\(package.manifest.name)” to \(package.manifest.version)?"), message: message,
             actions: [DialogAction(L10n.tr("Update Plugin")), .cancel]).present(over: window) { result in
-            guard result == .alertFirstButtonReturn else { return }
+            guard result == .alertFirstButtonReturn else { preparing = false; return }
             Task {
-                do { try await registry.update(archive.package.directory); error = nil }
+                defer { preparing = false }
+                do { try await registry.update(archive.package.directory, confirmed: plan); error = nil }
                 catch { self.error = error.localizedDescription }
             }
         }

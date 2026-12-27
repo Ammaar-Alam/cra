@@ -2,8 +2,9 @@ import Foundation
 
 /// Swaps an installed live folder plugin's directory for a new version, and puts the old one back when the swap fails.
 public enum LiveFolderPluginInstaller {
-    /// Replaces the directory at `installed` with a copy of `source`. `installed` holds a complete version, the old one
-    /// or the new one, whatever fails. Working copies sit next to `installed` as `.install-<UUID>` (the new version
+    /// Replaces the directory at `installed`, which must exist, with a copy of `source`. `installed` holds a complete
+    /// version, the old one or the new one, whatever fails, unless putting the old version back fails too (see below).
+    /// Working copies sit next to `installed` as `.install-<UUID>` (the new version
     /// before it is moved in) and `.replaced-<UUID>` (the old version while the swap runs).
     ///
     /// The steps: copy `source` to `.install-*`; move `installed` to `.replaced-*`; move `.install-*` to `installed`,

@@ -98,14 +98,17 @@ struct LiveFolderPluginInstallerTests {
         defer { fixture.remove() }
         var calls = 0
 
-        #expect(throws: (any Error).self) {
+        let thrown = #expect(throws: CocoaError.self) {
             try LiveFolderPluginInstaller.replace(installed: fixture.installed, with: fixture.source, move: { from, to in
                 calls += 1
-                if calls > 1 { throw CocoaError(.fileWriteUnknown) }
+                if calls == 2 { throw CocoaError(.fileWriteUnknown) }  // the new version in
+                if calls == 3 { throw CocoaError(.fileWriteNoPermission) }  // the old version back
                 try FileManager.default.moveItem(at: from, to: to)
             })
         }
 
+        #expect(calls == 3)
+        #expect(thrown?.code == .fileWriteUnknown)  // the first error, not the put-back's
         let kept = try fixture.leftovers()
         #expect(kept.count == 1)
         #expect(kept.first?.hasPrefix(".replaced-") == true)

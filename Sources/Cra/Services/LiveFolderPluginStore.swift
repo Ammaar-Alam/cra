@@ -78,16 +78,27 @@ extension LiveFolderPluginStore {
         await reload()
     }
 
-    /// Replaces the installed plugin with the newer version in `directory`. Its folders and its enabled state stay;
-    /// each folder's saved session origins are worked out again from the new manifest.
-    func update(_ directory: URL) async throws {
+    /// Replaces the installed plugin with the newer version in `directory`, as long as the plan for it is still `confirmed`,
+    /// the one the user agreed to. Its folders and its enabled state stay; each folder's saved session origins are worked
+    /// out again from the new manifest.
+    func update(_ directory: URL, confirmed: LiveFolderPluginInstallPlan) async throws {
         let package = try LiveFolderPluginPackage(directory: directory)
         try await verify(package)
-        guard case .update = plan(for: package) else {
+        // Nothing below awaits until the plugin is replaced, so what is checked here is what is replaced.
+        let fresh = plan(for: package)
+        guard case .update = fresh else {
             throw LiveFolderPluginError.invalidManifest("This plugin can't be updated")
         }
+        guard fresh == confirmed else {
+            throw LiveFolderPluginError.invalidManifest("The installed plugin changed since you were asked. Add the plugin again.")
+        }
         let id = package.manifest.id
-        try LiveFolderPluginInstaller.replace(installed: Self.directory.appendingPathComponent(id, isDirectory: true), with: directory)
+        // The directory the plugin was loaded from, which needn't be named after its `id`.
+        guard let installed = packages.first(where: { $0.manifest.id == id }), !isBundled(installed),
+              installed.directory.deletingLastPathComponent() == Self.directory.resolvingSymlinksInPath().standardizedFileURL else {
+            throw LiveFolderPluginError.invalidManifest("Only installed user plugins can be updated")
+        }
+        try LiveFolderPluginInstaller.replace(installed: installed.directory, with: directory)
         await reload()
         refreshSessionOrigins(pluginID: id)
         LiveFolderManager.shared.refreshStale()
@@ -98,15 +109,19 @@ extension LiveFolderPluginStore {
             CraLog.note("live folder plugin \(id): updated, but not loaded; session origins unchanged")
             return
         }
-        guard let sidebar = (NSApp.delegate as? AppDelegate)?.store else { return }
-        for folder in sidebar.liveFolders {
-            guard let configuration = folder.liveFolder?.plugin, configuration.id == id else { continue }
-            do {
-                let origins = try LiveFolderPluginConfiguration.origins(for: manifest, settings: configuration.settings)
-                sidebar.updateLiveFolder(folder.id) { $0.plugin?.sessionOrigins = origins }
-            } catch {
-                CraLog.note("live folder plugin \(id): session origins of folder \(folder.id) unchanged: \(error.localizedDescription)")
-            }
+        guard let sidebar = (NSApp.delegate as? AppDelegate)?.store else {
+            CraLog.note("live folder plugin \(id): updated, but the sidebar store is unreachable; session origins unchanged")
+            return
+        }
+        let configurations = Dictionary(uniqueKeysWithValues: sidebar.liveFolders.compactMap { folder in
+            folder.liveFolder?.plugin.map { (folder.id, $0) }
+        })
+        let refresh = LiveFolderPluginConfiguration.refreshedSessionOrigins(pluginID: id, manifest: manifest, folders: configurations)
+        for (folder, origins) in refresh.origins {
+            sidebar.updateLiveFolder(folder) { $0.plugin?.sessionOrigins = origins }
+        }
+        for (folder, error) in refresh.failures {
+            CraLog.note("live folder plugin \(id): session origins of folder \(folder) unchanged: \(error.localizedDescription)")
         }
     }
 
