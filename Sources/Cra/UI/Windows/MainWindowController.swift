@@ -656,6 +656,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var offScreenTimer: Timer?
     /// A see-through window's shadow, drawn once under it (refreshShadow).
     var drawnShadow: DrawnWindowShadow?
+    var shadowWaitsForMouseUp = false
     /// The light line inside the window's edge while the system's shadow is off (refreshShadow, #1881).
     var windowRim: WindowRimLayer?
 

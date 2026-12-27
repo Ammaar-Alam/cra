@@ -131,8 +131,12 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         set { super.isMovableByWindowBackground = newValue }
     }
 
+    var isFilledForDrag: Bool { isMovable && frame == screen?.visibleFrame }
+
     override func performDrag(with event: NSEvent) {
         guard isMovable else { return }
+        // A drag out of Fill can move the window before windowWillMove.
+        if isFilledForDrag { (windowController as? MainWindowController)?.refreshShadowForDrag() }
         super.performDrag(with: event)
     }
 
@@ -316,14 +320,24 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
                                   eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure)
     }
 
-    /// Whether a left press belongs to the strip above the card (with the 4 pt of the toolbar card it reaches into).
+    /// Whether to start a title-bar drag directly from this press.
     private func stripTakes(_ event: NSEvent) -> Bool {
-        guard WindowDragRegion.allows(event, in: self), let content = contentView,
-              event.locationInWindow.y >= content.bounds.height - titleStripHeight else { return false }
-        return isTitleStrip(content.hitTest(content.convert(event.locationInWindow, from: nil)))
+        guard WindowDragRegion.allows(event, in: self), let content = contentView else { return false }
+        let depth = content.bounds.height - event.locationInWindow.y
+        guard depth <= CraMetrics.titleAreaHeight else { return false }
+        let hit = content.hitTest(content.convert(event.locationInWindow, from: nil))
+        // With WindowServer out of the way in Fill (ShellView.titlebarDragExclusion),
+        // waiting for mouseDragged on the empty title row loses the first movement.
+        // Leave menus, the address, the no-tab placeholder and pane moves to their views.
+        if !event.modifierFlags.contains(.control), isFilledForDrag {
+            if hit is SidebarTopBarView { return true }
+            if hit is PaneToolbarView, let shell = content as? ShellView,
+               shell.hasTab, shell.paneCards.count == 1 { return true }
+        }
+        return depth <= titleStripHeight && isTitleStrip(hit)
     }
 
-    /// The sidebar, web content and native controls handle their own presses. Content
+    /// Outside the empty row above, the sidebar, web content and native controls handle their own presses. Content
     /// fullscreen also leaves no title strip to drag.
     private func isTitleStrip(_ view: NSView?) -> Bool {
         var v = view

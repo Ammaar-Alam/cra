@@ -1,0 +1,28 @@
+# Dragging out of Window > Fill ends live resize before the move ends. While the pointer is still moving, a
+# detached shadow trails the left edge. Play that resize-end notification with the button held, then release it
+# without another move. A refresh in between must not put the drawn shadow back early.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true}
+cra://open?url=${PAGE}?n=fill-drag
+expect-log loaded 127\.0\.0\.1
+# The drawn shadow needs a translucent window. GitHub's virtual Mac has Reduce Transparency on.
+cra://debug?reduceTransparency=off
+cra://debug?state=active
+cra://debug?shadowMacOS=27.3
+until-log cra://debug?drawnShadow=before drawn shadow before: system=false drawn=(active|inactive) visible=true below=true
+cra://debug?shadowResizeDrag=held
+cra://debug?drawnShadow=held
+expect-log drawn shadow held: system=true drawn=none
+cra://debug?windowSize=1070x621
+cra://debug?powerSaving=1
+until-log cra://debug?windowShadow=saving window shadow saving: shadow=false opaque=false$
+cra://debug?powerSaving=0
+until-log cra://debug?drawnShadow=moving drawn shadow moving: system=true drawn=none
+cra://debug?shadowResizeDrag=up
+until-log cra://debug?drawnShadow=after drawn shadow after: system=false drawn=(active|inactive) visible=true below=true
+cra://debug?drawnShadowFits=after
+expect-log drawn shadow fits after: true
+cra://debug?windowOutline=after
+expect-log window outline after: hugs=true left=0 right=0 top=0 bottom=0$
+cra://debug?shadowResizeDrag=real
+reject-log fault:

@@ -764,6 +764,19 @@ extension AppDelegate {
             }
             return true
         }
+        // shadowResizeDrag=held|up|real: the resize ends with the button held. Release it without
+        // another move or resize, then go back to the hardware button.
+        if let phase = dict["shadowResizeDrag"], let w = main.window {
+            switch phase {
+            case "held":
+                DrawnWindowShadow.buttonDown = { true }
+                main.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: w))
+            case "up": DrawnWindowShadow.buttonDown = { false }
+            case "real": DrawnWindowShadow.buttonDown = { NSEvent.pressedMouseButtons & 1 != 0 }
+            default: break
+            }
+            return true
+        }
         // stageStrip=1|0: the front window goes to Stage Manager's strip and out of use, or is clicked there (WindowStageTrip,
         // #2887), as the window server lists it; stageStrip=real asks the window server again. solid is 1 with the window's
         // look going out of use first, which makes a see-through theme's window solid; 0 brings the look back.

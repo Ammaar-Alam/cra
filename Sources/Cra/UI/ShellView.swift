@@ -716,6 +716,15 @@ final class ShellView: NSView {
 
     override var isFlipped: Bool { false }
 
+    /// CraWindow handles drags out of Fill. WindowServer can otherwise move the
+    /// window before Cra gets the press and switches shadows.
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar)
+    func titlebarDragExclusion() -> NSRect {
+        guard (window as? CraWindow)?.isFilledForDrag == true else { return .zero }
+        let height = CraMetrics.titleAreaHeight
+        return NSRect(x: bounds.minX, y: bounds.maxY - height, width: bounds.width, height: height)
+    }
+
     // MARK: Panes
 
     var focusedCard: PaneCardView? {
