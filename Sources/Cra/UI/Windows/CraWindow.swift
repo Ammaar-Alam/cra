@@ -219,11 +219,18 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         return own ? "own" : "appkit"
     }
 
-    /// The press the strip above the card took, whose drags and release stay with it (TitleStripPress).
+    /// A press the window handled on the strip or toolbar keeps its drags and release (TitleStripPress).
     private var stripPress = TitleStripPress()
+    var splitButtonClick = PaneBar.SplitButtonClick()
 
     override func sendEvent(_ event: NSEvent) {
         tellKeyIfMismatched(before: event)
+        // A split button already acted on this gesture. Its replacement can even be bare toolbar,
+        // where a second press would zoom the window. Keep that press together with its release.
+        if event.type == .leftMouseDown, splitButtonClick.keepsPress(clickCount: event.clickCount) {
+            _ = stripPress.keeps(.press(takenByStrip: true))
+            return
+        }
         // A press or key of an overlay drawn in the window (#1927) goes to it, as it went to the overlay's own window.
         if let panel = inWindowPanels.panel(taking: event) {
             if event.type == .keyDown, panel.takesHostedKey(event) { return }
@@ -234,6 +241,16 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278). That closes
         // the command bar, so what the press found open is read before: the bar takes it, not the Library (#1136).
         let barWasOpen = event.type == .leftMouseDown && (windowController as? MainWindowController)?.commandBar.isOpen == true
+        // Dismissing Add Split View removes its empty pane. A second hit test can then find
+        // the original tab's Close button under the same press, closing that tab as well.
+        if barWasOpen, let main = windowController as? MainWindowController, let empty = main.commandBarEmptyPane,
+           !inWindowPanels.startsResize(event), let hit = contentView?.superview?.hitTest(event.locationInWindow),
+           (hit.superview as? PaneToolbarView)?.paneClosed(by: hit) == empty {
+            _ = stripPress.keeps(.press(takenByStrip: true))
+            splitButtonClick.performed()
+            main.commandBar.close()
+            return
+        }
         inWindowPanels.pressOutside(event)
         // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
         // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a

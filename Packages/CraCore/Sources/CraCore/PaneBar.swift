@@ -9,6 +9,30 @@ public enum PaneBar {
     /// Arc's developer-mode bar is taller (Arc 1.170 at 2x: 80 px against 64).
     public static let developerHeight: Double = 40
 
+    /// AppKit takes the outer few points for resizing. On a lone toolbar against the window edge,
+    /// leave room to double-click 5 pt in without grazing Split View at fractional coordinates (#685).
+    /// The developer bar already has half a point to spare. Split panes keep equal space for their controls.
+    public static func trailingInset(developer: Bool, inSplit: Bool, atWindowEdge: Bool) -> Double {
+        if developer { return 5.5 }
+        return atWindowEdge && !inSplit ? 6 : 5
+    }
+
+    /// Add Split View and Close can replace one another under the pointer, or leave empty toolbar
+    /// there. After either acts, keep the rest of that click sequence off whatever appeared.
+    /// AppKit starts the next gesture at one, including on a different button.
+    public struct SplitButtonClick: Sendable {
+        private var handled = false
+
+        public init() {}
+
+        public mutating func performed() { handled = true }
+
+        public mutating func keepsPress(clickCount: Int) -> Bool {
+            if clickCount <= 1 { handled = false }
+            return handled
+        }
+    }
+
     /// Whether a pane's toolbar excludes itself from macOS's title-bar window-move region (#2711).
     /// A lone pane's bar stands in for the title bar so dragging it moves the window; in a split of
     /// two or more panes, dragging the bar moves the pane instead, so macOS must not drag the window

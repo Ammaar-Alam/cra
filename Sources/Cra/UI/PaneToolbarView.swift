@@ -517,6 +517,9 @@ final class PaneToolbarView: NSView {
 
     // MARK: Views
 
+    /// Which pane the Close button under the pointer belongs to, before a press can change the split.
+    func paneClosed(by hit: NSView) -> UUID? { hit === buttons["close"] ? paneTabID : nil }
+
     /// Where the bar's button for `key` is on screen (its centre, top-left points), for scenario.sh's `click toolbar-button`;
     /// nil when the bar doesn't show it.
     func debugButtonPoint(_ key: String) -> NSPoint? {
@@ -716,12 +719,18 @@ final class PaneToolbarView: NSView {
                              iconSize: m.kind == .developer ? developerIcon : (m.kind == .normal ? 15.5 : 16),
                              weight: m.kind == .normal ? .medium : .regular) { bar in
                     if options { bar.showSplitMenu(from: bar.buttons["splitOptions"]) }
-                    else { bar.actions.performAction("addSplitView") }
+                    else {
+                        (bar.window as? CraWindow)?.splitButtonClick.performed()
+                        bar.actions.performAction("addSplitView")
+                    }
                 }
             case .closePane:
                 let id = paneTabID
                 return glyph("close", "xmark", help: L10n.tr("Close this Split Pane (⌃⇧-)"), width: rightBox, iconSize: 14, weight: .medium, tint: m.closeTint) {
-                    if let id { $0.actions.closePane(id) }
+                    // The split may have gone away between the press and its release.
+                    guard let id, $0.store.splitContaining(id) != nil else { return }
+                    ($0.window as? CraWindow)?.splitButtonClick.performed()
+                    $0.actions.closePane(id)
                 }
             }
         }
@@ -784,13 +793,14 @@ final class PaneToolbarView: NSView {
             b.iconRowHeight = bh
             b.centresSymbol = m.kind == .developer || key == "close"
         }
-        // Right group, from the trailing edge, 5 pt in (Arc 1.171, captures and AX reads 8 Nov 2026):
+        // Right group, normally 5 pt in (Arc 1.171, captures and AX reads 8 Nov 2026):
         // pinned extensions … Split View as 32 pt boxes 4 pt apart (a 36 pt pitch), the last centred
         // 21 pt from the card edge like the left group's first icon. A split pane ends in options and
         // close, edge to edge, 4 pt after the sliders. The developer bar: Extensions, pins, Split View
         // as 28 pt boxes edge to edge, after copy | Capture Window, Capture | Console, Network, Inspect |
         // spaced as in #88.
-        let trailingInset: CGFloat = m.kind == .developer ? 5.5 : 5
+        let atWindowEdge = window.map { convert(bounds, to: nil).maxX >= $0.frame.width } ?? false
+        let trailingInset = CGFloat(PaneBar.trailingInset(developer: m.kind == .developer, inSplit: m.inSplit, atWindowEdge: atWindowEdge))
         var rx = right.isEmpty ? w : w - trailingInset
         var trailing = right
         var devGroup: [NSView] = []
@@ -817,7 +827,7 @@ final class PaneToolbarView: NSView {
         var showsCopy = true
         if m.kind == .normal {
             let fullLeft: CGFloat = 2.5 + 3 * 37 + 6
-            let fullRight: CGFloat = (m.inSplit ? 5 + 32 + 32 + 4 : 5 + 32 + 4) + 32 + 6
+            let fullRight = trailingInset + (m.inSplit ? 64 : 32) + PaneToolbarView.rightGap + 32 + 6
             let fullRoom = w - fullLeft - fullRight - 2 * (8 + 6)
             showsCopy = !ToolbarRoom.plan(pins: [], reload: 37, settings: 32 + PaneToolbarView.rightGap, needed: urlButton.idealWidth(withCopy: true),
                                           room: fullRoom).hidesSettings
