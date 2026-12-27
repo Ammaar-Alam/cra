@@ -12,16 +12,6 @@ struct PaneBarTests {
         #expect(PaneBar.developerHeight > PaneBar.height)
     }
 
-    @Test(.bug("https://github.com/crabrowser/cra/issues/685"))
-    func spaceForADoubleClickBesideTheLastButton() {
-        #expect(PaneBar.trailingInset(developer: false, inSplit: false, atWindowEdge: true) == 6)
-        #expect(PaneBar.trailingInset(developer: false, inSplit: false, atWindowEdge: false) == 5)
-        for edge in [true, false] {
-            #expect(PaneBar.trailingInset(developer: false, inSplit: true, atWindowEdge: edge) == 5)
-            #expect(PaneBar.trailingInset(developer: true, inSplit: false, atWindowEdge: edge) == 5.5)
-        }
-    }
-
     @Test func aSplitButtonGetsOnlyOneActionPerClickSequence() {
         var click = PaneBar.SplitButtonClick()
         func keeps(_ count: Int) -> Bool { click.keepsPress(clickCount: count) }

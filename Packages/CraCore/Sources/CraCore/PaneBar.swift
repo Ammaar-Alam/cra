@@ -9,14 +9,6 @@ public enum PaneBar {
     /// Arc's developer-mode bar is taller (Arc 1.170 at 2x: 80 px against 64).
     public static let developerHeight: Double = 40
 
-    /// AppKit takes the outer few points for resizing. On a lone toolbar against the window edge,
-    /// leave room to double-click 5 pt in without grazing Split View at fractional coordinates (#685).
-    /// The developer bar already has half a point to spare. Split panes keep equal space for their controls.
-    public static func trailingInset(developer: Bool, inSplit: Bool, atWindowEdge: Bool) -> Double {
-        if developer { return 5.5 }
-        return atWindowEdge && !inSplit ? 6 : 5
-    }
-
     /// Add Split View and Close can replace one another under the pointer, or leave empty toolbar
     /// there. After either acts, keep the rest of that click sequence off whatever appeared.
     /// AppKit starts the next gesture at one, including on a different button.

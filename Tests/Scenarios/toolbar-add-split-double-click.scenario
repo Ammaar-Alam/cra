@@ -44,16 +44,19 @@ wait 1
 cra://debug?back=doubleClosed
 expect-log back doubleClosed: selected=\S*n=left back=0 today=1$
 
-# The outermost point of Close leaves bare toolbar underneath. Only a new gesture can zoom it.
-cra://action/addSplitView
-wait 1
+# The last quarter point of Add and Close belongs to the button. A double click here
+# opens one pane, then a fresh double click closes it without reopening it.
+cra://debug?windowDoubleClick=adding&at=994.75,16.75
+expect-log window double click adding: hit=ToolbarGlyphButton zoomed=0 grew=0
+cra://debug?split=outerAdded
+expect-log split outerAdded: panes=\S*n=left \| +selected= downloads
 cra://debug?windowDoubleClick=closing&at=994.75,16.75
 expect-log window double click closing: hit=ToolbarGlyphButton zoomed=0 grew=0
 cra://debug?back=outerClosed
 expect-log back outerClosed: selected=\S*n=left back=0 today=1$
 
 # Just outside the button the same gesture belongs to the toolbar, even at a fractional position.
-cra://debug?windowDoubleClick=trailing&at=994.75,16.75
+cra://debug?windowDoubleClick=trailing&at=995.25,16.75
 expect-log window double click trailing: hit=PaneToolbarView zoomed=1 grew=1
 cra://debug?back=zoomed
 expect-log back zoomed: selected=\S*n=left back=0 today=1$
