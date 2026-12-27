@@ -630,6 +630,7 @@ enum BrowserManagerLifecycleTests {
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
+        await updateRestartAsksCase()
         shortTimerCase()
         recentlyAudibleCase()
         soundStartsCase()
@@ -4524,6 +4525,36 @@ enum BrowserManagerLifecycleTests {
         runtime.browser.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"beforeunload"}}"#)
         await drainMainQueue()
         expect(manager.runtime(for: id) != nil, "a page with its own onbeforeunload stays awake")
+        manager.closeAll()
+    }
+
+    // promise: #2909
+    /// An automatic update's restart asks each live page whether it wants to stay; one that never answers can't hold it.
+    @MainActor
+    private static func updateRestartAsksCase() async {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let page = manager.ensureRuntime(for: store.createTab(url: "https://example.test/transfer").id)!
+        let asleep = manager.ensureRuntime(for: store.createTab(url: "https://example.test/asleep").id)!
+        asleep.discarded = true
+        expect(manager.pagesToAskBeforeRestart.map(\.tabID) == [page.tabID], "a discarded page isn't asked")
+        var answers: [Bool] = []
+        func ask() { BrowserManager.wantsToStay(page, clock: clock) { answers.append($0) } }
+        ask()
+        page.browser.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"stay"}}"#)
+        await drainMainQueue()
+        expect(answers == [true], "a page with a transfer of its own holds the restart")
+        ask()
+        page.browser.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":""}}"#)
+        await drainMainQueue()
+        expect(answers == [true, false], "a page that lets go doesn't")
+        ask()
+        clock.advance(by: UpdateRestartHold.answerTimeout)
+        expect(answers == [true, false, false], "a hung page doesn't hold it for good")
+        page.browser.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"stay"}}"#)
+        await drainMainQueue()
+        expect(answers.count == 3, "its late answer is not a second one")
         manager.closeAll()
     }
 

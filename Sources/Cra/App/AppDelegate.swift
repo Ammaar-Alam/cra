@@ -1640,11 +1640,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if DownloadHistory.shared.hasRunningDownloads { return "a download is in progress" }
         if NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.isVisible && $0.attachedSheet != nil }) { return "a dialog is open" }
         if !littleWindows.isEmpty { return "a Little Window is open" }
+        // Never saved, so nothing brings it back (Arc: incognito_windows_with_web_contents_exist).
+        if mainWindows.contains(where: { $0.isIncognito && !$0.browsers.runtimes.isEmpty }) { return "an incognito window is open" }
         if PictureInPictureChrome.shared.isPlaying { return "Picture in Picture is playing" }
         if main.isImportVisible { return "the import is open" }
         // The restart would close the app under the person using it, and bring back a Cra they had quit (#2334).
         if InstalledAppLaunchers.shared.count > 0 { return "an installed site's app is open" }
         return nil
+    }
+
+    /// Whether an open page wants to stay (BrowserManager.wantsToStay, #2909), asked one after the other until one does.
+    /// The one that held the last time comes first, so the others' handlers don't run again while it still does.
+    func pageWantsToStay(_ done: @escaping @MainActor (Bool) -> Void) {
+        var pages = mainWindows.flatMap(\.browsers.pagesToAskBeforeRestart)
+        if let i = pages.firstIndex(where: { $0.tabID == pageThatStayed }) { pages.swapAt(0, i) }
+        func ask(_ rest: ArraySlice<TabRuntime>) {
+            guard let page = rest.first else {
+                pageThatStayed = nil
+                return done(false)
+            }
+            BrowserManager.wantsToStay(page, clock: composition.clock) { [weak self] stays in
+                guard let self else { return }
+                guard stays else { return ask(rest.dropFirst()) }
+                pageThatStayed = page.tabID
+                done(true)
+            }
+        }
+        ask(pages[...])
     }
 
     /// Arc 1.172's question when quitting would cancel downloads (its words, "Close Arc" made
@@ -1870,6 +1892,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.terminate(nil)
     }
     private var quittingForAgents = false
+    /// The page an automatic update's restart last waited for.
+    private var pageThatStayed: UUID?
 
     /// The quit Apple Event Cra is answering now (a logout, a restart, the Dock's Quit), or nil for its own ⌘Q.
     private var quitEvent: NSAppleEventDescriptor? {

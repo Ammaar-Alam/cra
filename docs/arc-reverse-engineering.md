@@ -2570,8 +2570,11 @@ the arm64 slice. [O] = observed, [I] = inferred.
   (`UI/Updates/UpdaterWindow.swift`, pixel-matched to the capture above), sidebar banners (`UI/Updates/UpdateBanner.swift`,
   Arc's copy, Cra's card style since Arc's was not captured), Cra menu ▸ Check for Updates… after the import item,
   Settings ▸ Advanced ▸ "Automatically update Cra". The automatic restart waits for 10 min in the background with
-  2 min without input, or 30 min without input, and holds off for downloads, sheets, Little Windows, Picture in
-  Picture, the import and any power assertion Cra holds (Chromium's media wake locks); the relaunch doesn't take focus.
+  2 min without input, or 30 min without input, and holds off for downloads, sheets, Little Windows, incognito windows
+  with a page, Picture in Picture, the import and any power assertion Cra holds (Chromium's media wake locks); the
+  relaunch doesn't take focus. Since #2909 (27 Dec 2026) it also waits 10 min after a download ended and for a page with
+  unsaved work, Arc's "one of the web contents reported unsaved work": `UpdateRestartHold` runs each page's beforeunload
+  handlers without leaving it, and asks a page that wants to stay again after 10 min.
   Verified with local appcasts (renamed CraUpd test bundle, LSEnvironment for the relaunch): background download →
   banner → idle restart, auto-download off → "New Cra Version Available" → Download → Install and Relaunch, and the
   "Cra Updated!" banner after each, all ad-hoc signed.

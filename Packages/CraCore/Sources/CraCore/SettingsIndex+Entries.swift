@@ -214,7 +214,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .shortcuts, section: "", title: "Priority", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .about, section: "", title: "About", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "", title: "Updates", detail: "", marked: true),
-        SettingsEntry(tab: .system, page: .about, section: "Updates", title: "Automatically update Cra", detail: "Download updates in the background and install them on restart.", marked: true),
+        SettingsEntry(tab: .system, page: .about, section: "Updates", title: "Automatically update Cra", detail: "Download updates in the background and restart Cra while you’re away.", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Updates", title: "Check for Updates…", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .about, section: "Updates", title: "Update channel", detail: "New gets each version first. Stable gets it once it has held up.", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Updates", title: "Download Cra …", detail: "", marked: false),

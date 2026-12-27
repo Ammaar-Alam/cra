@@ -1330,6 +1330,28 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return true
     }
 
+    /// The pages an automatic update's restart asks first (UpdateRestartHold, #2909): every live one. A discarded page
+    /// has nothing left to lose.
+    var pagesToAskBeforeRestart: [TabRuntime] {
+        runtimes.values.filter { !$0.discarded && $0.browser.isCreated && !$0.browser.isClosed }
+    }
+
+    /// Whether the page would ask "Leave site?" now: it has unsaved work, or a transfer of its own that leaving would
+    /// lose. It isn't left, and nothing shows. A page that doesn't answer in time says no.
+    static func wantsToStay(_ page: TabRuntime, clock: Scheduler, answer: @escaping @MainActor (Bool) -> Void) {
+        var pending: (@MainActor (Bool) -> Void)? = answer
+        let timeout = clock.after(UpdateRestartHold.answerTimeout) {
+            pending?(false)
+            pending = nil
+        }
+        page.browser.sendDevToolsMethod("Runtime.evaluate", params: evaluateParams(UpdateRestartHold.question, userGesture: false),
+                                        completion: replyOnMain { result, _ in
+            timeout.cancel()
+            pending?(UpdateRestartHold.wantsToStay(stringResult(result)))
+            pending = nil
+        })
+    }
+
     /// Delivers DevTools results on the next main-queue turn, where the tab and its runtime are owned.
     private static func replyOnMain(_ handle: @escaping @MainActor @Sendable (String?, String?) -> Void) -> @Sendable (String?, String?) -> Void {
         { result, error in DispatchQueue.main.async { handle(result, error) } }

@@ -343,6 +343,7 @@ extension AppDelegate {
             CraLog.note("download guards \(label): quit=\(quit) autoUpdate=\(autoUpdateBlocker() ?? "none") installAndRelaunch=\(relaunch)")
             return true
         }
+        if let label = dict["restartHold"] { SoftwareUpdater.shared.debugRestartHold(label); return true }
         // quitPrompt=<label>: what each way of quitting asks first, and the setting (#1999). ⌘Q and Cra ▸ Quit ask
         // "Quit Cra?" while Warn before quitting is on; a quit Apple Event and the menu bar item's Quit don't.
         if let label = dict["quitPrompt"] {
