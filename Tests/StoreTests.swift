@@ -4297,6 +4297,7 @@ enum StoreTests {
                "MCP refuses containers")
     }
 
+    // promise: #1702
     /// Arc's incognito window has a crossed-out eye before its name (Arc for Mac, a screenshot in #1702). Cra put a 🕶️
     /// there, dark on the window's dark sidebar.
     @MainActor
