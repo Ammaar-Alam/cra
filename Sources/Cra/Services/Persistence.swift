@@ -125,6 +125,13 @@ struct WrittenFile {
     static func checksum(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
 }
 
+/// A successful save and the state it represents. A missing or replaced file needs saving again
+/// even if nothing changed in memory while Chromium was closing.
+struct SavedFile<Key: Equatable> {
+    let key: Key
+    let stamp: FileStamp
+}
+
 /// One JSON file, loaded once, saved with a short debounce. Writes are atomic
 /// and the previous version is kept as `<name>.bak`, which is what Arc does
 /// with its timestamped Storable*.json copies, minus the pile-up.
@@ -350,6 +357,18 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
     func saveNow(_ value: T) -> Bool {
         cancelPending()
         return persistenceQueue.sync { write(value) }
+    }
+
+    /// The two saves of one quit. Compare the cheap key before building a large snapshot on the
+    /// main thread. Check the file on the writer queue, after any intervening writes.
+    func saveNow<Key: Equatable>(_ value: @autoclosure () -> T, key: Key, after previous: SavedFile<Key>?) -> SavedFile<Key>? {
+        cancelPending()
+        if let previous, previous.key == key, persistenceQueue.sync(execute: { FileStamp(url) == previous.stamp }) { return previous }
+        let snapshot = value()
+        return persistenceQueue.sync {
+            guard write(snapshot), let written else { return nil }
+            return SavedFile(key: key, stamp: written.stamp)
+        }
     }
 
     /// Deletes the file and its .bak, after any write in flight; a save still waiting out its delay never writes.
