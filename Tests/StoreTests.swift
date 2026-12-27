@@ -119,6 +119,7 @@ enum StoreTests {
             { integrity() },
             { liveFolderExpiry() },
             { pluginFolderResults() },
+            { pluginUpdateForgetsCachedSignIn() },
             { liveRepositoryFiltering() },
             { liveRepositoryMenus() },
             { liveFolderExpiryKeepsNavigatedPages() },
@@ -3351,6 +3352,24 @@ enum StoreTests {
         expect(store.children(of: folder.id).map(\.tab?.liveItemURL) == [one.url], "and goes when it ends")
         expect(store.firstGoneLiveItem == nil, "nothing is waited for once it's gone")
         expect(store.integrityProblems().isEmpty, "live folder changes keep the sidebar sound")
+    }
+
+    @MainActor
+    private static func pluginUpdateForgetsCachedSignIn() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        var configuration = LiveFolderPluginConfiguration(id: "custom.tasks", settings: ["server": "https://a.test"], filters: ["mine"],
+                                                          state: ["cursor": "v1"], sessionOrigins: ["https://a.test"])
+        configuration.signIn = LiveFolderPluginSnapshot.Action(title: "Sign in to old", url: "https://a.test/old-login")
+        guard let folder = store.createPluginFolder(configuration, title: "Tasks", inSpace: store.focusedSpaceID) else {
+            return expect(false, "a plugin folder is created")
+        }
+        store.applyLiveFolderPluginSessionOrigins([folder.id: ["https://a.test", "https://b.test"]])
+        let plugin = store.item(folder.id)?.liveFolder?.plugin
+        expect(plugin?.sessionOrigins == ["https://a.test", "https://b.test"], "an update saves the new sites")
+        expect(plugin?.signIn == nil, "an update forgets the old version's sign-in link, so the next refresh asks the new version")
+        expect(plugin?.settings == configuration.settings, "an update keeps the folder's settings")
+        expect(plugin?.filters == configuration.filters, "an update keeps the folder's filters")
+        expect(plugin?.state == configuration.state, "an update keeps the folder's state")
     }
 
     @MainActor
