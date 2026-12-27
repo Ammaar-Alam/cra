@@ -116,4 +116,9 @@ public struct PictureInPictureTuck: Equatable, Sendable {
         if let again = Self(side, at: frame.minY, home: home, size: size, on: d, displays: displays) { return .tucked(again) }
         return .back(Self.back(to: home, size: size, side: side, beside: frame, on: d, displays: displays))
     }
+
+    /// Chromium sized the window again while it's tucked away, now `size`: the video's size changed.
+    public func resized(to size: CGSize, displays: [PictureInPictureLayout.Display]) -> Outcome {
+        settled(size: size, displays: displays)
+    }
 }
