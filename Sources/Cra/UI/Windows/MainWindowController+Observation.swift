@@ -54,7 +54,8 @@ extension MainWindowController {
         let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
                                                          batteryLevel: PowerSource.shared.batteryLevel)
         let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
-                                     fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize,
+                                     fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning,
+                                     liveResize: w.inLiveResize || shadowWaitsForMouseUp,
                                      inDock: dockTrip.inDock(at: CACurrentMediaTime()) || stageTrip.comingOut(at: CACurrentMediaTime()),
                                      macOSMajor: DrawnWindowShadow.macOS.major, macOSMinor: DrawnWindowShadow.macOS.minor)
         // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.

@@ -50,7 +50,31 @@ extension MainWindowController {
 
     func windowDidEndLiveResize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        // Dragging out of Window > Fill can finish resizing while the window is still moving.
+        // The resize detached the drawn shadow and windowWillMove may already have fired.
+        // Keep the system shadow until mouse-up, even if the window's look changes.
+        refreshShadowForDrag()
+    }
+
+    func refreshShadowForDrag() {
+        guard !shadowWaitsForMouseUp else { return }
+        if DrawnWindowShadow.buttonDown() {
+            shadowWaitsForMouseUp = true
+            watchShadowMouseUp()
+        }
         refreshShadow()
+    }
+
+    private func watchShadowMouseUp() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self, !self.isTornDown else { return }
+            if DrawnWindowShadow.buttonDown() {
+                self.watchShadowMouseUp()
+                return
+            }
+            self.shadowWaitsForMouseUp = false
+            self.refreshShadow()
+        }
     }
 
     func windowDidChangeBackingProperties(_ notification: Notification) {
@@ -78,8 +102,8 @@ extension MainWindowController {
         }
     }
 
-    /// The user starts dragging the window (also a drag Cra starts with performDrag): its drawn shadow is attached for the
-    /// drag, so it moves in the same frame (#1693).
+    /// Ordinary drags attach the drawn shadow for same-frame movement (#1693).
+    /// A drag from Fill may already use the system shadow (CraWindow.performDrag).
     func windowWillMove(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         drawnShadow?.dragBegan()

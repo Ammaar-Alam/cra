@@ -148,6 +148,11 @@ built release app with a test profile. Note anything that fails in the release's
   window (the shadow moves with it, no trail), swipe to another desktop and back (the shadow goes and comes with the
   window), minimize and bring it back. The outline is the Dock's, so `window-outline-macos26` and `window-outline-macos27`
   check what it is drawn round (no attached window reaches outside).
+  From a smaller see-through window, choose Window ▸ Fill. Pull the title bar briskly to the right and keep moving
+  after the window shrinks. No second edge trails on the left, even on the first movement. The shadow fits on release.
+  Repeat from the sidebar's empty top row and a single pane's empty toolbar. Pause after the first movement.
+  The window should already have moved. Control-clicking the sidebar's top row still opens the Space menu.
+  `window-shadow-fill-drag` checks the handoff when resizing ends before the mouse button comes up.
 - **#2810 (macOS 27.3 and later):** two Cra windows with a see-through theme, each on its own desktop. Open Mission Control
   with a slow three-finger swipe: no full-size shadow stays behind the shrinking window. Pick the other desktop: the first
   window's shadow isn't there, and it is under its window again back on the first one.
