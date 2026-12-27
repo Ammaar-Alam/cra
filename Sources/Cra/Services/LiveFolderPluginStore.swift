@@ -72,7 +72,9 @@ final class LiveFolderPluginStore {
 
     @ObservationIgnored private var reloadAgain = false
 
-    @ObservationIgnored private var updating = false
+    @ObservationIgnored private var suppressPendingUpdateRecovery = false
+
+    @ObservationIgnored private var updateInProgress = false
 }
 
 extension LiveFolderPluginStore {
@@ -147,6 +149,14 @@ extension LiveFolderPluginStore {
 
     /// Replaces the installed package only while the packages, folder settings, and saved consent still match the dialog.
     func update(_ directory: URL, confirmed: LiveFolderPluginInstallConfirmation) async throws {
+        guard !updateInProgress else {
+            throw LiveFolderPluginError.invalidManifest(
+                L10n.tr("A plugin update is already in progress. Wait for it to finish, then try again.")
+            )
+        }
+        updateInProgress = true
+        defer { updateInProgress = false }
+
         guard case .update = confirmed.decision else {
             throw LiveFolderPluginError.invalidManifest(L10n.tr("This plugin can no longer be updated. Add the plugin again."))
         }
@@ -221,8 +231,8 @@ extension LiveFolderPluginStore {
             beginReplacement: dependencies.beginReplacement
         )
 
-        updating = true
-        defer { updating = false }
+        suppressPendingUpdateRecovery = true
+        defer { suppressPendingUpdateRecovery = false }
         let prepared = try operation.prepare(oldOrigins: oldOrigins)
         try await operation.finish(prepared, newOrigins: update.sessionOrigins)
         dependencies.refresh()
@@ -416,7 +426,7 @@ extension LiveFolderPluginStore {
     }
 
     private func loadPackages(recoverPendingUpdate: Bool = true) async {
-        if recoverPendingUpdate && !updating {
+        if recoverPendingUpdate && !suppressPendingUpdateRecovery {
             do {
                 try await recoverPendingPluginUpdate()
             } catch {

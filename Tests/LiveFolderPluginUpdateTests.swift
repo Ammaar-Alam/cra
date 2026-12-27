@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 
 private let fixtureFolder = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
+private let secondFixtureFolder = UUID(uuidString: "CCCCCCCC-DDDD-EEEE-FFFF-AAAAAAAAAAAA")!
 
 private enum FixtureError: Error {
     case beginFailed
@@ -54,12 +55,37 @@ private final class TestPluginSidebar: LiveFolderPluginSidebar {
 }
 
 @MainActor
+private final class TestPluginVerificationGate {
+    private var entered = false
+    private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+    private var releaseContinuation: CheckedContinuation<Void, Never>?
+
+    func suspend() async {
+        entered = true
+        enteredWaiters.forEach { $0.resume() }
+        enteredWaiters = []
+        await withCheckedContinuation { releaseContinuation = $0 }
+    }
+
+    func waitUntilEntered() async {
+        if entered { return }
+        await withCheckedContinuation { enteredWaiters.append($0) }
+    }
+
+    func release() {
+        releaseContinuation?.resume()
+        releaseContinuation = nil
+    }
+}
+
+@MainActor
 private final class TestPluginStoreProbe {
     var beginCount = 0
     var events: [String] = []
     var failLoadNew = false
     var refreshCount = 0
     var refreshSawCommitted = false
+    var verificationGate: TestPluginVerificationGate?
 }
 
 @MainActor
@@ -81,17 +107,26 @@ private final class StoreFixture {
     let oldOrigins: Origins
     let probe: TestPluginStoreProbe
     let root: URL
+    let secondIncoming: URL?
+    let secondInstalled: URL?
     let sidebar: TestPluginSidebar
     let store: LiveFolderPluginStore
     var tabs: [UUID: [String]]
 
-    private init(disabled: Bool, malformedSecondFolder: Bool) throws {
+    private init(disabled: Bool, malformedSecondFolder: Bool, secondPlugin: Bool) throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("cra-plugin-store-tests-\(UUID().uuidString)")
         let builtin = root.appendingPathComponent("builtin")
         let user = root.appendingPathComponent("plugins")
         installed = user.appendingPathComponent("example.plugin")
         incoming = root.appendingPathComponent("incoming")
+        if secondPlugin {
+            secondInstalled = user.appendingPathComponent("second.plugin")
+            secondIncoming = root.appendingPathComponent("second-incoming")
+        } else {
+            secondInstalled = nil
+            secondIncoming = nil
+        }
         journalURL = user.appendingPathComponent(".plugin-update.json")
         probe = TestPluginStoreProbe()
         try FileManager.default.createDirectory(at: builtin, withIntermediateDirectories: true)
@@ -102,6 +137,22 @@ private final class StoreFixture {
             origins: ["https://old.example", "https://new.example"],
             script: "new"
         )
+        if let secondInstalled, let secondIncoming {
+            try Self.writePackage(
+                at: secondInstalled,
+                id: "second.plugin",
+                version: "1",
+                origins: ["https://second-old.example"],
+                script: "second-old"
+            )
+            try Self.writePackage(
+                at: secondIncoming,
+                id: "second.plugin",
+                version: "2",
+                origins: ["https://second-old.example", "https://second-new.example"],
+                script: "second-new"
+            )
+        }
 
         var configuration = LiveFolderPluginConfiguration(
             id: "example.plugin",
@@ -122,6 +173,15 @@ private final class StoreFixture {
                 sessionOrigins: ["https://old.example"]
             )
             tabs[second] = ["tab-3"]
+        }
+        if secondPlugin {
+            configurations[secondFixtureFolder] = LiveFolderPluginConfiguration(
+                id: "second.plugin",
+                settings: ["server": "https://second-folder.example/path"],
+                filters: ["open"],
+                sessionOrigins: ["https://second-old.example"]
+            )
+            tabs[secondFixtureFolder] = ["tab-4"]
         }
         oldOrigins = Dictionary(uniqueKeysWithValues: configurations.map { ($0.key, $0.value.sessionOrigins) })
         sidebar = TestPluginSidebar(configurations: configurations, events: probe)
@@ -158,7 +218,11 @@ private final class StoreFixture {
             sidebar: { [sidebar] in sidebar },
             updateJournalURL: journalURL,
             userDirectory: user,
-            verify: { _, _ in }
+            verify: { [probe] _, package in
+                if package.manifest.id == "example.plugin", let gate = probe.verificationGate {
+                    await gate.suspend()
+                }
+            }
         )
         store = LiveFolderPluginStore(
             dependencies: dependencies,
@@ -173,15 +237,23 @@ private final class StoreFixture {
 
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    static func make(disabled: Bool = false, malformedSecondFolder: Bool = false) async throws -> StoreFixture {
-        let fixture = try StoreFixture(disabled: disabled, malformedSecondFolder: malformedSecondFolder)
+    static func make(
+        disabled: Bool = false,
+        malformedSecondFolder: Bool = false,
+        secondPlugin: Bool = false
+    ) async throws -> StoreFixture {
+        let fixture = try StoreFixture(
+            disabled: disabled,
+            malformedSecondFolder: malformedSecondFolder,
+            secondPlugin: secondPlugin
+        )
         await fixture.store.reload()
         fixture.probe.events = []
         return fixture
     }
 
     static func pendingRecovery() async throws -> StoreFixture {
-        let fixture = try StoreFixture(disabled: false, malformedSecondFolder: false)
+        let fixture = try StoreFixture(disabled: false, malformedSecondFolder: false, secondPlugin: false)
         let replacement = try LiveFolderPluginInstaller.beginReplacing(
             installed: fixture.installed,
             with: fixture.incoming
@@ -241,12 +313,18 @@ private final class StoreFixture {
         try script.write(to: installed.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
     }
 
-    private static func writePackage(at directory: URL, version: String, origins: [String], script: String) throws {
+    private static func writePackage(
+        at directory: URL,
+        id: String = "example.plugin",
+        version: String,
+        origins: [String],
+        script: String
+    ) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let manifest: [String: Any] = [
             "apiVersion": 1,
             "entry": "main.js",
-            "id": "example.plugin",
+            "id": id,
             "name": "Example",
             "sessionOrigins": origins,
             "sessionSetting": "server",
@@ -526,6 +604,7 @@ private enum LiveFolderPluginUpdateTests {
             ("store-pending-recovery", aPendingJournalRecoversBeforeTheNormalScan),
             ("store-recovery-no-recursion", recoveryReloadDoesNotRecurse),
             ("store-refresh-after-commit", refreshRunsOnlyAfterCommit),
+            ("store-serializes-concurrent-updates", concurrentUpdatesAreRejectedBeforeVerification),
             ("store-suspension-boundary", changeAtFormerRunSuspensionDoesNotApplyAStalePlan),
             ("success", successfulUpdateCommitsFilesAndOrigins),
             ("load-new-failure", loadFailureRestoresFilesAndOrigins),
@@ -746,6 +825,56 @@ private enum LiveFolderPluginUpdateTests {
         try await fixture.update()
         expectEqual(fixture.probe.refreshCount, 1, "refresh count")
         expect(fixture.probe.refreshSawCommitted, "refresh ran before the update committed")
+    }
+
+    private static func concurrentUpdatesAreRejectedBeforeVerification() async throws {
+        let fixture = try await StoreFixture.make(secondPlugin: true)
+        guard let secondIncoming = fixture.secondIncoming,
+              let secondInstalled = fixture.secondInstalled else {
+            expect(false, "second plugin fixture is missing")
+            return
+        }
+        let firstConfirmation = try fixture.confirmation()
+        let secondConfirmation = try fixture.store.plan(for: LiveFolderPluginPackage(directory: secondIncoming))
+        let gate = TestPluginVerificationGate()
+        fixture.probe.verificationGate = gate
+        let firstUpdate = Task { try await fixture.update(firstConfirmation) }
+        await gate.waitUntilEntered()
+        defer { gate.release() }
+
+        await withPseudoLocalization {
+            let error = await expectError {
+                try await fixture.store.update(secondIncoming, confirmed: secondConfirmation)
+            }
+            expectEqual(
+                error.localizedDescription,
+                L10n.tr("A plugin update is already in progress. Wait for it to finish, then try again."),
+                "concurrent update error"
+            )
+        }
+        expectEqual(fixture.probe.beginCount, 0, "replacement count while first update is verifying")
+        expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path),
+               "journal was created while first update was verifying")
+        expectEqual(
+            try String(contentsOf: secondInstalled.appendingPathComponent("main.js"), encoding: .utf8),
+            "second-old",
+            "second package while first update is verifying"
+        )
+
+        gate.release()
+        try await firstUpdate.value
+        expectEqual(try fixture.installedContents(), "new", "first package after serialized update")
+        expectEqual(
+            try String(contentsOf: secondInstalled.appendingPathComponent("main.js"), encoding: .utf8),
+            "second-old",
+            "second package after serialized update"
+        )
+        expectEqual(fixture.currentOrigins[fixtureFolder], fixture.expectedNewOrigins,
+                    "first origins after serialized update")
+        expectEqual(fixture.currentOrigins[secondFixtureFolder], ["https://second-old.example"],
+                    "second origins after serialized update")
+        expectEqual(fixture.probe.refreshCount, 1, "refresh count after serialized update")
+        expect(fixture.probe.refreshSawCommitted, "first update did not refresh after commit")
     }
 
     private static func changeAtFormerRunSuspensionDoesNotApplyAStalePlan() async throws {
