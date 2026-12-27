@@ -1683,7 +1683,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// the tab to come back goes too (#2149). A reload keeps it.
     func browserManager(findPageLeft tabID: UUID) {
         guard tabID == findTabID else { return }
-        if overlay.findVisible { hideFindBar() } else { findParked = false }
+        if overlay.findVisible { hideFindBar() } else { findParked = false; browsers.dropParkedFinding() }
     }
 
     func browserManager(findAction action: CraFindAction) {
@@ -2056,13 +2056,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     func showFindBar(focus: Bool = true) {
         let opening = !overlay.findVisible
-        if opening { browsers.stopFinding(false) }
+        // Back on the tab the bar was left on, its search goes on where it was.
+        let resumed = opening && browsers.resumeFinding(overlay.findQuery)
+        if opening, !resumed { browsers.stopFinding(false) }
         syncAskOnPage()
         overlay.findVisible = true
         findTabID = selectedTabID
         findParked = false
-        // Opening finds the text again on the page in front: a fresh search, so it starts at the first match.
-        if opening, !overlay.findQuery.isEmpty { find(overlay.findQuery, forward: true) }
+        if resumed { browserManager(findState: browsers.findState) }
+        // Else opening finds the text again on the page in front: a fresh search, so it starts at the first match.
+        if opening, !resumed, !overlay.findQuery.isEmpty { find(overlay.findQuery, forward: true) }
         if focus { overlay.findFocusToken += 1 }
         shell.findVisible = true
         shell.layoutContentChildren()
@@ -2073,13 +2076,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
-    func hideFindBar() {
+    /// `parking`: the bar goes with its tab, and its search waits there for the way back.
+    func hideFindBar(parking: Bool = false) {
         findParked = false
         overlay.findVisible = false
         overlay.findMatchCount = nil
         askOnPage.reset()
         shell.findVisible = false
-        browsers.stopFinding(true)
+        if parking { browsers.parkFinding() } else { browsers.stopFinding(true) }
         shell.layoutContentChildren()
         if let find = findPanel, let window {
             // Typing goes back to the page, unless focus already moved elsewhere.

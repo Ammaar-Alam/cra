@@ -730,6 +730,7 @@ enum BrowserManagerLifecycleTests {
         findCorrelationCase()
         findAfterLoadCase()
         findBarLeavesWithThePageCase()
+        findBarComesBackWhereItWasCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
@@ -829,6 +830,46 @@ enum BrowserManagerLifecycleTests {
         let otherPage = manager.ensureRuntime(for: other)!.browser
         manager.browser(otherPage, didChangeURL: "https://example.test/elsewhere")
         expect(observer.findPagesLeft == [tab, tab, other], "every tab is reported; the window closes the bar only over its own")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func findBarComesBackWhereItWasCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let tab = store.createTab(url: "https://example.test/find").id
+        let other = store.createTab(url: "https://example.test/other").id
+        for change in 0..<5 {
+            manager.show(tab, focus: false)
+            let browser = manager.visibleRuntime!.browser
+            manager.find("link", forward: true)
+            let request = manager.findState.request!
+            manager.browser(browser, didFindMatches: 3, activeMatch: 2, generation: request.id, quote: false, identifier: 1, finalUpdate: true)
+            // The window parks the search, then shows the other tab, then opens the bar again on the way back.
+            manager.parkFinding()
+            manager.show(other, focus: false)
+            expect(manager.findState.request == nil, "the other tab has no search of the first one's")
+            switch change {
+            case 1: manager.browser(browser, didFindMatches: 5, activeMatch: 2, generation: request.id, quote: false, identifier: 2, finalUpdate: true)
+            case 2: browser.navigationStarts += 1; browser.navigate(to: "https://example.test/next")
+            case 3: manager.unload(tab)
+            case 4: expect(!manager.resumeFinding("link"), "the bar opened over the other tab searches there")
+            default: break
+            }
+            manager.show(tab, focus: false)
+            let resumed = manager.resumeFinding("link")
+            if change < 2 {
+                expect(resumed && manager.findState.request == request && manager.findState.activeMatch == 2,
+                       "back on the tab the bar is on the match it left (\(change))")
+                expect(manager.findState.count == (change == 1 ? 5 : 3), "with the count the page ended on meanwhile (\(change))")
+                manager.find("link", forward: true)
+                expect(manager.findState.request == request, "and the next match goes on from there")
+            } else {
+                expect(!resumed && manager.findState.request == nil,
+                       "another page, a tab that slept or a search in another tab starts afresh (\(change))")
+            }
+            manager.stopFinding(true)
+        }
         manager.closeAll()
     }
 

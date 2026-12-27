@@ -343,6 +343,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var findAfterLoad = FindAfterLoad()
     /// The main-frame navigation of the tab the bar searched, when it searched: a later one is another page (FindAfterLoad).
     private var findNavigation: Int?
+    /// The find bar's search on the tab it was left on, until the tab comes back (FindParking).
+    private var findParking = FindParking()
     /// One current document's type probe, never page text or a URL-wide cache.
     var askOnPageDocument: AskOnPageDocumentSnapshot?
     var askOnPageQuoteOperation: AskOnPageQuoteOperation?
@@ -725,6 +727,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if statusOwner == tabID { clearLinkStatus() }
         invalidateAskOnPageDocument(for: tabID)
         if findOwner?.tabID == tabID { stopFinding(false) }
+        if findParking.page?.tab == tabID { dropParkedFinding() }
         let wasPlayingVideo = isShowingPlayingVideo
         guard let rt = runtimes.removeValue(forKey: tabID) else { return nil }
         rt.browser.endCaptureFreeze()
@@ -3276,6 +3279,39 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         delegate?.browserManager(findState: findState)
     }
 
+    /// The bar goes with its tab as another comes to the front: the page keeps the search for its return (FindParking).
+    func parkFinding() {
+        dropParkedFinding()
+        guard let owner = findOwner, let rt = runtimes[owner.tabID], ObjectIdentifier(rt) == owner.runtime,
+              findParking.park(findState, on: findPage(rt)) else { stopFinding(true); return }
+        findOwner = nil
+        findState.clear()
+        delegate?.browserManager(findState: findState)
+    }
+
+    /// The bar is back over the page it was left on: the search goes on where it was. False when the page in front has no
+    /// such search; a parked one ends then, as the bar is another tab's now.
+    func resumeFinding(_ query: String) -> Bool {
+        guard let owner = findPageContext(), let rt = runtimes[owner.tabID],
+              let state = findParking.resumed(on: findPage(rt), query: query) else { dropParkedFinding(); return false }
+        findParking.clear()
+        findOwner = owner
+        findNavigation = rt.browser.navigationStarts
+        findState = state
+        return true
+    }
+
+    /// The parked search won't be gone back to: its page lets go of its matches.
+    func dropParkedFinding() {
+        guard let page = findParking.page else { return }
+        findParking.clear()
+        if let rt = runtimes[page.tab], ObjectIdentifier(rt) == page.runtime { rt.browser.stopFinding(true) }
+    }
+
+    private func findPage(_ rt: TabRuntime) -> FindParking.Page {
+        .init(tab: rt.tabID, runtime: ObjectIdentifier(rt), navigation: rt.browser.navigationStarts)
+    }
+
     func canAskFind(query: String, enabled: Bool, forward: Bool) -> Bool {
         guard findOwner != nil else { return false }
         guard findOwner == findPageContext() else { stopFinding(false); return false }
@@ -3283,7 +3319,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didFindMatches count: Int, activeMatch: Int, generation: UUID, quote: Bool, identifier: Int, finalUpdate: Bool) {
-        guard let id = tabID(of: browser), id == visibleTabID, findOwner != nil else { return }
+        guard let id = tabID(of: browser) else { return }
+        if findParking.page?.tab == id {
+            findParking.accept(generation, quote: quote, identifier: identifier, count: count, activeMatch: activeMatch, finalUpdate: finalUpdate)
+        }
+        guard id == visibleTabID, findOwner != nil else { return }
         guard findOwner == findPageContext() else { stopFinding(false); return }
         guard findState.accept(generation, quote: quote, identifier: identifier, count: count, activeMatch: activeMatch, finalUpdate: finalUpdate) else { return }
         delegate?.browserManager(findState: findState)
