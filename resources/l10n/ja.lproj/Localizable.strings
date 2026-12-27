@@ -1548,7 +1548,7 @@
 "Copy the Cra version" = "Craのバージョンをコピー";
 "Updates" = "アップデート";
 "Automatically update Cra" = "Craを自動的にアップデート";
-"Download updates in the background and install them on restart." = "アップデートをバックグラウンドでダウンロードし、Craの再起動時にインストールします。";
+"Download updates in the background and restart Cra while you’re away." = "アップデートをバックグラウンドでダウンロードし、Macを使っていない間にCraを再起動します。";
 "Development builds don’t update." = "開発用ビルドはアップデートできません。";
 "Not checked yet." = "まだ確認していません。";
 "Last checked %@." = "%@に確認しました。";
