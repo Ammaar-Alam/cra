@@ -61,6 +61,22 @@ public struct LiveFolderPluginConfiguration: Codable, Equatable {
 }
 
 extension LiveFolderPluginConfiguration {
+    /// A folder's sites: the plugin's own origins, plus the address its setup asked for. Run again after the plugin is
+    /// updated, so a folder keeps the origin of the address its user typed.
+    public static func origins(for manifest: LiveFolderPluginManifest, settings: [String: String]) throws -> [String] {
+        var origins = manifest.sessionOrigins
+        if let key = manifest.sessionSetting {
+            guard let value = settings[key], var url = URLComponents(string: value), url.user == nil, url.password == nil else {
+                throw LiveFolderPluginError.invalidManifest("Missing session address")
+            }
+            url.path = ""; url.query = nil; url.fragment = nil
+            guard let origin = url.string else { throw LiveFolderPluginError.invalidManifest("Invalid session address") }
+            _ = try LiveFolderSessionOrigin(origin)
+            origins.append(origin)
+        }
+        return origins
+    }
+
     /// The origins a refresh may ask. A folder saves its plugin's origins when it's made; when an update of Cra gives
     /// one of its own plugins another site (Documents: Notion, #1918), the folders made before get it too. An installed
     /// plugin keeps what its folder was made with: the user agreed to those sites.

@@ -235,4 +235,18 @@ struct LiveFolderPluginTests {
         #expect(!config.readsSignIn(force: false))
         #expect(config.readsSignIn(force: true))
     }
+
+    @Test func folderOriginsComeFromTheManifestAndTheSetupAddress() throws {
+        let plain = manifest(version: "1", origins: ["https://github.com", "https://api.github.com"])
+        #expect(try LiveFolderPluginConfiguration.origins(for: plain, settings: [:]) == ["https://github.com", "https://api.github.com"])
+        let jira = manifest(version: "1", origins: [], setting: "server")
+        #expect(try LiveFolderPluginConfiguration.origins(for: jira, settings: ["server": "https://jira.example.com:8443/jira?x=1#y"])
+            == ["https://jira.example.com:8443"])
+        #expect(throws: LiveFolderPluginError.invalidManifest("Missing session address")) {
+            try LiveFolderPluginConfiguration.origins(for: jira, settings: [:]) }
+        #expect(throws: LiveFolderPluginError.invalidManifest("Missing session address")) {
+            try LiveFolderPluginConfiguration.origins(for: jira, settings: ["server": "https://user:pw@jira.example.com"]) }
+        #expect(throws: LiveFolderPluginError.self) {
+            try LiveFolderPluginConfiguration.origins(for: jira, settings: ["server": "ftp://jira.example.com"]) }
+    }
 }
