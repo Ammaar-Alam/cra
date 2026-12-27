@@ -48,9 +48,9 @@ struct PluginsPane: View {
                 }
             }.padding(.top, 7.5)
             SettingsFootnote("Create folders from the sidebar’s Live Folders menu. Disabling or removing a plugin keeps its existing folders and tabs.")
-            if let error { SettingsFootnote(error).foregroundStyle(.red) }
+            if let error { SettingsFootnote(error: error) }
             ForEach(Array(registry.failures.enumerated()), id: \.offset) { _, message in
-                SettingsFootnote(message).foregroundStyle(.red)
+                SettingsFootnote(error: message)
             }
         }
         .disabled(registry.reloading || preparing)

@@ -34,6 +34,38 @@ struct SettingsSwitchesTests {
         settingsRowsThatDontFitAreNamed()
         settingsPageOpensWithTheRowsInSight()
         settingsChangeBuildsOnlyItsRow()
+        settingsErrorsAreReadable()
+    }
+
+    /// An error under a Settings card is a red one can read, in Light and in Dark (reported in #2924): the red was put on
+    /// the footnote from outside, which only tinted the footnote's grey, 2 : 1 on Settings' dark background.
+    @MainActor static func settingsErrorsAreReadable() {
+        for (name, grey) in [(NSAppearance.Name.darkAqua, 30.0 / 255), (.aqua, 1.0)] {
+            // Blocks, not letters: at 11 pt a letter is mostly edges, and an edge is a blend with the background.
+            let host = NSHostingView(rootView: SettingsFootnote(error: "████████").background(Color(.sRGB, red: grey, green: grey, blue: grey)))
+            host.appearance = NSAppearance(named: name)
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: rep)
+            func luminance(_ c: NSColor) -> Double {
+                func linear(_ v: CGFloat) -> Double { v <= 0.04045 ? Double(v) / 12.92 : pow((Double(v) + 0.055) / 1.055, 2.4) }
+                return 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+            }
+            let paper = luminance(NSColor(srgbRed: grey, green: grey, blue: grey, alpha: 1))
+            var best = 0.0, ink = NSColor.black
+            for x in 0..<rep.pixelsWide {
+                for y in 0..<rep.pixelsHigh {
+                    guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    let ratio = (max(luminance(c), paper) + 0.05) / (min(luminance(c), paper) + 0.05)
+                    if ratio > best { best = ratio; ink = c }
+                }
+            }
+            let readout = String(format: "%.1f : 1 in %@, ink %.0f %.0f %.0f", best, name.rawValue,
+                                 ink.redComponent * 255, ink.greenComponent * 255, ink.blueComponent * 255)
+            precondition(best > 3 && ink.redComponent > ink.greenComponent + 0.3, "a Settings error is hard to read: \(readout)")
+            print("Settings errors: \(readout), passed")
+        }
     }
 
     @MainActor static func settingsPageListFitsLocalizedNames() {

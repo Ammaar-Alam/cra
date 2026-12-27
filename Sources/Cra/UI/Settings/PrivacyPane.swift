@@ -88,7 +88,7 @@ struct PrivacyPane: View {
                 SettingsCardDivider()
                 SecureDNSRows(error: $dnsError, footnote: dnsFootnote)
             }
-            if let dnsError { SettingsFootnote(dnsError).foregroundStyle(.red) }
+            if let dnsError { SettingsFootnote(error: dnsError) }
 
             // Not in Arc's settings (Arc leaves it to macOS's prompt): Crest and Ardia show this row, Victor's ask
             // (8 Dec 2026). PasskeyAccess decides what it says.
