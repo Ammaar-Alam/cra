@@ -238,8 +238,10 @@ public struct SpaceTheme: Codable, Equatable {
         light: SpaceTheme(colors: ["#DCEBFF", "#F2F7FF"], intensity: 0.55, noise: 0.1, appearance: "light"),
         dark: SpaceTheme(colors: ["#1E1F24", "#2C2E36"], intensity: 0.9, noise: 0.14, appearance: "dark"))
 
-    /// Incognito windows: near-black with a cool violet cast, so they never pass for a space.
-    public static let incognito = SpaceTheme(colors: ["#141318", "#2B2638"], intensity: 0.9, noise: 0.14, appearance: "dark")
+    /// Incognito windows: Arc's flat #181A1C, no gradient and no grain (Arc for Windows, a screen recording of 22 Sep 2024,
+    /// youtube.com/watch?v=Msu6zwpzsCc; Arc for Mac wasn't measured). Intensity 1 draws the colour as it is. It is there
+    /// twice, as the editor writes one colour: a lone one gets a lighter second stop when drawn (SpaceTheme.palette).
+    public static let incognito = SpaceTheme(colors: ["#181A1C", "#181A1C"], intensity: 1, noise: 0, appearance: "dark")
 
     /// Arc 1.171 over solid white and black backdrops (31 Oct 2026, nine colours, sRGB after undoing
     /// the display's P3): a one-colour theme shows α·colour + (1 − α)·(66 + 0.52·backdrop) while

@@ -147,6 +147,7 @@ enum StoreTests {
             { incognitoReopensItsClosedTabs() },
             { chromePagesLeaveIncognito() },
             { incognitoKeepsItsSpacesProfile() },
+            { incognitoSpaceHasNoIcon() },
             { blankWindowKeepsItsSpacesProfile() },
             { mcpExcludesPrivateTabs() },
             { pinnedURL() },
@@ -4294,6 +4295,16 @@ enum StoreTests {
         expect(store.mcpTab(UUID()) == nil, "MCP refuses unknown IDs")
         expect(store.spaces.values.allSatisfy { store.mcpTab($0.todayContainerID) == nil },
                "MCP refuses containers")
+    }
+
+    /// Arc's incognito window has its name alone over the tabs, no icon. Cra put a 🕶️ before it, dark on the
+    /// window's dark sidebar.
+    @MainActor
+    private static func incognitoSpaceHasNoIcon() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.addIncognitoWindow(frame: nil).focusedSpaceID.flatMap { store.spaces[$0] }
+        expect(space?.title == "Incognito", "an incognito window's space has its name")
+        expect(space?.emoji == "" && space?.symbol == nil && space?.iconImage == nil, "and no icon before it")
     }
 
     // promise: #620
