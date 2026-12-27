@@ -26,8 +26,15 @@ public final class LiveFolderPluginReplacement {
     public let backup: URL
     public let marker: URL
 
+    private enum State {
+        case committed
+        case pending
+        case rolledBack
+    }
+
     private let staged: URL
     private let move: (URL, URL) throws -> Void
+    private var state = State.pending
 
     fileprivate init(
         installed: URL,
@@ -45,15 +52,19 @@ public final class LiveFolderPluginReplacement {
 
     /// Makes the installed version permanent and removes the recovery files.
     public func commit() {
+        guard state == .pending else { return }
+        state = .committed
         try? FileManager.default.removeItem(at: backup)
         if !FileManager.default.fileExists(atPath: backup.path) {
             try? FileManager.default.removeItem(at: marker)
         }
     }
 
-    /// Restores the old version and removes the recovery files.
+    /// Restores the old version and removes the recovery files. Repeated terminal operations have no effect.
     public func rollback() throws {
+        guard state == .pending else { return }
         let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: marker.path), fileManager.fileExists(atPath: backup.path) else { return }
         do {
             if fileManager.fileExists(atPath: installed.path) {
                 try fileManager.removeItem(at: installed)
@@ -62,6 +73,7 @@ public final class LiveFolderPluginReplacement {
         } catch {
             throw LiveFolderPluginReplacementError.rollbackFailed(primary: nil, recovery: error, backup: backup)
         }
+        state = .rolledBack
         try? fileManager.removeItem(at: staged)
         try fileManager.removeItem(at: marker)
     }
@@ -111,11 +123,31 @@ public enum LiveFolderPluginInstaller {
     }
 
     private static func paths(from markerURL: URL, in parent: URL) throws -> RecoveryPaths {
+        let markerName = markerURL.lastPathComponent
+        let identifierStart = markerName.index(markerName.startIndex, offsetBy: markerPrefix.count)
+        let identifierEnd = markerName.index(markerName.endIndex, offsetBy: -markerSuffix.count)
+        let identifier = String(markerName[identifierStart..<identifierEnd])
+        guard UUID(uuidString: identifier) != nil else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+
         let marker = try JSONDecoder().decode(Marker.self, from: Data(contentsOf: markerURL))
+        let expectedBackup = ".replaced-\(identifier)"
+        let expectedStaged = ".install-\(identifier)"
+        guard marker.backup == expectedBackup,
+              marker.staged == expectedStaged,
+              marker.installed != marker.backup,
+              marker.installed != marker.staged,
+              !marker.installed.hasPrefix(".install-"),
+              !marker.installed.hasPrefix(".replaced-"),
+              !marker.installed.hasPrefix(markerPrefix)
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         return try RecoveryPaths(
-            backup: child(named: marker.backup, in: parent, prefix: ".replaced-"),
+            backup: child(named: marker.backup, in: parent),
             installed: child(named: marker.installed, in: parent),
-            staged: child(named: marker.staged, in: parent, prefix: ".install-")
+            staged: child(named: marker.staged, in: parent)
         )
     }
 
@@ -127,6 +159,12 @@ public enum LiveFolderPluginInstaller {
     ) throws -> LiveFolderPluginReplacement {
         let fileManager = FileManager.default
         let parent = installed.deletingLastPathComponent()
+        for markerURL in try markerURLs(in: parent) {
+            let recovery = try paths(from: markerURL, in: parent)
+            if recovery.installed.standardizedFileURL.path == installed.standardizedFileURL.path {
+                throw CocoaError(.fileWriteFileExists)
+            }
+        }
         let identifier = UUID().uuidString
         let staged = parent.appendingPathComponent(".install-\(identifier)")
         let backup = parent.appendingPathComponent(".replaced-\(identifier)")
@@ -190,9 +228,16 @@ public enum LiveFolderPluginInstaller {
         for markerURL in try markerURLs(in: parent) {
             do {
                 let recovery = try paths(from: markerURL, in: parent)
-                guard recovery.installed == installed else { continue }
+                guard recovery.installed.standardizedFileURL.path == installed.standardizedFileURL.path else { continue }
                 try? fileManager.removeItem(at: recovery.staged)
                 guard fileManager.fileExists(atPath: recovery.backup.path) else {
+                    guard fileManager.fileExists(atPath: installed.path) else {
+                        throw LiveFolderPluginReplacementError.rollbackFailed(
+                            primary: nil,
+                            recovery: CocoaError(.fileNoSuchFile),
+                            backup: recovery.backup
+                        )
+                    }
                     try fileManager.removeItem(at: markerURL)
                     continue
                 }

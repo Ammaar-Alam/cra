@@ -73,6 +73,60 @@ struct LiveFolderPluginInstallerTests {
         #expect(try fixture.leftovers() == [])
     }
 
+    @Test func repeatedRollbackLeavesTheRestoredCopyInstalled() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let replacement = try LiveFolderPluginInstaller.beginReplacing(
+            installed: fixture.installed,
+            with: fixture.source
+        )
+
+        try replacement.rollback()
+        try replacement.rollback()
+
+        #expect(try fixture.text(of: fixture.installed) == "old")
+        #expect(try fixture.leftovers() == [])
+    }
+
+    @Test func rollbackAfterCommitLeavesTheCommittedCopyInstalled() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let replacement = try LiveFolderPluginInstaller.beginReplacing(
+            installed: fixture.installed,
+            with: fixture.source
+        )
+
+        replacement.commit()
+        try replacement.rollback()
+
+        #expect(try fixture.text(of: fixture.installed) == "new")
+        #expect(try fixture.leftovers() == [])
+    }
+
+    @Test func rejectsASecondPendingReplacementForTheSameInstalledPath() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let replacement = try LiveFolderPluginInstaller.beginReplacing(
+            installed: fixture.installed,
+            with: fixture.source
+        )
+        #expect(try fixture.leftovers().count == 2)
+
+        #expect(throws: (any Error).self) {
+            try LiveFolderPluginInstaller.beginReplacing(
+                installed: fixture.installed,
+                with: fixture.source
+            )
+        }
+
+        #expect(try fixture.text(of: fixture.installed) == "new")
+        #expect(try fixture.text(of: replacement.backup) == "old")
+        #expect(try fixture.leftovers().count == 2)
+        try replacement.rollback()
+        #expect(try fixture.text(of: fixture.installed) == "old")
+        #expect(try fixture.leftovers() == [])
+    }
+
     @Test func keepsTheOldPluginWhenTheNewOneCannotBeMovedIn() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -132,6 +186,27 @@ struct LiveFolderPluginInstallerTests {
 
         #expect(try fixture.text(of: fixture.installed) == "old")
         #expect(try fixture.leftovers() == [])
+    }
+
+    @Test func rollbackPendingKeepsTheMarkerWhenInstalledAndBackupAreAbsent() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let replacement = try LiveFolderPluginInstaller.beginReplacing(
+            installed: fixture.installed,
+            with: fixture.source
+        )
+        try FileManager.default.removeItem(at: replacement.installed)
+        try FileManager.default.removeItem(at: replacement.backup)
+
+        do {
+            try LiveFolderPluginInstaller.rollbackPending(installed: replacement.installed)
+            Issue.record("Expected rollback recovery to fail")
+        } catch let error as LiveFolderPluginReplacementError {
+            #expect(error.backup == replacement.backup)
+        }
+
+        #expect(!FileManager.default.fileExists(atPath: replacement.installed.path))
+        #expect(FileManager.default.fileExists(atPath: replacement.marker.path))
     }
 
     @Test func recoveryCommitsWhenInstalledAndBackupBothExist() throws {
@@ -215,6 +290,51 @@ struct LiveFolderPluginInstallerTests {
         }
 
         #expect(FileManager.default.fileExists(atPath: outside.path))
+        #expect(FileManager.default.fileExists(atPath: replacement.marker.path))
+    }
+
+    @Test func recoveryRejectsMarkerPathsFromAnotherTransaction() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let replacement = try LiveFolderPluginInstaller.beginReplacing(
+            installed: fixture.installed,
+            with: fixture.source
+        )
+        let otherBackup = fixture.parent.appendingPathComponent(".replaced-other")
+        try FileManager.default.createDirectory(at: otherBackup, withIntermediateDirectories: false)
+        let invalidMarker = #"{"backup":".replaced-other","installed":"example","staged":".install-other"}"#
+        try Data(invalidMarker.utf8).write(to: replacement.marker, options: .atomic)
+
+        #expect(throws: (any Error).self) {
+            try LiveFolderPluginInstaller.recover(in: fixture.parent)
+        }
+
+        #expect(try fixture.text(of: fixture.installed) == "new")
+        #expect(FileManager.default.fileExists(atPath: otherBackup.path))
+        #expect(FileManager.default.fileExists(atPath: replacement.backup.path))
+        #expect(FileManager.default.fileExists(atPath: replacement.marker.path))
+    }
+
+    @Test func recoveryRejectsAnInstalledPathAliasedToTheBackup() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let replacement = try LiveFolderPluginInstaller.beginReplacing(
+            installed: fixture.installed,
+            with: fixture.source
+        )
+        let backupName = replacement.backup.lastPathComponent
+        let stagedName = backupName.replacingOccurrences(of: ".replaced-", with: ".install-")
+        let invalidMarker = """
+            {"backup":"\(backupName)","installed":"\(backupName)","staged":"\(stagedName)"}
+            """
+        try Data(invalidMarker.utf8).write(to: replacement.marker, options: .atomic)
+
+        #expect(throws: (any Error).self) {
+            try LiveFolderPluginInstaller.recover(in: fixture.parent)
+        }
+
+        #expect(try fixture.text(of: fixture.installed) == "new")
+        #expect(try fixture.text(of: replacement.backup) == "old")
         #expect(FileManager.default.fileExists(atPath: replacement.marker.path))
     }
 
