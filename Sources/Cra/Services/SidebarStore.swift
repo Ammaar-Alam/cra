@@ -3606,6 +3606,30 @@ extension SidebarStore {
 
     var liveFolders: [SidebarItem] { items.values.filter(\.isLiveFolder) }
 
+    /// Every installed-plugin folder configuration, keyed by its sidebar item.
+    func liveFolderPluginConfigurations() -> [UUID: LiveFolderPluginConfiguration] {
+        Dictionary(uniqueKeysWithValues: liveFolders.compactMap { folder in
+            folder.liveFolder?.plugin.map { (folder.id, $0) }
+        })
+    }
+
+    /// Applies a complete, precomputed origin map without changing any other folder or tab state.
+    /// The cached sign-in link and warning are the installed version's answer to its `signIn` method, so they are
+    /// cleared with the origins: the next refresh then asks whichever version is installed, including after a rollback
+    /// or recovery, and a warning never shows without the link that goes with it.
+    func applyLiveFolderPluginSessionOrigins(_ origins: [UUID: [String]]) {
+        for (folder, value) in origins {
+            updateLiveFolder(folder) {
+                $0.plugin?.sessionOrigins = value
+                $0.plugin?.signIn = nil
+                $0.plugin?.signInWarning = nil
+            }
+        }
+    }
+
+    /// Writes sidebar.json before returning so a plugin update can commit only after its origins are durable.
+    func saveSidebarNow() -> Bool { sidebarFile.saveNow(document) }
+
     struct LiveRequestContext: Equatable {
         var plugin: LiveFolderPluginConfiguration?
         var source: LiveFolderSource
