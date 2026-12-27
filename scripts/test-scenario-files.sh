@@ -73,6 +73,8 @@ printf 'requires screen\nstage on\ncra://open\n' > "$work/stage.scenario"
 (unset CRA_SCENARIO_VM CRA_SCENARIO_STAGE; stage_manager_reason "$work/stage.scenario" >/dev/null) || { echo "a scenario that turns Stage Manager on ran on a person's Mac"; exit 1; }
 if (CRA_SCENARIO_VM=1 stage_manager_reason "$work/stage.scenario" >/dev/null); then echo "a Stage Manager scenario was skipped on the virtual Mac"; exit 1; fi
 if (unset CRA_SCENARIO_VM; CRA_SCENARIO_STAGE=1 stage_manager_reason "$work/stage.scenario" >/dev/null); then echo "a Stage Manager scenario was skipped though asked for"; exit 1; fi
+printf 'requires screen\nspaces stay\ncra://open\n' > "$work/spaces.scenario"
+(unset CRA_SCENARIO_VM CRA_SCENARIO_STAGE; stage_manager_reason "$work/spaces.scenario" >/dev/null) || { echo "a scenario that changes how macOS switches Spaces ran on a person's Mac"; exit 1; }
 if (unset CRA_SCENARIO_VM CRA_SCENARIO_STAGE; stage_manager_reason "$work/vm.scenario" >/dev/null); then echo "a scenario without a stage line was skipped"; exit 1; fi
 
 # "requires macos <major> <why>": skipped on an older macOS, run on that one and later (#1318: what only macOS 27 does).

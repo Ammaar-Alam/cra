@@ -37,16 +37,12 @@ public struct PictureInPictureFront: Equatable, Sendable {
 
     public init() {}
 
-    /// On ordinary desktops, honor the existing Mission Control setting without changing it.
-    /// Full-screen windows retain the stricter protection: they previously pulled Cra back even
-    /// after the PiP was made key. An unset preference means macOS's default (switch spaces).
-    /// `hasWindowInStageManagersStrip`: LittleWindowRaise.inStageManagersStrip has one.
-    public static func preventsPiPActivation(hasWindowOnAnotherSpace: Bool, hasFullscreenWindowOnAnotherSpace: Bool,
-                                             hasWindowInStageManagersStrip: Bool = false,
-                                             switchesSpaceOnActivation: Bool?, leftButton: Bool) -> Bool {
-        if hasWindowInStageManagersStrip { return true }
-        guard hasWindowOnAnotherSpace else { return false }
-        return !leftButton || hasFullscreenWindowOnAnotherSpace || switchesSpaceOnActivation != false
+    /// Whether a press leaves Cra behind: a browser window is on another Space (#1275), or in Stage Manager's strip
+    /// (LittleWindowRaise.inStageManagersStrip). Whatever "When switching to an application, switch to a Space with open
+    /// windows for the application" says (Desktop & Dock, AppleSpacesSwitchOnActivate): with it off, and another app in full
+    /// screen, macOS took the user to the browser window's desktop all the same (macOS 27.0.1, 27 Dec 2026, #2888).
+    public static func preventsPiPActivation(hasWindowOnAnotherSpace: Bool, hasWindowInStageManagersStrip: Bool = false) -> Bool {
+        hasWindowOnAnotherSpace || hasWindowInStageManagersStrip
     }
 
     /// A press on the window (its video or its controls). `browserWindowElsewhere`: one of Cra's browser windows is open

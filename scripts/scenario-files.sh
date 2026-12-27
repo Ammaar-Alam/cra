@@ -68,12 +68,12 @@ older_macos_reason() {
   echo "needs macOS $needed${why:+: $why}"
 }
 
-# A scenario with a "stage" line turns Stage Manager on, for every app on the Mac: only GitHub's virtual Mac
+# A scenario with a "stage" line turns Stage Manager on, one with a "spaces" line changes how macOS switches Spaces, for every app on the Mac: only GitHub's virtual Mac
 # (CRA_SCENARIO_VM=1) runs it, or a Mac whose user says so (CRA_SCENARIO_STAGE=1).
 stage_manager_reason() {
   [ "${CRA_SCENARIO_VM:-}" = "1" ] || [ "${CRA_SCENARIO_STAGE:-}" = "1" ] && return 1
-  grep -q '^stage ' "$1" || return 1
-  echo "turns Stage Manager on for the whole Mac; CRA_SCENARIO_STAGE=1 runs it"
+  grep -qE '^(stage|spaces) ' "$1" || return 1
+  echo "changes a macOS setting for the whole Mac; CRA_SCENARIO_STAGE=1 runs it"
 }
 
 # Whether `scenario.sh all` may run it beside others (CRA_LANES): not one that takes the screen, serves a fixed port or

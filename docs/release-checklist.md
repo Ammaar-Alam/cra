@@ -387,6 +387,9 @@ built release app with a test profile. Note anything that fails in the release's
   Click the window, pinch and at once swipe to Cra's Space: you stay there. Close the video's tab while it is in Picture
   in Picture: no `CraPinchHelper` is left in Activity Monitor. (`PictureInPicturePinchHelperTests` checks which touches
   count and whose turn it is; only a trackpad sends the pinch.)
+- **#2888:** Stage Manager on, a video in Picture in Picture and another app on the stage: click the video, then pinch it. It
+  resizes, that app stays on the stage and Cra's window stays in the strip, also a second after the pinch. (The click is
+  `pip-press-stage-manager`; only a trackpad sends the pinch.)
 - **#741:** with a video in Picture in Picture and another app in front, pinch over the window: nothing happens, as in
   Arc (macOS gives a pinch only to the app in front). Click the window once: Cra comes forward (its menu bar), no
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay

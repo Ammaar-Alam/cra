@@ -537,7 +537,8 @@ extension MainWindowController {
                                                    covered: coverage.covered)
         CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : NSApp.isHidden ? "Cra hidden" : "in sight"), \(coverage.summary)")
         // Which part is still in sight, and where the windows over it lie (#1043 came back with "over it: Orca@0" yet in sight).
-        if !leaves, coverage.onScreen, !coverage.covered { CraLog.note("window coverage look \(coverageRecheck.attempt) detail: \(snapshot.detail())") }
+        // And where a window off the displays is (#2888: gone from the display on its own desktop, with nothing said to move it).
+        if coverage.offDisplays || (!leaves && coverage.onScreen && !coverage.covered) { CraLog.note("window coverage look \(coverageRecheck.attempt) detail: \(snapshot.detail())") }
         guard leaves else { return scheduleCoverageRecheck() }
         coverageRecheckWork = nil
         // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).

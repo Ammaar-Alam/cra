@@ -82,6 +82,9 @@
 #   cover stage                 the same app as `cover`, one with a Dock icon, which Stage Manager gives a stage of its own
 #   stage on                    Stage Manager on, for every app, until the scenario ends (requires screen): only on GitHub's
 #                               virtual Mac (CRA_SCENARIO_VM=1), or with CRA_SCENARIO_STAGE=1
+#   cover full                  the same app, whose window goes full screen on a Space of its own once it is in front (#2888)
+#   spaces stay                 macOS's "When switching to an application, switch to a Space with open windows" off, for
+#                               every app on the Mac, put back at the end (requires screen; GitHub's virtual Mac only) (#2888)
 #   bystander                   a second app's window over the browser window, as `cover`, that nothing brings forward:
 #                               the app in use on the browser window's display while a link comes from Slack (#659)
 #   click little-close          a real click (through the window server, scripts/hid-click/click.m) on the newest
@@ -728,6 +731,16 @@ PIDS+=("$PID")
 
 # Stage Manager as it was before a `stage on`: on, off, or never set.
 STAGE_BEFORE=""
+SPACES_BEFORE=""
+spaces_back() {
+  case "$SPACES_BEFORE" in
+    "") return ;;
+    unset) defaults delete -g AppleSpacesSwitchOnActivate ;;
+    *) defaults write -g AppleSpacesSwitchOnActivate -bool "$SPACES_BEFORE" ;;
+  esac
+  killall Dock
+  SPACES_BEFORE=""
+}
 stage_back() {
   case "$STAGE_BEFORE" in
     "") return ;;
@@ -739,6 +752,7 @@ stage_back() {
 
 cleanup() {
   stage_back
+  spaces_back
   [ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null
   for p in "${PIDS[@]}"; do kill -KILL "$p" 2>/dev/null; done
   # Waited for, so bash reaps them quietly: unwaited, its "Terminated: 15" line came after the scenario's result.
@@ -946,6 +960,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       else
         if [ "${2:-}" = "at" ]; then "$OUT/cover" "$PID" "$3" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "stage" ]; then CRA_COVER_DOCK=1 "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!
+        elif [ "${2:-}" = "full" ]; then CRA_COVER_FULL=1 "$OUT/cover" "$PID" 40,40,480,320 >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "front" ]; then "$OUT/cover" "$PID" front >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "app" ]; then "$OUT/cover" "$(pgrep -f "$(basename "$DATA")/home/Applications/.*app_mode_loader" | head -1)" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "restarted" ]; then CRA_COVER_RESTART=1 "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!
@@ -990,6 +1005,18 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       defaults write com.apple.WindowManager GloballyEnabled -bool true
       sleep 2 ;;
+    spaces)
+      [ "${2:-}" = stay ] || { problem "spaces: unknown move ${2:-}"; continue; }
+      grep -q '^requires screen' "$FILE" || { problem "spaces: needs a scenario that requires the screen"; continue; }
+      if [ -z "$SPACES_BEFORE" ]; then
+        case "$(defaults read -g AppleSpacesSwitchOnActivate 2>/dev/null)" in
+          1) SPACES_BEFORE=true ;; 0) SPACES_BEFORE=false ;; *) SPACES_BEFORE=unset ;;
+        esac
+      fi
+      defaults write -g AppleSpacesSwitchOnActivate -bool false
+      # The Dock switches Spaces and reads the setting as it starts.
+      killall Dock
+      sleep 4 ;;
     bystander)
       helper cover cover-build.log "$ROOT/scripts/cover-window/cover.m" clang -fobjc-arc -framework AppKit
       if [ ! -x "$OUT/cover" ]; then problem "the cover window did not build (cover-build.log)"

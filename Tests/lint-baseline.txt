@@ -687,6 +687,8 @@ wait-before-readout	Tests/Scenarios/pip-cmd-tab-back-fullscreen.scenario	2
 wait-before-readout	Tests/Scenarios/pip-cmd-tab-back.scenario	1
 wait-before-readout	Tests/Scenarios/pip-link-little-window-fullscreen.scenario	2
 wait-before-readout	Tests/Scenarios/pip-mission-control.scenario	1
+wait-before-readout	Tests/Scenarios/pip-press-app-fullscreen-stay.scenario	1
+wait-before-readout	Tests/Scenarios/pip-press-app-fullscreen.scenario	1
 wait-before-readout	Tests/Scenarios/pip-press-settings-real.scenario	2
 wait-before-readout	Tests/Scenarios/pip-press-settings-stays-behind.scenario	2
 wait-before-readout	Tests/Scenarios/pip-press-space-elsewhere.scenario	2
