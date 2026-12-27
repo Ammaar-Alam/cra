@@ -100,6 +100,8 @@ public struct PictureInPictureTuck: Equatable, Sendable {
     /// The strip was dragged and the window let go at `frame`. Pulled in by a strip's width it comes back; less, or along
     /// the edge, and it stays tucked away.
     public func dropped(at frame: CGRect, pointer: CGPoint?, displays: [PictureInPictureLayout.Display]) -> Outcome {
+        // Chromium may have sized it during the drag: it keeps its width, in the video's shape, as in `resized(to:)` (#534).
+        let frame = CGRect(origin: frame.origin, size: kept(frame.size))
         if let other = Self(dropping: frame, start: home, pointer: pointer, displays: displays), other.side != side { return .tucked(other) }
         if PictureInPictureLayout.landing(afterDropping: frame, displays: displays) == nil { return .free }
         let pulled = side == .right ? self.frame.minX - frame.minX : frame.minX - self.frame.minX
@@ -120,6 +122,11 @@ public struct PictureInPictureTuck: Equatable, Sendable {
     /// Chromium sized the window again while it's tucked away, now `size`: the video's size changed. It keeps its width in
     /// the video's shape, as a new video does: Chromium makes it no smaller than its own smallest, larger than Arc's (#534).
     public func resized(to size: CGSize, displays: [PictureInPictureLayout.Display]) -> Outcome {
-        settled(size: CGSize(width: frame.width, height: frame.width * size.height / max(size.width, 1)), displays: displays)
+        settled(size: kept(size), displays: displays)
+    }
+
+    /// The tucked-away window's width in the shape of `size`, the video's size as Chromium gave it.
+    private func kept(_ size: CGSize) -> CGSize {
+        CGSize(width: frame.width, height: (frame.width * size.height / max(size.width, 1)).rounded())
     }
 }
