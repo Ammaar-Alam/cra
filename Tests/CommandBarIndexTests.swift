@@ -52,7 +52,8 @@ enum CommandBarIndexTests {
 
     // promise: #2928
     /// A link wrapper pasted in the bar is counted as typed before it loads, and only sent the page on: ⌘T doesn't list
-    /// it. Once it was a page of its own it does, and a site's own address stays wherever it leads.
+    /// it, nor completes a site's name to it. Once it was a page of its own it does both. A site's own address still
+    /// completes wherever it leads, without a row of its own otherwise.
     @MainActor
     private static func typedAddressThatWasNoPageIsNotListed() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -67,7 +68,16 @@ enum CommandBarIndexTests {
         store.recordTyped(url: hop, profile: nil)
         store.recordTyped(url: "https://shorty.test", profile: nil)
         check(!listed("crabrowser").contains(hop), "a typed address that only sent the page on isn't listed")
-        check(listed("shorty").contains("https://shorty.test/"), "a site's own address typed is")
+        check(listed("shorty").contains("https://shorty.test/"), "a site's own address completes its name")
+        check(!listed("horty").contains("https://shorty.test/"), "and has no row otherwise")
+        // Video links pasted in the bar: each led to a watch page.
+        for id in ["a", "b", "c"] {
+            store.recordTyped(url: "https://youtu.be/\(id)", profile: nil)
+            store.recordVisit(url: "https://www.youtube.com/watch?v=\(id)", title: "Video \(id)", profile: nil)
+        }
+        let rows = listed("youtu")
+        check(!rows.contains { $0.contains("youtu.be") }, "the links that led to videos aren't offered (got \(rows))")
+        check(rows.contains("https://www.youtube.com/watch?v=c"), "the videos are (got \(rows))")
         store.recordVisit(url: hop, title: "Redirect Notice", profile: nil)
         check(listed("crabrowser").contains(hop), "the address is listed once it was a page")
     }

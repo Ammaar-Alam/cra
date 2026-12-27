@@ -6674,6 +6674,9 @@ picture.
   (`https://www.google.com/url?q=…`). Not measured here: Arc is switched off. Chromium hides an address that answered with
   an error from the omnibox and lists only the end of a redirect chain on chrome://history. Cra's bar follows both
   (`HistoryVisits`, `engine/chromium/cra/history.mm`).
+  - A link pasted in the bar counts as typed, so "youtu" completed to a `youtu.be` link. A site's name now completes only
+    to a page or to a site's own address (`HistoryEntry.completesName`; "gm" still gives gmail.com). An import leaves out
+    the other browser's redirects by the same marks (`HistoryVisits.chromiumVisits`).
 - **Open question:** how Arc's bar ranks `searchHistory`'s results against open tabs, and its
   `maxResults`. Neither is in the strings.
 
@@ -6922,3 +6925,14 @@ Clicked by hand in Arc:
 - Measured again in Arc 1.178.2 (20 Dec 2026): it opens a Little Arc and the tab stays where it is, unpicked.
 - Cra: keeps #922's pick (⌥⌘-click adds the tab to the selection). Victor decided this on 20 Dec 2026 after #2162 had
   landed Arc's Little Arc; #2162 was reverted.
+
+## The incognito window (Arc for Mac, a reporter's 2x screenshot in #1702, 15 Dec 2026)
+
+- [O] In full screen with the floating sidebar out and the command bar open. The sidebar is flat, #0E0F13 at the top and
+  #0D1013 further down, with no gradient and no grain. The empty card is #26272A, which is #101115 or so under Arc's 10 %
+  veil, so the window is that colour too. The New Tab row, in use, is #3D3E42.
+- [O] Over the tabs, a pill about 83 × 22 pt with a faint fill (#121416): a crossed-out eye in white and "Incognito" beside
+  it, dimmer. Arc's `ProfileIndicatorView` has an `incognito` icon.
+- [O] Arc for Windows differs: #181A1C and the name with no icon (a recording of 22 Sep 2024).
+- [U] The docked sidebar, and the window behind another one.
+- Cra: `SpaceTheme.incognito`, and `eye.slash` as the space's icon in its usual header, not in a pill.

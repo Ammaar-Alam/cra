@@ -577,9 +577,12 @@ final class SuggestionEngine {
         var typedEntries: [String: HistoryEntry] = [:]
         var urlSet = Set<String>()
         urlSet.reserveCapacity(items.count)
+        for h in items { urlSet.insert(h.url) }
+        // Only an address typed and never a page has no visits: few, so the rest of the set are pages.
+        let noPage = Set(items.lazy.filter { !$0.listsAsPage }.map(\.url))
         for h in items {
-            urlSet.insert(h.url)
-            guard let n = h.typedCount, n > 0, let page = TypedCompletion.Page(url: h.url, typedCount: n) else { continue }
+            guard let n = h.typedCount, n > 0, h.completesName(isPage: { urlSet.contains($0) && !noPage.contains($0) }),
+                  let page = TypedCompletion.Page(url: h.url, typedCount: n) else { continue }
             typedPages.append(page)
             typedEntries[h.url] = h
         }

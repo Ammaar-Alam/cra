@@ -2,6 +2,7 @@
 # A link opened from Gmail goes through https://www.google.com/url?q=…, which only sends the page on. ⌘T offered that
 # address beside the page it led to. Chromium keeps every address of such a chain in the profile's history and marks the
 # one it ended on, the only one chrome://history lists; an address that answered with an error it hides from the omnibox.
+# The same goes for what a site's name completes to: "youtu" became a pasted youtu.be link.
 # Here, each opened as a tab: a server's 302; a page whose script moves on, whose own load has ended by then because the
 # next page answers late (one that sends its referrer, one that doesn't, one in WebKit); a 302 typed in ⌘T; and a 404.
 # ⌘T has the pages they led to and a page opened for itself, and none of the addresses on the way.
@@ -63,7 +64,13 @@ cra://dismiss
 cra://commandbar?query=zqtyped
 until-log cra://debug?commandBarRows=typed Cra command bar rows typed: .* tab:\S*/page\.html\?n=zqtypedend completion
 cra://dismiss
+# The only address typed on this site sent the page on, so the site's name doesn't complete to it.
+# (The tab closed on the 404 is listed here, as every archived tab is.)
+cra://commandbar?query=127.0.0
+until-log cra://debug?commandBarRows=site Cra command bar rows site: .*/page\.html\?n=
+cra://dismiss
 cra://commandbar?query=zqvisited
 until-log cra://debug?commandBarRows=visited Cra command bar rows visited: .*(history|archived):\S*/page\.html\?n=zqvisited
 cra://dismiss
-reject-log Cra command bar rows \w+: .*(history|archived):\S*(/redirect|/hop\.html|/zqmissing)
+reject-log Cra command bar rows (server|script|typed|visited): .*(history|archived):\S*(/redirect|/hop\.html|/zqmissing)
+reject-log Cra command bar rows site: .*(history:\S*(/redirect|/hop\.html|/zqmissing)|completion=\S*(/redirect|/hop\.html))

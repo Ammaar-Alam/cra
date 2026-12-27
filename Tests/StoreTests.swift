@@ -54,6 +54,7 @@ enum StoreTests {
             { try diaIconsFromItsDatabase() },
             { try diaProfiles() },
             { try importBringsTypedAddresses() },
+            { try importLeavesOutLinksThatSentThePageOn() },
             { try zenAndFirefoxBringTypedAddresses() },
             { try importHandsTheWholeHistoryToTheEngine() },
             { try theWholeHistoryIsCopiedBeforeTheEngineTakesIt() },
@@ -148,6 +149,7 @@ enum StoreTests {
             { incognitoReopensItsClosedTabs() },
             { chromePagesLeaveIncognito() },
             { incognitoKeepsItsSpacesProfile() },
+            { incognitoSpaceHasArcsEye() },
             { blankWindowKeepsItsSpacesProfile() },
             { mcpExcludesPrivateTabs() },
             { pinnedURL() },
@@ -774,6 +776,30 @@ enum StoreTests {
                && SQLite.rows(db, "SELECT 1 FROM cookies").isEmpty, "same tables, index and schema version, none of Default's rows")
         let mode = { (u: URL) in (try? FileManager.default.attributesOfItem(atPath: u.path)[.posixPermissions] as? Int) ?? 0 }
         expect(mode(target) == 0o600 && mode(target.deletingLastPathComponent()) == 0o700, "owner only, like Chromium's own")
+    }
+
+    // promise: #2928
+    /// A link that only led to a page, as the other browser's visits say, doesn't come over as a page.
+    @MainActor
+    private static func importLeavesOutLinksThatSentThePageOn() throws {
+        let fm = FileManager.default
+        let hops = fm.temporaryDirectory.appendingPathComponent("cra-hops-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: hops) }
+        try fm.createDirectory(at: hops, withIntermediateDirectories: true)
+        writeSQLite(hops.appendingPathComponent("History"), """
+            CREATE TABLE urls(id INTEGER PRIMARY KEY, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER, typed_count INTEGER,
+              last_visit_time INTEGER, hidden INTEGER DEFAULT 0 NOT NULL);
+            CREATE TABLE visits(id INTEGER PRIMARY KEY, url INTEGER, transition INTEGER);
+            INSERT INTO urls VALUES (1, 'https://youtu.be/hop2928', 'Video', 1, 1, 5, 0), (2, 'https://www.youtube.com/watch?v=hop2928', 'Video', 1, 0, 5, 0);
+            INSERT INTO visits(url, transition) VALUES (1, 1), (2, 0x20000000);
+            """)
+        let read = ChromiumImporter.history(profile: hops)
+        expect(read.typed.map(\.visitCount) == [0] && read.visited.first { $0.url.contains("youtu.be") }?.visitCount == 0
+               && read.visited.first { $0.url.contains("watch") }?.visitCount == 1, "the link has no visits of its own: \(read)")
+        let file = hops.appendingPathComponent("whole.sqlite")
+        expect(ChromiumImporter.copyWholeHistory(profile: hops, to: file), "the whole history is copied")
+        expect(SQLiteSnapshot(copying: file)?.rows("SELECT url FROM pages").compactMap { $0["url"] as? String } == ["https://www.youtube.com/watch?v=hop2928"],
+               "with the video and not the link")
     }
 
     // promise: #809
@@ -4312,6 +4338,17 @@ enum StoreTests {
         expect(store.mcpTab(UUID()) == nil, "MCP refuses unknown IDs")
         expect(store.spaces.values.allSatisfy { store.mcpTab($0.todayContainerID) == nil },
                "MCP refuses containers")
+    }
+
+    // promise: #1702
+    /// Arc's incognito window has a crossed-out eye before its name (Arc for Mac, a screenshot in #1702). Cra put a 🕶️
+    /// there, dark on the window's dark sidebar.
+    @MainActor
+    private static func incognitoSpaceHasArcsEye() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.addIncognitoWindow(frame: nil).focusedSpaceID.flatMap { store.spaces[$0] }
+        expect(space?.title == "Incognito", "an incognito window's space has its name")
+        expect(space?.icon == .symbol("eye.slash"), "and a crossed-out eye before it, no emoji")
     }
 
     // promise: #620
