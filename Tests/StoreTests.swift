@@ -3360,6 +3360,8 @@ enum StoreTests {
         var configuration = LiveFolderPluginConfiguration(id: "custom.tasks", settings: ["server": "https://a.test"], filters: ["mine"],
                                                           state: ["cursor": "v1"], sessionOrigins: ["https://a.test"])
         configuration.signIn = LiveFolderPluginSnapshot.Action(title: "Sign in to old", url: "https://a.test/old-login")
+        configuration.signInWarning = "Sign in to the old version to see everything"
+        configuration.snapshot = LiveFolderPluginSnapshot(items: [], state: ["snapshot": "kept"])
         guard let folder = store.createPluginFolder(configuration, title: "Tasks", inSpace: store.focusedSpaceID) else {
             return expect(false, "a plugin folder is created")
         }
@@ -3367,6 +3369,8 @@ enum StoreTests {
         let plugin = store.item(folder.id)?.liveFolder?.plugin
         expect(plugin?.sessionOrigins == ["https://a.test", "https://b.test"], "an update saves the new sites")
         expect(plugin?.signIn == nil, "an update forgets the old version's sign-in link, so the next refresh asks the new version")
+        expect(plugin?.signInWarning == nil, "an update forgets the old version's sign-in warning, so it never shows without its link")
+        expect(plugin?.snapshot == configuration.snapshot, "an update keeps the folder's last results")
         expect(plugin?.settings == configuration.settings, "an update keeps the folder's settings")
         expect(plugin?.filters == configuration.filters, "an update keeps the folder's filters")
         expect(plugin?.state == configuration.state, "an update keeps the folder's state")

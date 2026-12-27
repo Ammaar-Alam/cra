@@ -3615,13 +3615,15 @@ extension SidebarStore {
     }
 
     /// Applies a complete, precomputed origin map without changing any other folder or tab state.
-    /// The cached sign-in link is the installed version's answer to its `signIn` method, so it is cleared with the
-    /// origins: the next refresh then asks whichever version is installed, including after a rollback or recovery.
+    /// The cached sign-in link and warning are the installed version's answer to its `signIn` method, so they are
+    /// cleared with the origins: the next refresh then asks whichever version is installed, including after a rollback
+    /// or recovery, and a warning never shows without the link that goes with it.
     func applyLiveFolderPluginSessionOrigins(_ origins: [UUID: [String]]) {
         for (folder, value) in origins {
             updateLiveFolder(folder) {
                 $0.plugin?.sessionOrigins = value
                 $0.plugin?.signIn = nil
+                $0.plugin?.signInWarning = nil
             }
         }
     }
