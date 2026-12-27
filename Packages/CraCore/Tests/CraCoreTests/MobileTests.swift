@@ -743,6 +743,20 @@ struct MobileTabsTests {
         #expect(document.selected == c.id, "with no opener the tab before it takes its place")
     }
 
+    @Test func evictionReportsOnlyTabsOutsideTheNewArchiveAndTheRow() {
+        let old = Self.tab("old", hoursAgo: 50), older = Self.tab("older", hoursAgo: 80)
+        let added = Self.tab("added", hoursAgo: 30), fresh = Self.tab("fresh", hoursAgo: 1)
+        let privateTab = Self.tab("secret", hoursAgo: 65, incognito: true)
+        var openCopy = fresh, keptCopy = added
+        openCopy.lastActive = old.lastActive
+        keptCopy.lastActive = older.lastActive
+        var document = MobileTabsDocument(tabs: [added, older, privateTab, fresh], selected: fresh.id, archived: [old, openCopy, keptCopy])
+        var evicted = Set<UUID>()
+        document.archiveStale(after: .after(.twentyFourHours), now: Self.start, archiveLimit: 1) { evicted = $0 }
+        #expect(evicted == [old.id, older.id])
+        #expect(document.archived == [added] && document.tabs == [fresh])
+    }
+
     @Test func staleTabsGoToTheArchiveNewestFirst() {
         var document = MobileTabsDocument()
         let old = Self.tab("old", hoursAgo: 50), older = Self.tab("older", hoursAgo: 80), fresh = Self.tab("fresh", hoursAgo: 2)

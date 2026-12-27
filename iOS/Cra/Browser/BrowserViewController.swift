@@ -1921,8 +1921,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func captureSnapshot() {
         guard let page = shownPage else { return }
-        let id = page.tabID
-        page.takeSnapshot(height: pageViewHeight) { [weak self] image in self?.keepSnapshot(image, for: id) }
+        page.takeSnapshot(height: pageViewHeight) { [weak self, weak page] image in
+            if let page { self?.keepSnapshot(image, for: page) }
+        }
     }
 
     /// The page as a picture now, for its tab's preview, taken from the screen and returned.
@@ -1941,15 +1942,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
             pageContainer.drawHierarchy(in: bounds, afterScreenUpdates: false)
         }
-        return keepSnapshot(image, for: page.tabID) ? image : nil
+        return keepSnapshot(image, for: page) ? image : nil
     }
 
     /// Keeps a capture as the tab's picture, unless it came back black: a web view caught between
     /// frames, or hidden, draws nothing, and that would be the tab's preview until the next one.
     @discardableResult
-    private func keepSnapshot(_ image: UIImage?, for id: UUID) -> Bool {
-        guard let image, !image.looksBlank, store.existingPage(id)?.isLocked != true else { return false }
-        store.setSnapshot(image, for: id)
+    private func keepSnapshot(_ image: UIImage?, for page: WebPage) -> Bool {
+        guard let image, !page.isLocked, !image.looksBlank, store.setSnapshot(image, for: page) else { return false }
         refreshTabStack()
         return true
     }
@@ -1965,18 +1965,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         guard switcher == nil, !isSearching, !showsEmptyHome else { return }
         dropBlockerNotices()
         guard let page = shownPage else { return settleSwitcher(prepareSwitcher(), outOfButton: true) }
-        let id = page.tabID
-        page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self] image in
-            guard let self, self.switcher == nil, !self.isSearching else { return }
-            self.keepRowPicture(image, for: id)
+        page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self, weak page] image in
+            guard let self, self.switcher == nil, !self.isSearching, !self.showsEmptyHome else { return }
+            if let page, self.shownPage === page { self.keepRowPicture(image, for: page) }
             self.settleSwitcher(self.prepareSwitcher(), outOfButton: true)
         }
     }
 
     /// The page's picture for its card as the row opens. WebKit gave none in time: what is on screen, drawn without
     /// asking the page (#2864), and with nothing drawn there the card keeps the picture it had.
-    func keepRowPicture(_ image: UIImage?, for id: UUID) {
-        if let image { store.setSnapshot(image, for: id) } else if shownPage?.tabID == id { capturePageSnapshot() }
+    func keepRowPicture(_ image: UIImage?, for page: WebPage) {
+        if let image { store.setSnapshot(image, for: page) } else if shownPage === page { capturePageSnapshot() }
     }
 
     /// A tab's page background, for whatever stands in for its page under the bar (the floor
@@ -3110,6 +3109,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     func webPageDidClose(_ page: WebPage) {
+        guard store.existingPage(page.tabID) === page else { return }
         let wasShown = page === shownPage
         if wasShown {
             page.webView.removeFromSuperview()

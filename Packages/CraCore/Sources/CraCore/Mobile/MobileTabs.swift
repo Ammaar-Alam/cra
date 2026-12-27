@@ -191,14 +191,19 @@ public struct MobileTabsDocument: Codable, Equatable {
     /// how many went. The tab on screen stays, and incognito tabs are never kept in the archive:
     /// they close. Never leaves every tab open.
     @discardableResult
-    public mutating func archiveStale(after: AutoArchiveChoice, now: Date, archiveLimit: Int = 500) -> Int {
+    public mutating func archiveStale(after: AutoArchiveChoice, now: Date, archiveLimit: Int = 500,
+                                      evicted: (Set<UUID>) -> Void = { _ in }) -> Int {
         let ids = Set(AutoArchive.due(tabs.map { .init(id: $0.id, lastActive: $0.lastActive) },
                                       selected: selected.map { [$0] } ?? [], choice: after, now: now))
         guard !ids.isEmpty else { return 0 }
         let stale = tabs.filter { ids.contains($0.id) }
         tabs.removeAll { ids.contains($0.id) }
-        let kept = stale.filter { !$0.isIncognito }.sorted { $0.lastActive > $1.lastActive }
-        archived = Array((kept + archived).sorted { $0.lastActive > $1.lastActive }.prefix(archiveLimit))
+        let ordered = (stale.filter { !$0.isIncognito } + archived).sorted { $0.lastActive > $1.lastActive }
+        archived = Array(ordered.prefix(archiveLimit))
+        if ordered.count > archiveLimit {
+            let dropped = Set(ordered.dropFirst(archiveLimit).map(\.id))
+            evicted(dropped.subtracting(archived.map(\.id)).subtracting(tabs.map(\.id)))
+        }
         return stale.count
     }
 
