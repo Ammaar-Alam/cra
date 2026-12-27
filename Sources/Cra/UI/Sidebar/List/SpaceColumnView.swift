@@ -1303,6 +1303,18 @@ final class FavoritesGridView: NSView {
             + "shown=\(grids.filter { $0.window?.isVisible == true }.count) syncs=\(syncCount) hiddenSyncs=\(hiddenSyncCount)"
     }
 
+    /// The cell of a split with an icon of its own (Change Icon…), drawn in place of its panes; nil for one without. It
+    /// fades when every pane does, as a renamed split's row (UnloadedTabFade).
+    private func splitIcon(_ split: SplitData, id: UUID, fade: Double, logoOutline: Bool) -> FavoriteTileModel.Cell? {
+        guard let icon = SpaceMenuIcon.image(emoji: split.emoji ?? "", symbol: split.symbol,
+                                             size: FavoriteTileMetrics.favicon * 13 / 16) else { return nil }
+        // A symbol has no colour of its own; it is drawn in the tile's ink.
+        let key = icon.isTemplate ? nil : split.emoji.map { "split-emoji-\($0)" }
+        return .init(id: id, title: "", icon: icon, glyphDark: nil,
+                     selectionColors: logoOutline ? favicons.selectionColors(forKey: key, picked: icon) : nil,
+                     rimColor: favicons.mainColor(forKey: key, picked: icon), fade: fade)
+    }
+
     private func sync() {
         Self.syncCount += 1
         debugPinUpdate?.syncs += 1
@@ -1347,7 +1359,10 @@ final class FavoritesGridView: NSView {
                 if let cell = panes.firstIndex(where: { p in
                     p.tab.map { MusicNotes.plays(url: $0.url, soundPlaying: soundPlaying.contains(p.id)) } ?? false
                 }) {
-                    playing[item.id] = Playing(cell: cell, count: panes.count, vertical: item.split?.orientation == .vertical)
+                    let ownIcon = item.split.map { $0.icon != .none } ?? false
+                    playing[item.id] = Playing(cell: ownIcon ? 0 : cell,
+                                               count: FavoriteTileCells.count(panes: panes.count, ownIcon: ownIcon),
+                                               vertical: item.split?.orientation == .vertical)
                 }
                 let open = panes.first {
                     lookedUp ? store.showsDraggedOutFavorite($0.id, window: ui.windowID)
@@ -1371,6 +1386,9 @@ final class FavoritesGridView: NSView {
                                                                                         awake: awake.contains(p.id),
                                                                                         selected: open != nil))
                 }
+                let ownIcon = item.split.flatMap {
+                    splitIcon($0, id: item.id, fade: cells.map(\.fade).max() ?? 1, logoOutline: logoOutline)
+                }
                 let peek = panes.lazy.compactMap { self.ui.peekBadges[$0.id] }.first.map { badge -> FavoriteTileModel.Peek in
                     let icon = favicons.image(forKey: badge.iconKey)
                     return .init(icon: icon, flip: icon != nil && favicons.glyphIsDark(forKey: badge.iconKey) == self.ui.shownPalette(of: space).isDark)
@@ -1378,7 +1396,7 @@ final class FavoritesGridView: NSView {
                 let glass = FavoriteGlass(open: open != nil, newTabTakesGlass: newTabSelected, activeOnly: activeOnly,
                                           monochromeTint: monochromeTint, clear: clearGlass, controlOpacity: glassOpacity.map(Double.init))
                 let title = item.isSplit && item.title == nil ? panes.map(\.displayTitle).joined(separator: " | ") : item.displayTitle
-                models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
+                models.append((item.id, FavoriteTileModel(title: title, cells: cells, ownIcon: ownIcon, vertical: item.split?.orientation == .vertical,
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
                                                           glassOpacity: glass.opacity.map { CGFloat($0) },
@@ -2139,7 +2157,14 @@ struct FavoriteTileModel: Equatable {
         var fade: Double = 1
     }
     var title: String
+    /// The page, or a cell per pane of a split.
     var cells: [Cell]
+    /// A split's own icon (Change Icon…), shown in place of its panes'.
+    var ownIcon: Cell? = nil
+    /// The cells the tile draws.
+    var drawnCells: [Cell] { ownIcon.map { [$0] } ?? cells }
+    /// The cell the open tile takes its colours from: its own icon's, or the open pane's.
+    var colorCell: Cell? { ownIcon ?? cells.first { $0.id == openCell } ?? cells.first }
     var vertical: Bool
     var tileColor: String?
     var selected: Bool
@@ -2632,14 +2657,14 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         model = m
         self.palette = palette
         setAccessibilityLabel(m.title)
-        while favicons.count < m.cells.count {
+        while favicons.count < m.drawnCells.count {
             let f = SidebarFaviconView(size: FavoriteTileMetrics.favicon)
             favicons.append(f)
             addSubview(f)
         }
-        while favicons.count > m.cells.count { favicons.removeLast().removeFromSuperview() }
+        while favicons.count > m.drawnCells.count { favicons.removeLast().removeFromSuperview() }
         // Arc 1.171: the open split's tile is one selected tile; the cut shows while it is closed.
-        layer?.mask = m.cells.count > 1 && !m.selected ? tileMask : nil
+        layer?.mask = m.drawnCells.count > 1 && !m.selected ? tileMask : nil
         refreshGlass()
         refresh()
     }
@@ -2677,7 +2702,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
                                  tint: NSColor(ClearGlass.controlTint(state, dark: style.dark)))
             return
         }
-        let tint = m.monochromeGlass ? nil : (m.tileColor ?? m.openCell.flatMap { id in m.cells.first { $0.id == id }?.rimColor })
+        let tint = m.monochromeGlass ? nil : (m.tileColor ?? (m.openCell == nil ? nil : m.colorCell?.rimColor))
         let style = GlassStyle(opacity: opacity, dark: tileIsDark, tint: tint, customColor: m.tileColor != nil)
         guard style != glassStyle else { return }
         glassStyle = style
@@ -2727,7 +2752,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             if usesMonochromeGlass { return NSColor(palette.selectedFill) }
             guard model.selected else { return NSColor(hovering ? palette.pillHoverFill : palette.pillFill) }
             // Arc's selected fill is white on a light Space and leans to the icon's color on a dark one (#1396).
-            let cell = model.cells.first { $0.id == model.openCell } ?? model.cells.first
+            let cell = model.colorCell
             let appearance = FavoriteFill.arc(mainColor: cell?.rimColor, dark: palette.isDark)
             return NSColor(hex: appearance.color).withAlphaComponent(CGFloat(appearance.alpha))
         }
@@ -2763,13 +2788,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let monochrome = usesMonochromeGlass
         refreshFill()
         if m.logoOutline {
-            let selectedCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
+            let selectedCell = m.colorCell
             rim.colors = FavoriteSelectionTint.colors(iconColors: selectedCell?.selectionColors, dark: dark)
                 .map { NSColor(hex: $0).cgColor }
             rim.opacity = 0.72
         } else {
             // Arc 1.175: the icon's main colour at half strength, or the neutral rim for an icon without one (#1048).
-            let selectedCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
+            let selectedCell = m.colorCell
             let arcRim = FavoriteRim.arc(mainColor: selectedCell?.rimColor, dark: dark)
             rim.colors = arcRim.colors.map { NSColor(hex: $0).cgColor }
             rim.opacity = Float(arcRim.opacity)
@@ -2782,7 +2807,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             rim.opacity = 0.9
         }
         let clear = m.clearGlass && glassStyle != nil
-        let openCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
+        let openCell = m.colorCell
         let art = clear && m.selected ? openCell?.icon.map(ClearTileIconArt.of) : nil
         if clear && !agentRim {
             // Clear glass: the soft white ring on the open tile's edge for an icon that isn't colourful; a colourful
@@ -2814,8 +2839,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         syncAgentGlow(glows)
         var faviconColors = colors
         faviconColors.isDark = dark
-        for (f, c) in zip(favicons, m.cells) {
-            f.show(c.icon, flip: c.icon != nil && c.glyphDark == dark, colors: faviconColors, opacity: c.fade)
+        for (f, c) in zip(favicons, m.drawnCells) {
+            // A picked symbol (a template) always takes the tile's ink.
+            f.show(c.icon, flip: c.icon?.isTemplate == true || c.icon != nil && c.glyphDark == dark, colors: faviconColors, opacity: c.fade)
         }
         unreadDot.isHidden = !(m.unread && !m.selected)
         unreadDot.backgroundColor = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.6).cgColor
@@ -3149,7 +3175,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     }
 
     private var cellFrames: [CGRect] {
-        FavoriteTileMetrics.cellFrames(in: bounds, count: model?.cells.count ?? 1, vertical: model?.vertical == true)
+        FavoriteTileMetrics.cellFrames(in: bounds, count: model?.drawnCells.count ?? 1, vertical: model?.vertical == true)
     }
 
     /// The cell under a point; a cut belongs to the cell before it.
@@ -3279,10 +3305,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         guard let p = press, let grid else { return }
         press = nil
         grid.ui.keyboardFocusID = nil
-        // A split opens with the pressed pane focused.
+        // A split opens with the pressed pane focused (one with its own icon, the pane that had focus last).
         let cells = model?.cells ?? []
         let i = cellIndex(at: convert(p.locationInWindow, from: nil))
-        let id = cells.indices.contains(i) ? cells[i].id : itemID
+        let id = FavoriteTileCells.pressedPane(cell: i, panes: cells.map(\.id), ownIcon: model?.ownIcon != nil,
+                                               focus: grid.store.item(itemID)?.split?.focusTabID) ?? itemID
         // In a dragged-out window it opens as a tab of that window (#2589).
         if grid.store.openDraggedOutFavorite(id, window: grid.ui.windowID) { return }
         // A double-click on a favorite away from its pinned page goes back there (#264) and closes its Peeks, a sign-in
@@ -3398,7 +3425,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         if item.isSplit, let m = model {
             return SidebarMenus.split(id, panes: m.cells.map { ($0.id, $0.title) }, open: m.selected, store: store, ui: ui, actions: actions,
-                                      window: window, leading: {
+                                      window: window, changeIcon: { [weak self] in self?.pickSplitIcon() }, leading: {
                 MenuItems.add($0, action: "favoriteTab", title: Self.removeTitle(id, store)) {
                     // A shared split is deleted (⌘Z brings it back, #806); a space's own goes to Pinned.
                     if store.profileList(ofItem: id) != nil { store.removeFavorite(id) } else { store.withPinningWindow(ui.windowID) { store.removeFromFavorites(id) } }
@@ -3539,10 +3566,16 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         TabIconPicker.show(for: itemID, store: grid.store, favicons: grid.favicons, anchor: self, rect: bounds)
     }
 
+    /// Change Icon… on a split's tile: the picker its sidebar row opens, under the tile.
+    private func pickSplitIcon() {
+        guard let grid else { return }
+        TabIconPicker.showSplit(itemID, store: grid.store, anchor: self, rect: bounds)
+    }
+
     // ArcTooltipTarget: the title by the pointer.
     var text: String {
         guard let m = model, previewURL == nil else { return "" }
-        if let i = hoveredCell, m.cells.count > 1, m.cells.indices.contains(i) { return m.cells[i].title }
+        if let i = hoveredCell, m.drawnCells.count > 1, m.cells.indices.contains(i) { return m.cells[i].title }
         return m.title
     }
     var keys: [String] { [] }
