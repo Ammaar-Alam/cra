@@ -350,6 +350,13 @@ enum StoreTests {
         }
         for (j, test) in rest.enumerated() where j % n == k - 1 {
             try test()
+            // importTypedHistory reports the typed addresses before it finishes copying the whole history.
+            // The next test shares that copy count and the folder the engine takes its files from.
+            let deadline = DispatchTime.now() + .seconds(20)
+            while SidebarStore.wholeHistory.copying > 0 {
+                guard DispatchTime.now() < deadline else { return expect(false, "history still copying after store test \(j + 1)") }
+                CFRunLoopRunInMode(.defaultMode, 0.01, true)
+            }
             // Each test starts from an empty data folder. A store's save lands 0.4 s after its change if the store is
             // still alive then, so on a slow runner a test that took longer left archive.json behind for the next one in
             // this process (littleWindowArchiveKeepsItsProfile then saw Arc's archived example.com/old/1, CI 7 Dec 2026).
