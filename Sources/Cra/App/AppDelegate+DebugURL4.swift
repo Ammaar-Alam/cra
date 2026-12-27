@@ -764,13 +764,15 @@ extension AppDelegate {
             }
             return true
         }
-        // shadowResizeDrag=held|up|real: the resize ends with the button held. Release it without
-        // another move or resize, then go back to the hardware button.
+        // shadowResizeDrag=down|held|up|real: hold the button, optionally ending a live resize (held).
+        // Release it without another move or resize, then go back to the hardware button.
         if let phase = dict["shadowResizeDrag"], let w = main.window {
             switch phase {
-            case "held":
+            case "down", "held":
                 DrawnWindowShadow.buttonDown = { true }
-                main.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: w))
+                if phase == "held" {
+                    main.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: w))
+                }
             case "up": DrawnWindowShadow.buttonDown = { false }
             case "real": DrawnWindowShadow.buttonDown = { NSEvent.pressedMouseButtons & 1 != 0 }
             default: break

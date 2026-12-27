@@ -135,8 +135,10 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
 
     override func performDrag(with event: NSEvent) {
         guard isMovable else { return }
-        // A drag out of Fill can move the window before windowWillMove.
-        if isFilledForDrag { (windowController as? MainWindowController)?.refreshShadowForDrag() }
+        // The first move can precede windowWillMove. Fill can resize, so it needs the system shadow.
+        let main = windowController as? MainWindowController
+        if isFilledForDrag { main?.refreshShadowForDrag() }
+        else { main?.drawnShadow?.dragBegan() }
         super.performDrag(with: event)
     }
 

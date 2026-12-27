@@ -716,11 +716,12 @@ final class ShellView: NSView {
 
     override var isFlipped: Bool { false }
 
-    /// CraWindow handles drags out of Fill. WindowServer can otherwise move the
-    /// window before Cra gets the press and switches shadows.
+    /// Leave the title row to Cra when a drag has to attach or switch shadows. WindowServer
+    /// can otherwise move the window before Cra gets the press, even after leaving Fill.
     @objc(_opaqueRectForWindowMoveWhenInTitlebar)
     func titlebarDragExclusion() -> NSRect {
-        guard (window as? CraWindow)?.isFilledForDrag == true else { return .zero }
+        guard let window = window as? CraWindow,
+              window.isFilledForDrag || (window.windowController as? MainWindowController)?.drawnShadow?.look != nil else { return .zero }
         let height = CraMetrics.titleAreaHeight
         return NSRect(x: bounds.minX, y: bounds.maxY - height, width: bounds.width, height: height)
     }

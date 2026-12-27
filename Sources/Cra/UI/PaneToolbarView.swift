@@ -182,7 +182,7 @@ final class PaneToolbarView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if PaneBar.excludesTitlebarWindowDrag(inSplit: model.inSplit) { resetTitlebarDragMargins() }
+        if PaneBar.excludesTitlebarWindowDrag(inSplit: model.inSplit) { window?.resetTitlebarDragMargins() }
     }
 
     // Arc reveals an unfocused pane's controls while the pointer is over its bar (its
@@ -573,7 +573,7 @@ final class PaneToolbarView: NSView {
         // The card under the bar takes its colour and height (Arc's developer bar is 40 pt, 32 otherwise).
         (superview as? PaneCardView)?.developerBar = m.kind == .developer ? m.fill : nil
         if PaneBar.excludesTitlebarWindowDrag(inSplit: m.inSplit) != PaneBar.excludesTitlebarWindowDrag(inSplit: old.inSplit) {
-            resetTitlebarDragMargins()
+            window?.resetTitlebarDragMargins()
         }
         hairline.isHidden = m.hairline == nil
         hairline.layer?.backgroundColor = m.hairline?.cgColor
@@ -1043,11 +1043,6 @@ final class PaneToolbarView: NSView {
     @objc(_opaqueRectForWindowMoveWhenInTitlebar)
     func titlebarDragExclusion() -> NSRect {
         PaneBar.excludesTitlebarWindowDrag(inSplit: model.inSplit) ? bounds : .zero
-    }
-    private func resetTitlebarDragMargins() {
-        guard let window else { return }
-        let sel = NSSelectorFromString("_resetDragMargins")
-        if window.responds(to: sel) { window.perform(sel) }
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesClickFromChildWindow }
     override func mouseDown(with event: NSEvent) { press.begin(event); paneMove.begin(event) }

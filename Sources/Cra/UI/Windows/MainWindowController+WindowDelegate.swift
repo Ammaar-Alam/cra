@@ -102,8 +102,7 @@ extension MainWindowController {
         }
     }
 
-    /// Ordinary drags attach the drawn shadow for same-frame movement (#1693).
-    /// A drag from Fill may already use the system shadow (CraWindow.performDrag).
+    /// AppKit can start a move without going through CraWindow.performDrag. Attach the shadow then too (#1693).
     func windowWillMove(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         drawnShadow?.dragBegan()
