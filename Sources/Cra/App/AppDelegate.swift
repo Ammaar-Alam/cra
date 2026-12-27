@@ -615,6 +615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) { watchGraphicsFallback() }
+        watchHistoryDeletions()
         let urls = pendingURLs
         pendingURLs = []
         if !isHeadless {

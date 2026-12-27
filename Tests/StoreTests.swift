@@ -143,6 +143,7 @@ enum StoreTests {
             { aPageThatSentTheTabOnIsNoVisit() },
             { historyFromBeforeProfilesTakesThemFromChromium() },
             { pagesDeletedInHistoryLeaveCrasToo() },
+            { whatAnExtensionDeletesLeavesOneProfile() },
             { persistenceFaults() },
             { try damagedSettingsComeBackFromTheirBackup() },
             { try sharedEaselNeedsItsDocument() },
@@ -4171,6 +4172,55 @@ enum StoreTests {
         expect(store.history[often] == nil, "the deleted page is forgotten")
         expect(archived(often) == [work.id.uuidString], "but no archived tab goes on a failed read")
         expect(CraLog.faultCount == faults + 1, "and cra.log says so")
+    }
+
+    /// What the engine says an extension deleted (#2934) leaves the history of the profile it was deleted in, archived tabs
+    /// too: a page Chromium has nothing left of, then all of it. Default keeps its own, and a container's changes nothing.
+    // promise: #2934
+    @MainActor
+    private static func whatAnExtensionDeletesLeavesOneProfile() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Cleaned")
+        guard let folder = store.profilePath(profile: work.id) else { return expect(false, "Cleaned has a folder") }
+        let one = "https://example.com/extension-one", kept = "https://example.com/extension-kept"
+        let mine = "https://example.com/extension-default"
+        for url in [one, kept] { store.recordVisit(url: url, title: "Page", profile: work.id) }
+        store.recordVisit(url: mine, title: "Page", profile: nil)
+        store.archiveLittleWindowPage(url: one, title: "Page", profile: work.id)
+        store.archiveLittleWindowPage(url: mine, title: "Page", profile: nil)
+        func archived(_ url: String) -> Int { store.archive.filter { $0.item.tab?.url == url }.count }
+        // Chromium's History after its deletion: only `kept` has a visit.
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        sqlite3_open(folder + "/History", &db)
+        sqlite3_exec(db, "CREATE TABLE urls (id INTEGER PRIMARY KEY, url LONGVARCHAR, visit_count INTEGER, last_visit_time INTEGER)", nil, nil, nil)
+        sqlite3_exec(db, "CREATE TABLE visits (id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER, transition INTEGER)", nil, nil, nil)
+        sqlite3_exec(db, "INSERT INTO urls (id, url, visit_count, last_visit_time) VALUES (1, '\(kept)', 1, 13244473600000000)", nil, nil, nil)
+        sqlite3_exec(db, "INSERT INTO visits (url, visit_time, transition) VALUES (1, 13244473600000000, 0x30000008)", nil, nil, nil)
+        sqlite3_close(db)
+        func forget(_ deletion: EngineHistoryDeletion, in path: String?) {
+            var finished = false
+            store.forget(deletion, profilePath: path) { finished = true }
+            let deadline = Date().addingTimeInterval(10)
+            while !finished && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            expect(finished, "the deletion finishes")
+        }
+
+        let container = AppPaths.chromiumCache.appendingPathComponent("Container-not-a-profile").path
+        for deletion in [EngineHistoryDeletion.pages([one, mine]), .cleared(.allTime)] { forget(deletion, in: container) }
+        expect([one, kept, mine].allSatisfy { store.history[$0] != nil } && archived(one) == 1, "a container's deletion changes nothing")
+
+        // deleteUrl, then a time that ended (deleteRange) with both pages in it: what Chromium still has stays.
+        for deletion in [EngineHistoryDeletion.pages([one]), .between(.distantPast, .distantFuture, pages: [])] {
+            forget(deletion, in: folder)
+            expect(store.history[one] == nil && archived(one) == 0, "the deleted page is gone, its archived tab too: \(deletion)")
+            expect(store.history[kept] != nil && store.history[mine] != nil, "the others stay: \(deletion)")
+        }
+
+        // deleteAll, heard twice as when Cra deleted it itself.
+        for _ in 1...2 { forget(.cleared(.allTime), in: folder) }
+        expect(store.history[kept] == nil, "all of the profile's history is gone")
+        expect(store.history[mine] != nil && archived(mine) == 1, "Default keeps its own")
     }
 
     /// A file that can't be read or written says so (a fault) instead of failing silently.

@@ -943,6 +943,14 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Called on the main queue once Chromium has deleted some of a loaded profile's history and written it: on Chrome's
+/// pages, or for an extension's chrome.history (GitHub #2934). Not for deleteHistoryURL:, whose page Cra forgets itself, nor
+/// for what Chromium drops for its age or of other devices' visits. `timed`: a time was cleared, from `begin` to `end` (its
+/// end left out; nil for no limit on that side), for the pages in `only` (nil for every page). `deleted`: the pages it has
+/// nothing left of; none when all of the history went. nil profilePath is Default. Not in an engine built before it: ask
+/// respondsToSelector: first.
++ (void)setHistoryDeletionHandler:(void (^)(NSString * _Nullable profilePath, BOOL timed, NSDate * _Nullable begin, NSDate * _Nullable end,
+                                            NSArray<NSString *> * _Nullable only, NSArray<NSString *> *deleted))handler;
 /// Cra's sidebar in the profile's Chrome bookmarks (nil profilePath is Default; SidebarBookmarks in CraCore), so
 /// chrome://bookmarks lists its spaces, folders and pinned tabs and its Export writes them: `folders` is
 /// SidebarBookmarks.plist's tree, kept in the profile's bookmarks bar ahead of bookmarks made in Chrome, which stay as

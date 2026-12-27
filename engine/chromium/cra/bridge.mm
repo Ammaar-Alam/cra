@@ -6707,6 +6707,11 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   return cra::DeleteHistoryURL(profile, url);
 }
++ (void)setHistoryDeletionHandler:(void (^)(NSString*, BOOL, NSDate*, NSDate*, NSArray<NSString*>*, NSArray<NSString*>*))handler {
+  [self whenReady:^{
+    cra::WatchHistoryDeletions(handler);
+  }];
+}
 + (void)setGraphicsFallbackHandler:(void (^)(void))handler {
   [self whenReady:^{
     cra::WatchGraphicsFallback(handler);
