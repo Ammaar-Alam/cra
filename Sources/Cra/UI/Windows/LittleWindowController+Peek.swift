@@ -64,7 +64,9 @@ extension LittleWindowController {
         attachPeekPanel(window, to: pw)
         attachPeekPanel(controls, to: pw)
         parent.peekWindowsAttached()
-        pw.makeMain()
+        // macOS raises on a window that can't be main: one in the Dock, whose page opened a link by itself or whose Peek
+        // ⇧⌘T brought back, or while Cra comes forward behind another app (crash-peek-window-not-main).
+        if pw.canBecomeMain { pw.makeMain() }
         if !PeekInWindowHost.isOn { controls.orderFront(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
