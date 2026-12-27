@@ -2051,8 +2051,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// bring its window up and put the video back in the page (also when the tab was already selected).
     private func bringToFront(_ tabID: UUID) {
         store.selectTab(tabID, in: runtimes[tabID]?.pictureInPictureSpaceID, window: windowID)
-        container.window?.makeKeyAndOrderFront(nil)
+        // When the PiP panel has the keyboard on another Space, Chromium needs the window's key
+        // notification after Cra is active. Otherwise it refuses the page's next full-screen request (#2585).
         NSApp.activate(ignoringOtherApps: true)
+        container.window?.makeKeyAndOrderFront(nil)
         runtimes[tabID]?.browser.exitPictureInPicture()
     }
 

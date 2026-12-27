@@ -3532,8 +3532,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Stop ⌘ç, Back ⌘ğ), the way the sidebar's keys go (GitHub #212). ⌃, ⌥ and F-keys too:
         // a System Settings App Shortcut such as ⌃` for Hide/Show Sidebar is a menu key (#253).
         // Skip the menu bar when a shared shortcut resolved to a command behind a menu item (#2368).
-        if resolved?.bypassesMenuBar != true,
-           !event.modifierFlags.intersection([.command, .control, .option, .function]).isEmpty,
+        let hasMenuModifier = !event.modifierFlags.isDisjoint(with: [.command, .control, .option, .function])
+        if resolved?.bypassesMenuBar != true, hasMenuModifier,
            let window = event.window ?? NSApp.keyWindow,
            !window.responds(to: NSSelectorFromString("commandDispatcher")),
            NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
@@ -3543,7 +3543,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             perform(action.id)
             return true
         }
-        return false
+        // YouTube acts on F without cancelling it. If the bridge tries the menu bar next, AppKit can
+        // match plain F to Fn-F and take the window out of full screen as the player enters it (#2585).
+        return !hasMenuModifier && event.charactersIgnoringModifiers == "f"
     }
 
     /// Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek. A Peek grows from the
