@@ -37,6 +37,7 @@ enum CommandBarIndexTests {
         lockCommandsFollowTheSpace()
         searchTabsHoldsMoreThanItShows()
         changedSiteShortcutHoldsOnceSeeded()
+        editedAddressListsItsPages()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -228,6 +229,44 @@ enum CommandBarIndexTests {
         check(engine.localScoreCount == 2, "tab mutation invalidates local result cache (got \(engine.localScoreCount))")
         check(afterMutation.items.contains { $0.url == "https://github.com/crabrowser/cra" }, "new tab appears after invalidation")
         engine.endSession()
+    }
+
+    /// ⌘L on a search page, one letter deleted: that page and the others the address begins are listed, as in Arc. The
+    /// field's https:// matched no page, and the page being edited was left out as the open tab it is (#2927).
+    // promise: #2927
+    @MainActor
+    private static func editedAddressListsItsPages() {
+        let app = AppComposition(clock: ManualScheduler()), store = app.store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.orderedSpaces[0].id
+        let page = "https://duckduckgo.com/?q=test"
+        for words in ["test", "tesla", "other"] { store.recordVisit(url: "https://duckduckgo.com/?q=" + words, title: words + " at DuckDuckGo", profile: nil) }
+        let tab = store.createTab(url: page, title: "test at DuckDuckGo", in: space, select: true)
+        func listed(_ typed: String, _ mode: CommandBarMode = .editURL) -> [String] {
+            engine.beginSession(spaceShown: nil, prepareAsync: false)
+            defer { engine.endSession() }
+            return engine.suggestions(for: typed, mode: mode, currentTabID: tab.id).items.filter { $0.kind == .history }.compactMap(\.url)
+        }
+        check(Set(listed("https://duckduckgo.com/?q=tes")) == [page, "https://duckduckgo.com/?q=tesla"], "the edited page and its neighbour are listed")
+        check(Set(listed("duckduckgo.com/?q=tes")) == [page, "https://duckduckgo.com/?q=tesla"], "without https:// too")
+        check(listed(page).isEmpty, "untouched, the page isn't listed under itself")
+        check(listed("https://duckduckgo.com/?q=tes", .newTab) == ["https://duckduckgo.com/?q=tesla"], "a new tab's bar still leaves out the page in front")
+        // Typed letter by letter, the hits of the letters before don't hide the page.
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        var last: [String] = []
+        for n in 1...page.count - 1 {
+            last = engine.suggestions(for: String(page.prefix(n)), mode: .editURL, currentTabID: tab.id).items.compactMap(\.url)
+        }
+        engine.endSession()
+        check(last.contains(page), "typed letter by letter it is listed too")
+        // Another tab on the same page: the bar offers to switch to it, once.
+        let other = store.createTab(url: page, title: "test at DuckDuckGo", in: space, select: false)
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let rows = engine.suggestions(for: "https://duckduckgo.com/?q=tes", mode: .editURL, currentTabID: tab.id).items.filter { $0.url == page }
+        engine.endSession()
+        check(rows.map(\.tabID) == [other.id], "one row, the other tab")
+        withExtendedLifetime((app, bindings)) {}
     }
 
     @MainActor

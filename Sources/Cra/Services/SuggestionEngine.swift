@@ -127,9 +127,15 @@ final class SuggestionEngine {
         let maxListedRows = CommandBarRowWindow.rows(settings)
         let sourceCap = max(maxListedRows * 3, 64)
         let isIncognito = incognito
+        // The page ⌘L edits the address of: an open tab, so its history row is left out, until the text is shorter than
+        // its address (#2927).
+        let edited = mode == .editURL ? currentTabID.flatMap { store.item($0)?.tab?.url }.flatMap { page in
+            scoreQuery.address?.shortens(page) == true ? page : nil
+        } : nil
         let localKey = LocalResultKey(
             query: q,
             currentTabID: currentTabID,
+            edited: edited,
             spaceShown: spaceShown,
             incognito: isIncognito,
             tabStamp: index.tabs.stamp,
@@ -159,7 +165,7 @@ final class SuggestionEngine {
                 let archiveMatch = archiveSuggestions(q, query: scoreQuery, index: index,
                                                       candidateIndices: canNarrow ? narrowCache?.archiveHits : nil,
                                                       recordHits: recordHits, learned: learned, capacity: sourceCap)
-                let historyMatch = historySuggestions(q, query: scoreQuery, index: index, openURLs: index.openURLs,
+                let historyMatch = historySuggestions(q, query: scoreQuery, index: index, openURLs: index.openURLs, edited: edited,
                                                       candidateIndices: canNarrow ? narrowCache?.historyHits : nil,
                                                       recordHits: recordHits, learned: learned, capacity: sourceCap)
                 if recordHits {
@@ -175,7 +181,7 @@ final class SuggestionEngine {
             items = local
         }
         if !isIncognito {
-            items.append(contentsOf: chromiumHistorySuggestions(q, query: scoreQuery, openURLs: index.openURLs, learned: learned))
+            items.append(contentsOf: chromiumHistorySuggestions(q, query: scoreQuery, openURLs: index.openURLs, edited: edited, learned: learned))
         }
 
         // CommandBarDedupe.kept returns rows already sorted by descending score with stable tiebreak order.
@@ -328,7 +334,7 @@ final class SuggestionEngine {
         let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let scoreQuery = CommandBarScore.Query(q)
         let ranked = TabSearchScope.rank(tabs.map { tab in
-            let score = q.isEmpty ? 0 : Self.score(scoreQuery, Self.searchable(title: tab.displayTitle, url: tab.tab?.url ?? ""))
+            let score = q.isEmpty ? 0 : Self.score(scoreQuery, Self.searchable(title: tab.displayTitle, url: tab.tab?.url ?? ""), url: tab.tab?.url ?? "")
             return TabSearchScope.Candidate(id: tab.id, score: score, lastActive: tab.tab?.timeLastActiveAt)
         }, typed: !q.isEmpty)
         // As many as the unscoped bar holds: five in view, the rest a scroll away (#2588).
@@ -426,6 +432,7 @@ final class SuggestionEngine {
     private struct LocalResultKey: Equatable {
         let query: String
         let currentTabID: UUID?
+        let edited: String?
         let spaceShown: UUID?
         let incognito: Bool
         let tabStamp: TabStamp
@@ -939,9 +946,9 @@ final class SuggestionEngine {
         var out: [Suggestion] = []
         let rows = index.tabs.rows
         for i in rows.indices {
-            let baseScore = Self.score(query, rows[i].1)
             let tab = rows[i].0
             guard tab.id != current, let t = tab.tab else { continue }
+            let baseScore = Self.score(query, rows[i].1, url: t.url)
             var score = baseScore
             let customPrefix = tab.title?.lowercased().hasPrefix(q) ?? false
             let loose = score < Self.looseBelow && !customPrefix
@@ -978,7 +985,7 @@ final class SuggestionEngine {
         let firstChar = q.count == 1
         var bestCompletion: (index: Int, score: Double, loose: Bool)?
         func visit(_ n: Int) {
-            let text = Self.score(query, rows[n].1)
+            let text = Self.score(query, rows[n].1, url: rows[n].0.item.tab?.url ?? "")
             guard text > 0 else { return }
             if recordHits { hits.append(n) }
             var score = text * 0.85
@@ -1021,7 +1028,7 @@ final class SuggestionEngine {
         return (out, hits)
     }
 
-    private func historySuggestions(_ q: String, query: CommandBarScore.Query, index: SearchIndex, openURLs: Set<String>,
+    private func historySuggestions(_ q: String, query: CommandBarScore.Query, index: SearchIndex, openURLs: Set<String>, edited: String?,
                                     candidateIndices: [Int]?, recordHits: Bool,
                                     learned: String?, capacity: Int) -> (items: [Suggestion], hits: [Int]) {
         let rows = index.history.rows
@@ -1032,11 +1039,11 @@ final class SuggestionEngine {
         let firstChar = q.count == 1
         var bestCompletion: (index: Int, score: Double, loose: Bool)?
         func visit(_ n: Int) {
-            let text = Self.score(query, rows[n].1)
+            let h = rows[n].0
+            let text = Self.score(query, rows[n].1, url: h.url)
             guard text > 0 else { return }
             if recordHits { hits.append(n) }
-            let h = rows[n].0
-            guard !openURLs.contains(h.url) else { return }
+            guard !openURLs.contains(h.url) || h.url == edited else { return }
             var score = text * 0.8
             if score < 30 { return }
             let key = rows[n].1
@@ -1075,12 +1082,12 @@ final class SuggestionEngine {
         return (out, hits)
     }
 
-    private func chromiumHistorySuggestions(_ q: String, query: CommandBarScore.Query, openURLs: Set<String>,
+    private func chromiumHistorySuggestions(_ q: String, query: CommandBarScore.Query, openURLs: Set<String>, edited: String?,
                                             learned: String?) -> [Suggestion] {
         var out: [Suggestion] = []
         // The pages only the profile's Chromium history has (#730), ranked the same way.
-        for (h, key) in chromium.rows(for: q, profile: barProfile) where !openURLs.contains(h.url) {
-            let text = Self.score(query, key)
+        for (h, key) in chromium.rows(for: q, profile: barProfile) where !openURLs.contains(h.url) || h.url == edited {
+            let text = Self.score(query, key, url: h.url)
             var score = text * 0.8
             if score < 30 { continue }
             score += min(Double(h.visitCount), 20) * 1.5 + recencyBoost(h.lastVisit) * 0.6
@@ -1293,7 +1300,7 @@ final class SuggestionEngine {
 
     /// The match score (CraCore CommandBarScore: on bytes for ASCII text, #617, and before Characters for any other).
     /// The query is prepared once per keystroke, not once per row.
-    private static func score(_ query: CommandBarScore.Query, _ key: Searchable) -> Double { CommandBarScore.score(query, key) }
+    private static func score(_ query: CommandBarScore.Query, _ key: Searchable, url: String) -> Double { CommandBarScore.score(query, key, url: url) }
 
     /// The keystroke's clock reading (`suggestions(for:)` sets it once per query).
     private var now = Date()

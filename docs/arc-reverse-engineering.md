@@ -3851,6 +3851,8 @@ Cra's runs switch tabs with `cra://debug?selectTab=` in a CRA_TEST_BACKGROUND co
   and monospaced 12 pt address where `PaneToolbarView.developerBarOnScreen` reports them). A click on the bar's
   address still edits it in place without suggestions (#42); Arc's click wasn't measured. Pinned by
   `DeveloperBarPanelTests` and the `developer-bar-command-l` scenario.
+- Cra (#2927): the rows under ⌘L's address are the pages it begins, its scheme and `www.` aside (CraCore `TypedAddress`),
+  and once the text is shorter than the page's own address, that page too. By the reporter, Arc lists it; not measured.
   Pinned by `SidebarAddressPanelTests` and the `sidebar-address-panel` scenario. Not measured: whether Arc's
   panel grows while typing (Cra keeps the width it opened with).
 
