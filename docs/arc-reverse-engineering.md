@@ -6674,6 +6674,9 @@ picture.
   (`https://www.google.com/url?q=…`). Not measured here: Arc is switched off. Chromium hides an address that answered with
   an error from the omnibox and lists only the end of a redirect chain on chrome://history. Cra's bar follows both
   (`HistoryVisits`, `engine/chromium/cra/history.mm`).
+  - A link pasted in the bar counts as typed, so "youtu" completed to a `youtu.be` link. A site's name now completes only
+    to a page or to a site's own address (`HistoryEntry.completesName`; "gm" still gives gmail.com). An import leaves out
+    the other browser's redirects by the same marks (`HistoryVisits.chromiumVisits`).
 - **Open question:** how Arc's bar ranks `searchHistory`'s results against open tabs, and its
   `maxResults`. Neither is in the strings.
 
