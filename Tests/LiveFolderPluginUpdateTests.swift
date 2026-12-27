@@ -3,6 +3,7 @@ import Foundation
 private let fixtureFolder = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
 
 private enum FixtureError: Error {
+    case beginFailed
     case loadFailed
     case rollbackFailed
     case saveFailed
@@ -11,38 +12,56 @@ private enum FixtureError: Error {
 private final class Fixture {
     typealias Origins = [UUID: [String]]
 
+    enum BeginFailure {
+        case none
+        case cleanupBlocked
+        case rollback
+    }
+
     let installed: URL
     let journalURL: URL
     let pluginRoot: URL
     let source: URL
+    var blockJournalRemovalOnNextSave = false
     var failLoadNew = false
+    var failLoadOld = false
     var failNextSave = false
     private(set) var loadOldCount = 0
 
+    private let beginFailure: BeginFailure
     private let failRollback: Bool
+    private let journalDirectory: URL
     private let originsURL: URL
     private var origins: Origins
 
     lazy var operation = makeOperation()
 
-    init(oldOrigins: Origins, failRollback: Bool = false) throws {
+    init(
+        oldOrigins: Origins,
+        failRollback: Bool = false,
+        beginFailure: BeginFailure = .none
+    ) throws {
         pluginRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("cra-plugin-update-tests-\(UUID().uuidString)")
         installed = pluginRoot.appendingPathComponent("installed")
         source = pluginRoot.appendingPathComponent("source")
+        journalDirectory = pluginRoot.appendingPathComponent("state")
+        journalURL = journalDirectory.appendingPathComponent("update.json")
         originsURL = pluginRoot.appendingPathComponent("origins.json")
-        journalURL = pluginRoot.appendingPathComponent("update.json")
         origins = oldOrigins
+        self.beginFailure = beginFailure
         self.failRollback = failRollback
 
         try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: journalDirectory, withIntermediateDirectories: true)
         try Data("old".utf8).write(to: installed.appendingPathComponent("main.js"))
         try Data("new".utf8).write(to: source.appendingPathComponent("main.js"))
         try writeOrigins()
     }
 
     deinit {
+        try? setJournalDirectoryWritable(true)
         try? FileManager.default.removeItem(at: pluginRoot)
     }
 
@@ -61,8 +80,14 @@ private final class Fixture {
         return fixture
     }
 
+    var currentOrigins: Origins { origins }
+
     func installedContents() throws -> String {
         try String(contentsOf: installed.appendingPathComponent("main.js"), encoding: .utf8)
+    }
+
+    func sourceContents() throws -> String {
+        try String(contentsOf: source.appendingPathComponent("main.js"), encoding: .utf8)
     }
 
     func persistedOrigins() throws -> Origins {
@@ -79,6 +104,35 @@ private final class Fixture {
             .sorted()
     }
 
+    func removeJournalDirectory() throws {
+        try FileManager.default.removeItem(at: journalDirectory)
+    }
+
+    func setJournalDirectoryWritable(_ writable: Bool) throws {
+        guard FileManager.default.fileExists(atPath: journalDirectory.path) else { return }
+        try FileManager.default.setAttributes(
+            [.posixPermissions: writable ? 0o700 : 0o500],
+            ofItemAtPath: journalDirectory.path
+        )
+    }
+
+    func writeCorruptJournal() throws {
+        try Data("not json".utf8).write(to: journalURL, options: .atomic)
+    }
+
+    func writeJournal(
+        pluginID: String = "example.plugin",
+        installedDirectory: URL? = nil,
+        oldOrigins: Origins
+    ) throws {
+        let journal = LiveFolderPluginUpdateJournal(
+            pluginID: pluginID,
+            installedDirectory: installedDirectory ?? installed,
+            oldSessionOrigins: oldOrigins
+        )
+        try JSONEncoder().encode(journal).write(to: journalURL, options: .atomic)
+    }
+
     private func makeOperation() -> LiveFolderPluginUpdateOperation {
         let readOrigins: LiveFolderPluginUpdateOperation.ReadOrigins = { [unowned self] in origins }
         let applyOrigins: LiveFolderPluginUpdateOperation.ApplyOrigins = { [unowned self] in origins = $0 }
@@ -88,18 +142,50 @@ private final class Fixture {
                 throw FixtureError.saveFailed
             }
             try writeOrigins()
+            if blockJournalRemovalOnNextSave {
+                blockJournalRemovalOnNextSave = false
+                try setJournalDirectoryWritable(false)
+            }
         }
         let loadNew: LiveFolderPluginUpdateOperation.Load = { [unowned self] in
             if failLoadNew { throw FixtureError.loadFailed }
         }
-        let loadOld: LiveFolderPluginUpdateOperation.Load = { [unowned self] in loadOldCount += 1 }
+        let loadOld: LiveFolderPluginUpdateOperation.Load = { [unowned self] in
+            loadOldCount += 1
+            if failLoadOld { throw FixtureError.loadFailed }
+        }
 
-        if failRollback {
-            return LiveFolderPluginUpdateOperation(
-                pluginID: "example.plugin",
-                installed: installed,
-                source: source,
-                journalURL: journalURL,
+        switch beginFailure {
+        case .cleanupBlocked:
+            return operation(
+                readOrigins: readOrigins,
+                applyOrigins: applyOrigins,
+                saveOrigins: saveOrigins,
+                loadNew: loadNew,
+                loadOld: loadOld,
+                beginReplacement: { [unowned self] _, _ in
+                    try setJournalDirectoryWritable(false)
+                    throw FixtureError.beginFailed
+                }
+            )
+        case .rollback:
+            return operation(
+                readOrigins: readOrigins,
+                applyOrigins: applyOrigins,
+                saveOrigins: saveOrigins,
+                loadNew: loadNew,
+                loadOld: loadOld,
+                beginReplacement: { installed, source in
+                    var moves = 0
+                    return try LiveFolderPluginInstaller.beginReplacing(installed: installed, with: source) { from, to in
+                        moves += 1
+                        if moves > 1 { throw FixtureError.rollbackFailed }
+                        try FileManager.default.moveItem(at: from, to: to)
+                    }
+                }
+            )
+        case .none where failRollback:
+            return operation(
                 readOrigins: readOrigins,
                 applyOrigins: applyOrigins,
                 saveOrigins: saveOrigins,
@@ -116,6 +202,38 @@ private final class Fixture {
                     }
                 }
             )
+        case .none:
+            return operation(
+                readOrigins: readOrigins,
+                applyOrigins: applyOrigins,
+                saveOrigins: saveOrigins,
+                loadNew: loadNew,
+                loadOld: loadOld
+            )
+        }
+    }
+
+    private func operation(
+        readOrigins: @escaping LiveFolderPluginUpdateOperation.ReadOrigins,
+        applyOrigins: @escaping LiveFolderPluginUpdateOperation.ApplyOrigins,
+        saveOrigins: @escaping LiveFolderPluginUpdateOperation.SaveOrigins,
+        loadNew: @escaping LiveFolderPluginUpdateOperation.Load,
+        loadOld: @escaping LiveFolderPluginUpdateOperation.Load,
+        beginReplacement: LiveFolderPluginUpdateOperation.BeginReplacement? = nil
+    ) -> LiveFolderPluginUpdateOperation {
+        if let beginReplacement {
+            return LiveFolderPluginUpdateOperation(
+                pluginID: "example.plugin",
+                installed: installed,
+                source: source,
+                journalURL: journalURL,
+                readOrigins: readOrigins,
+                applyOrigins: applyOrigins,
+                saveOrigins: saveOrigins,
+                loadNew: loadNew,
+                loadOld: loadOld,
+                beginReplacement: beginReplacement
+            )
         }
         return LiveFolderPluginUpdateOperation(
             pluginID: "example.plugin",
@@ -130,15 +248,6 @@ private final class Fixture {
         )
     }
 
-    private func writeJournal(oldOrigins: Origins) throws {
-        let journal = LiveFolderPluginUpdateJournal(
-            pluginID: "example.plugin",
-            installedDirectory: installed,
-            oldSessionOrigins: oldOrigins
-        )
-        try JSONEncoder().encode(journal).write(to: journalURL, options: .atomic)
-    }
-
     private func writeOrigins() throws {
         try JSONEncoder().encode(origins).write(to: originsURL, options: .atomic)
     }
@@ -146,20 +255,47 @@ private final class Fixture {
 
 @main
 private enum LiveFolderPluginUpdateTests {
+    typealias Origins = Fixture.Origins
+    typealias Test = () async throws -> Void
+
+    private static let oldOrigins = [fixtureFolder: ["https://a.example"]]
+    private static let newOrigins = [fixtureFolder: ["https://b.example"]]
     private static var failures = 0
 
     static func main() async {
-        await run("successful update commits files and origins", successfulUpdateCommitsFilesAndOrigins)
-        await run("load failure restores files and origins", loadFailureRestoresFilesAndOrigins)
-        await run("save failure restores files and origins", saveFailureRestoresFilesAndOrigins)
-        await run("rollback failure keeps recovery files and names their location", rollbackFailureKeepsRecoveryFilesAndNamesTheirLocation)
-        await run("journal before commit restores files and origins", aJournalLeftBeforeCommitRestoresFilesAndOrigins)
-        await run("marker after journal removal commits new files", aMarkerLeftAfterJournalRemovalCommitsTheNewFiles)
+        let tests: [(String, Test)] = [
+            ("success", successfulUpdateCommitsFilesAndOrigins),
+            ("load-new-failure", loadFailureRestoresFilesAndOrigins),
+            ("save-failure", saveFailureRestoresFilesAndOrigins),
+            ("rollback-failure", rollbackFailureKeepsRecoveryFilesAndNamesTheirLocation),
+            ("startup-recovery", aJournalLeftBeforeCommitRestoresFilesAndOrigins),
+            ("committed-marker-recovery", aMarkerLeftAfterJournalRemovalCommitsTheNewFiles),
+            ("rollback-load-old-failure", rollbackLoadOldFailureRetainsJournalAndOrigins),
+            ("startup-load-old-failure", startupRecoveryLoadOldFailureRetainsJournalForRetry),
+            ("journal-write-failure", journalWriteFailureDoesNotTouchState),
+            ("journal-removal-failure", journalRemovalFailureRollsBackAndRetainsJournal),
+            ("corrupt-journal", corruptJournalDoesNotTouchState),
+            ("mismatched-plugin-id", mismatchedPluginIDDoesNotTouchState),
+            ("mismatched-installed-path", mismatchedInstalledPathDoesNotTouchState),
+            ("begin-replacement-failure", beginReplacementFailureRemovesJournalAndLocalizesRecoveryError),
+            ("begin-cleanup-failure", beginReplacementCleanupFailureReportsJournal),
+        ]
+        let requested = Set(CommandLine.arguments.dropFirst())
+        if !requested.isEmpty {
+            let known = Set(tests.map(\.0))
+            for unknown in requested.subtracting(known).sorted() {
+                failures += 1
+                fputs("FAIL: unknown test \(unknown)\n", stderr)
+            }
+        }
+        for (name, test) in tests where requested.isEmpty || requested.contains(name) {
+            await run(name, test)
+        }
         guard failures == 0 else { exit(1) }
         print("PASS: LiveFolderPluginUpdateTests")
     }
 
-    private static func run(_ name: String, _ test: () async throws -> Void) async {
+    private static func run(_ name: String, _ test: Test) async {
         do {
             try await test()
         } catch {
@@ -192,93 +328,219 @@ private enum LiveFolderPluginUpdateTests {
         _ = await expectError(operation)
     }
 
+    private static func assertOrigins(_ fixture: Fixture, _ expected: Origins, _ context: String) throws {
+        expectEqual(fixture.currentOrigins, expected, "in-memory origins \(context)")
+        expectEqual(try fixture.persistedOrigins(), expected, "persisted origins \(context)")
+    }
+
+    private static func assertPackagesUnchanged(_ fixture: Fixture, _ context: String) throws {
+        expectEqual(try fixture.installedContents(), "old", "installed package \(context)")
+        expectEqual(try fixture.sourceContents(), "new", "source package \(context)")
+    }
+
     private static func assertFullyClean(_ fixture: Fixture) throws {
         expectEqual(try fixture.leftovers(), [], "replacement files")
         expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal remains")
     }
 
+    private static func assertLocalizedRecoveryError(_ error: any Error, at expectedURL: URL) {
+        guard let updateError = error as? LiveFolderPluginUpdateError else {
+            expect(false, "expected LiveFolderPluginUpdateError, got \(type(of: error))")
+            return
+        }
+        switch updateError {
+        case .cleanupFailed(_, _, let recoveryURL),
+             .recoveryFailed(_, _, let recoveryURL):
+            expectEqual(recoveryURL.standardizedFileURL.path, expectedURL.standardizedFileURL.path, "recovery URL")
+        }
+        expect(L10nPseudo.isPseudo(error.localizedDescription), "recovery error bypasses localization")
+        expect(error.localizedDescription.contains(expectedURL.path), "error omits recovery location")
+    }
+
+    private static func withPseudoLocalization(_ operation: () async throws -> Void) async rethrows {
+        L10n.install(L10nCatalog(language: L10nCatalog.pseudoLanguage, strings: [:]))
+        defer { L10n.install(.english) }
+        try await operation()
+    }
+
     private static func successfulUpdateCommitsFilesAndOrigins() async throws {
-        let oldOrigins = [fixtureFolder: ["https://a.example"]]
         let fixture = try Fixture(oldOrigins: oldOrigins)
-        let newOrigins = [fixtureFolder: ["https://a.example", "https://b.example"]]
-
         try await fixture.operation.run(newOrigins: newOrigins)
-
-        expectEqual(try fixture.installedContents(), "new", "installed package")
-        expectEqual(try fixture.persistedOrigins(), newOrigins, "persisted origins")
+        expectEqual(try fixture.installedContents(), "new", "installed package after success")
+        expectEqual(try fixture.sourceContents(), "new", "source package after success")
+        try assertOrigins(fixture, newOrigins, "after success")
         try assertFullyClean(fixture)
     }
 
     private static func loadFailureRestoresFilesAndOrigins() async throws {
-        let oldOrigins = [fixtureFolder: ["https://a.example"]]
-        let newOrigins = [fixtureFolder: ["https://b.example"]]
         let fixture = try Fixture(oldOrigins: oldOrigins)
         fixture.failLoadNew = true
-
         await expectThrows { try await fixture.operation.run(newOrigins: newOrigins) }
-
-        expectEqual(try fixture.installedContents(), "old", "installed package after load failure")
-        expectEqual(try fixture.persistedOrigins(), oldOrigins, "origins after load failure")
+        try assertPackagesUnchanged(fixture, "after load failure")
+        try assertOrigins(fixture, oldOrigins, "after load failure")
         expectEqual(fixture.loadOldCount, 1, "old package reload count after load failure")
         try assertFullyClean(fixture)
     }
 
     private static func saveFailureRestoresFilesAndOrigins() async throws {
-        let oldOrigins = [fixtureFolder: ["https://a.example"]]
-        let newOrigins = [fixtureFolder: ["https://b.example"]]
         let fixture = try Fixture(oldOrigins: oldOrigins)
         fixture.failNextSave = true
-
         await expectThrows { try await fixture.operation.run(newOrigins: newOrigins) }
-
-        expectEqual(try fixture.installedContents(), "old", "installed package after save failure")
-        expectEqual(try fixture.persistedOrigins(), oldOrigins, "origins after save failure")
+        try assertPackagesUnchanged(fixture, "after save failure")
+        try assertOrigins(fixture, oldOrigins, "after save failure")
         expectEqual(fixture.loadOldCount, 1, "old package reload count after save failure")
         try assertFullyClean(fixture)
     }
 
     private static func rollbackFailureKeepsRecoveryFilesAndNamesTheirLocation() async throws {
-        let oldOrigins = [fixtureFolder: ["https://a.example"]]
-        let newOrigins = [fixtureFolder: ["https://b.example"]]
         let fixture = try Fixture(oldOrigins: oldOrigins, failRollback: true)
         fixture.failLoadNew = true
-        L10n.install(L10nCatalog(language: L10nCatalog.pseudoLanguage, strings: [:]))
-        defer { L10n.install(.english) }
-
-        let error = await expectError { try await fixture.operation.run(newOrigins: newOrigins) }
-        let leftovers = try fixture.leftovers()
-
-        expect(L10nPseudo.isPseudo(error.localizedDescription), "recovery error bypasses localization")
-        expect(error.localizedDescription.contains(fixture.pluginRoot.path), "error omits recovery location")
-        expectEqual(leftovers.filter { $0.hasPrefix(".replaced-") }.count, 1, "backup count")
-        expectEqual(leftovers.filter { $0.hasPrefix(".replacement-") }.count, 1, "marker count")
-        expectEqual(leftovers.filter { $0.hasPrefix(".install-") }.count, 0, "staging count")
-        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal was removed")
+        try await withPseudoLocalization {
+            let error = await expectError { try await fixture.operation.run(newOrigins: newOrigins) }
+            let leftovers = try fixture.leftovers()
+            guard let backup = leftovers.first(where: { $0.hasPrefix(".replaced-") }) else {
+                expect(false, "backup is missing")
+                return
+            }
+            assertLocalizedRecoveryError(error, at: fixture.pluginRoot.appendingPathComponent(backup))
+            expectEqual(leftovers.filter { $0.hasPrefix(".replacement-") }.count, 1, "marker count")
+            expectEqual(leftovers.filter { $0.hasPrefix(".install-") }.count, 0, "staging count")
+            expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal was removed")
+            try assertOrigins(fixture, oldOrigins, "after rollback failure")
+        }
     }
 
     private static func aJournalLeftBeforeCommitRestoresFilesAndOrigins() async throws {
-        let oldOrigins = [fixtureFolder: ["https://a.example"]]
-        let newOrigins = [fixtureFolder: ["https://b.example"]]
         let fixture = try Fixture.interruptedAfterReplacement(oldOrigins: oldOrigins, newOrigins: newOrigins)
-
         try await fixture.operation.recoverIfNeeded()
-
-        expectEqual(try fixture.installedContents(), "old", "recovered installed package")
-        expectEqual(try fixture.persistedOrigins(), oldOrigins, "recovered origins")
+        try assertPackagesUnchanged(fixture, "after startup recovery")
+        try assertOrigins(fixture, oldOrigins, "after startup recovery")
         expectEqual(fixture.loadOldCount, 1, "old package reload count after recovery")
         try assertFullyClean(fixture)
     }
 
     private static func aMarkerLeftAfterJournalRemovalCommitsTheNewFiles() async throws {
-        let oldOrigins = [fixtureFolder: ["https://a.example"]]
-        let newOrigins = [fixtureFolder: ["https://b.example"]]
         let fixture = try Fixture.interruptedAfterJournalRemoval(oldOrigins: oldOrigins, newOrigins: newOrigins)
-
         try await fixture.operation.recoverIfNeeded()
-
-        expectEqual(try fixture.installedContents(), "new", "committed installed package")
-        expectEqual(try fixture.persistedOrigins(), newOrigins, "committed origins")
+        expectEqual(try fixture.installedContents(), "new", "installed package after commit recovery")
+        expectEqual(try fixture.sourceContents(), "new", "source package after commit recovery")
+        try assertOrigins(fixture, newOrigins, "after commit recovery")
         expectEqual(fixture.loadOldCount, 0, "old package reload count after commit recovery")
         try assertFullyClean(fixture)
+    }
+
+    private static func rollbackLoadOldFailureRetainsJournalAndOrigins() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins)
+        fixture.failLoadNew = true
+        fixture.failLoadOld = true
+        await withPseudoLocalization {
+            let error = await expectError { try await fixture.operation.run(newOrigins: newOrigins) }
+            assertLocalizedRecoveryError(error, at: fixture.journalURL)
+        }
+        try assertPackagesUnchanged(fixture, "after rollback old-load failure")
+        try assertOrigins(fixture, oldOrigins, "after rollback old-load failure")
+        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal was removed after old-load failure")
+        expectEqual(try fixture.leftovers(), [], "replacement files after old-load failure")
+    }
+
+    private static func startupRecoveryLoadOldFailureRetainsJournalForRetry() async throws {
+        let fixture = try Fixture.interruptedAfterReplacement(oldOrigins: oldOrigins, newOrigins: newOrigins)
+        fixture.failLoadOld = true
+        await expectThrows { try await fixture.operation.recoverIfNeeded() }
+        try assertPackagesUnchanged(fixture, "after startup old-load failure")
+        try assertOrigins(fixture, oldOrigins, "after startup old-load failure")
+        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal was removed after startup old-load failure")
+        expectEqual(try fixture.leftovers(), [], "replacement files after startup old-load failure")
+
+        fixture.failLoadOld = false
+        try await fixture.operation.recoverIfNeeded()
+        try assertPackagesUnchanged(fixture, "after startup retry")
+        try assertOrigins(fixture, oldOrigins, "after startup retry")
+        try assertFullyClean(fixture)
+    }
+
+    private static func journalWriteFailureDoesNotTouchState() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins)
+        try fixture.removeJournalDirectory()
+        let error = await expectError { try await fixture.operation.run(newOrigins: newOrigins) }
+        expect(!(error is LiveFolderPluginUpdateError), "journal creation failure claimed recovery artifacts")
+        try assertPackagesUnchanged(fixture, "after journal write failure")
+        try assertOrigins(fixture, oldOrigins, "after journal write failure")
+        expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal artifact exists")
+        expectEqual(try fixture.leftovers(), [], "replacement files after journal write failure")
+    }
+
+    private static func journalRemovalFailureRollsBackAndRetainsJournal() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins)
+        fixture.blockJournalRemovalOnNextSave = true
+        await withPseudoLocalization {
+            let error = await expectError { try await fixture.operation.run(newOrigins: newOrigins) }
+            assertLocalizedRecoveryError(error, at: fixture.journalURL)
+        }
+        try assertPackagesUnchanged(fixture, "after journal removal failure")
+        try assertOrigins(fixture, oldOrigins, "after journal removal failure")
+        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal disappeared after removal failure")
+        expectEqual(try fixture.leftovers(), [], "replacement files after journal removal failure")
+        try fixture.setJournalDirectoryWritable(true)
+    }
+
+    private static func corruptJournalDoesNotTouchState() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins)
+        try fixture.writeCorruptJournal()
+        await expectThrows { try await fixture.operation.recoverIfNeeded() }
+        try assertPackagesUnchanged(fixture, "after corrupt journal")
+        try assertOrigins(fixture, oldOrigins, "after corrupt journal")
+        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "corrupt journal was removed")
+        expectEqual(try fixture.leftovers(), [], "replacement files after corrupt journal")
+    }
+
+    private static func mismatchedPluginIDDoesNotTouchState() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins)
+        try fixture.writeJournal(pluginID: "other.plugin", oldOrigins: newOrigins)
+        await expectThrows { try await fixture.operation.recoverIfNeeded() }
+        try assertPackagesUnchanged(fixture, "after plugin ID mismatch")
+        try assertOrigins(fixture, oldOrigins, "after plugin ID mismatch")
+        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "mismatched journal was removed")
+        expectEqual(try fixture.leftovers(), [], "replacement files after plugin ID mismatch")
+    }
+
+    private static func mismatchedInstalledPathDoesNotTouchState() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins)
+        let other = fixture.pluginRoot.appendingPathComponent("other-installed")
+        try fixture.writeJournal(installedDirectory: other, oldOrigins: newOrigins)
+        await expectThrows { try await fixture.operation.recoverIfNeeded() }
+        try assertPackagesUnchanged(fixture, "after installed path mismatch")
+        try assertOrigins(fixture, oldOrigins, "after installed path mismatch")
+        expect(!FileManager.default.fileExists(atPath: other.path), "mismatched installed path was touched")
+        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "mismatched journal was removed")
+        expectEqual(try fixture.leftovers(), [], "replacement files after installed path mismatch")
+    }
+
+    private static func beginReplacementFailureRemovesJournalAndLocalizesRecoveryError() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins, beginFailure: .rollback)
+        try await withPseudoLocalization {
+            let error = await expectError { try await fixture.operation.run(newOrigins: newOrigins) }
+            let leftovers = try fixture.leftovers()
+            guard let backup = leftovers.first(where: { $0.hasPrefix(".replaced-") }) else {
+                expect(false, "begin failure backup is missing")
+                return
+            }
+            assertLocalizedRecoveryError(error, at: fixture.pluginRoot.appendingPathComponent(backup))
+            expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal remains after begin failure")
+        }
+        try assertOrigins(fixture, oldOrigins, "after begin failure")
+    }
+
+    private static func beginReplacementCleanupFailureReportsJournal() async throws {
+        let fixture = try Fixture(oldOrigins: oldOrigins, beginFailure: .cleanupBlocked)
+        await withPseudoLocalization {
+            let error = await expectError { try await fixture.operation.run(newOrigins: newOrigins) }
+            assertLocalizedRecoveryError(error, at: fixture.journalURL)
+        }
+        try assertPackagesUnchanged(fixture, "after begin cleanup failure")
+        try assertOrigins(fixture, oldOrigins, "after begin cleanup failure")
+        expect(FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal does not remain after cleanup failure")
+        expectEqual(try fixture.leftovers(), [], "replacement files after begin cleanup failure")
+        try fixture.setJournalDirectoryWritable(true)
     }
 }

@@ -8,10 +8,13 @@ struct LiveFolderPluginUpdateJournal: Codable, Equatable {
 }
 
 enum LiveFolderPluginUpdateError: LocalizedError {
+    case cleanupFailed(primary: any Error, cleanup: any Error, recoveryURL: URL)
     case recoveryFailed(primary: any Error, recovery: any Error, recoveryURL: URL)
 
     var errorDescription: String? {
         switch self {
+        case .cleanupFailed(let primary, let cleanup, let recoveryURL):
+            return L10n.tr("The update failed (\(primary.localizedDescription)), and its recovery information could not be removed (\(cleanup.localizedDescription)). Recovery information remains at \(recoveryURL.path).")
         case .recoveryFailed(let primary, let recovery, let recoveryURL):
             return L10n.tr("The update failed (\(primary.localizedDescription)), and the old plugin could not be restored (\(recovery.localizedDescription)). Recovery information remains at \(recoveryURL.path).")
         }
@@ -76,10 +79,24 @@ final class LiveFolderPluginUpdateOperation {
         do {
             replacement = try beginReplacement(installed, source)
         } catch {
-            if !(error is LiveFolderPluginReplacementError) {
-                try? FileManager.default.removeItem(at: journalURL)
+            let primary = error
+            do {
+                try FileManager.default.removeItem(at: journalURL)
+            } catch {
+                throw LiveFolderPluginUpdateError.cleanupFailed(
+                    primary: primary,
+                    cleanup: error,
+                    recoveryURL: journalURL
+                )
             }
-            throw error
+            if case .rollbackFailed(let replacementPrimary, let recovery, let backup) = primary as? LiveFolderPluginReplacementError {
+                throw LiveFolderPluginUpdateError.recoveryFailed(
+                    primary: replacementPrimary ?? primary,
+                    recovery: recovery,
+                    recoveryURL: backup
+                )
+            }
+            throw primary
         }
 
         do {
@@ -115,14 +132,6 @@ final class LiveFolderPluginUpdateOperation {
                 }
             }
 
-            if recoveryError == nil {
-                do {
-                    try FileManager.default.removeItem(at: journalURL)
-                } catch {
-                    recoveryError = error
-                }
-            }
-
             if let recoveryError {
                 let recoveryURL: URL
                 if let replacementError = recoveryError as? LiveFolderPluginReplacementError {
@@ -134,6 +143,16 @@ final class LiveFolderPluginUpdateOperation {
                     primary: primary,
                     recovery: recoveryError,
                     recoveryURL: recoveryURL
+                )
+            }
+
+            do {
+                try FileManager.default.removeItem(at: journalURL)
+            } catch {
+                throw LiveFolderPluginUpdateError.cleanupFailed(
+                    primary: primary,
+                    cleanup: error,
+                    recoveryURL: journalURL
                 )
             }
             throw primary
@@ -160,7 +179,7 @@ final class LiveFolderPluginUpdateOperation {
         try LiveFolderPluginInstaller.rollbackPending(installed: installed)
         applyOrigins(journal.oldSessionOrigins)
         try saveOrigins()
-        try fileManager.removeItem(at: journalURL)
         try await loadOld()
+        try fileManager.removeItem(at: journalURL)
     }
 }
