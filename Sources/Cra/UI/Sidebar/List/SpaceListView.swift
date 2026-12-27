@@ -405,7 +405,6 @@ final class SpaceListView: NSView, NSDraggingSource {
         jumpPill.onClick = { [weak self] in self?.scrollToSelected() }
         addSubview(jumpPill)
         for l in [pinnedHighlight, todayHighlight] {
-            l.cornerRadius = 10
             l.zPosition = -1
             l.opacity = 0
             document.layer?.addSublayer(l)
@@ -1620,7 +1619,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 cardLayers[key] = layer
             }
             cardColors[key] = color
-            layer.cornerRadius = card.cornerRadius
+            layer.cornerRadius = CraMetrics.cardCorner(level: card.level)
             layer.frame = frame
             layer.opacity = 1
         }
@@ -1880,6 +1879,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         todayHighlight.backgroundColor = fill
         pinnedHighlight.frame = pinnedFrame.insetBy(dx: -2, dy: 0)
         todayHighlight.frame = todayFrame.insetBy(dx: -2, dy: 0)
+        for l in [pinnedHighlight, todayHighlight] {
+            l.cornerRadius = CraMetrics.roundness.radius(arc: 10, side: min(l.bounds.width, l.bounds.height))
+        }
         pinnedHighlight.opacity = highlightPinned ? 1 : 0
         todayHighlight.opacity = highlightToday ? 1 : 0
         if let line = dropLineSpec {
@@ -2075,6 +2077,18 @@ final class SpaceListView: NSView, NSDraggingSource {
                 return String(format: "row=%.0f pitch=%.0f corner=%.0f", a.frame.height, abs(b.frame.minY - a.frame.minY),
                               view.layer?.cornerRadius ?? -1)
             }
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?shapeCorners=<label>, #2923): the shown list's New Tab row's fill and its first open
+    /// folder's card, as "newTab=<r>/<the fill's height> card=<r>", or nil without a New Tab row.
+    static func debugShapeCorners(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor, let row = l.views[.newTab] else { continue }
+            let card = l.rows.lazy.compactMap { l.cardLayers[$0.key] }.first
+            return String(format: "newTab=%.0f/%.0f card=", row.debugDrawnFillCorner, row.fillRect.height)
+                + (card.map { String(format: "%.0f", $0.cornerRadius) } ?? "none")
         }
         return nil
     }
@@ -3229,7 +3243,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         var parts: [SidebarRowView] = [row]
         // Views made for the picture alone: a tall folder's rows past the ones near the screen, which have none.
         var drawnOnly: [SidebarRowView] = []
-        var corner = header ? SidebarFolderCards.cornerRadius(level: depth, roundness: CraMetrics.roundness) : CraMetrics.rowCorner
+        var corner = header ? CraMetrics.cardCorner(level: depth) : CraMetrics.rowCorner
         var whole = false
         var cardRows = 1
         if header, let i = index, let card = cardLayers[row.key] {
@@ -3288,7 +3302,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func floatingRowImage(_ f: FloatingRow, width: CGFloat, depth: Int) -> NSImage? {
         guard let shot = f.shots.first(where: { abs($0.width - width) < 0.5 }) else { return nil }
         let height = SidebarDragGap.floatingHeight(row: f.rowHeight)
-        let corner = f.header ? SidebarFolderCards.cornerRadius(level: depth, roundness: CraMetrics.roundness) : CraMetrics.rowCorner
+        let corner = f.header ? CraMetrics.cardCorner(level: depth) : CraMetrics.rowCorner
         let stack = Self.floatingStack(f, width: shot.width)
         let whole = stack?.frame ?? CGRect(x: 0, y: 0, width: shot.width, height: height)
         // The stack's rects are y down from the row's top left; the image draws y up from its own bottom left.

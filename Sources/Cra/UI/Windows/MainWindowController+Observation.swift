@@ -130,6 +130,7 @@ extension MainWindowController {
             SpaceListView.densityChanged()
             FavoritesGridView.densityChanged()
             SpaceHeaderView.densityChanged()
+            SidebarGlyphButton.densityChanged()
             SpaceDockView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
             SidebarURLPill.densityChanged()

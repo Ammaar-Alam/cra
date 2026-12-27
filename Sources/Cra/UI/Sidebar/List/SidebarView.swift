@@ -2107,7 +2107,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             right -= 28
             v.frame = NSRect(x: right, y: (h - 28) / 2, width: 28, height: 28)
             if let button = v as? ToolbarGlyphButton {
-                button.cornerRadius = Self.accessoryCorner
+                button.cornerRadius = CraMetrics.roundness.radius(arc: Self.accessoryCorner, side: 28)
+            } else if let button = v as? SidebarGlyphButton {
+                button.corner = Self.accessoryCorner
             } else {
                 v.layer?.cornerRadius = Self.accessoryCorner
             }

@@ -1218,6 +1218,16 @@ extension AppDelegate {
             CraLog.note("corners \(label): \(row) \(tile) \(pill) " + String(format: "page=%.0f", main.shell.paneCornerRadius))
             return true
         }
+        // shapeCorners=<label>: "shape corners <label>: name=<r> button=<r> newTab=<r>/<height> card=<r> tiles=fit", the
+        // sidebar's other shapes that follow Corners (#2923): the space's name and its •••, the New Tab row's fill, an open
+        // folder's card, and whether each favorite tile's corner fits the tile.
+        if let label = dict["shapeCorners"] {
+            CraLog.note("shape corners \(label): "
+                        + [SpaceHeaderView.debugCorners(ui: main.sidebarUI) ?? "name=none button=none",
+                           SpaceListView.debugShapeCorners(ui: main.sidebarUI) ?? "newTab=none card=none",
+                           FavoritesGridView.debugTilesFit(ui: main.sidebarUI) ?? "tiles=none"].joined(separator: " "))
+            return true
+        }
         // libraryClickBesideOn=1|0: Settings ▸ Tabs ▸ "Click beside the Library closes it" switched (LibraryClickBeside).
         // libraryClickBeside=<label>: "library click beside <label>: on|off library=<page>|closed keys=page|<class>",
         // the switch, the Library's page and where the window's keys go.

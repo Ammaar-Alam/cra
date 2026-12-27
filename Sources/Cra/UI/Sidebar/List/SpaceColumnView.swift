@@ -271,7 +271,6 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         self.actions = actions
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 12
         // Pixel-fitted to Arc's 2x capture (chevron.down 12.5 bold, ellipsis 13 semibold; #57).
         chevron.image = SidebarSymbols.image("chevron.down", size: 12.5, weight: .bold)
         chevron.frame = NSRect(x: 0, y: 0, width: 20, height: 20)
@@ -282,7 +281,6 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         moveTo.stringValue = L10n.tr("Move to…")
         moveTo.isHidden = true
         moveToPill.wantsLayer = true
-        moveToPill.layer?.cornerRadius = 8
         moveToPill.isHidden = true
         for v in [emoji, symbol, title, chevronBox, more, done, moveToPill, moveTo] { addSubview(v) }
         dropBand.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull(), "hidden": NSNull()]
@@ -396,6 +394,16 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private static let all = NSHashTable<SpaceHeaderView>.weakObjects()
     /// Settings ▸ Tabs ▸ Text size changed: the names take their size (#1919).
     static func densityChanged() { for h in all.allObjects { h.needsLayout = true } }
+
+    /// Scenarios (cra://debug?shapeCorners=<label>, #2923): the shown space's name row's corner and its ••• button's, as
+    /// "name=<r> button=<r>", or nil without one.
+    static func debugCorners(ui: SidebarUIState) -> String? {
+        for h in all.allObjects where h.ui === ui {
+            guard let w = h.window, w.isVisible, !h.isHiddenOrHasHiddenAncestor else { continue }
+            return String(format: "name=%.0f button=%.0f", h.layer?.cornerRadius ?? -1, h.more.debugHoverFill.radius)
+        }
+        return nil
+    }
     /// `cra://debug?favoritesScale=` (#1919): the name's size in points.
     var debugNameSize: CGFloat { title.font?.pointSize ?? 0 }
 
@@ -419,6 +427,10 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         let nameSize = SidebarDensitySetting.current.spaceNameSize
         if title.font?.pointSize != nameSize { title.font = .systemFont(ofSize: nameSize, weight: .semibold) }
         let h = bounds.height, w = bounds.width
+        // Arc's 12 pt, times Corners (#2923).
+        let corner = CraMetrics.roundness.radius(arc: 12, side: h)
+        if layer?.cornerRadius != corner { layer?.cornerRadius = corner }
+        moveToPill.layer?.cornerRadius = CraMetrics.roundness.radius(arc: 8, side: 27.5)
         let es = emoji.intrinsicContentSize
         let ew = emoji.attributedStringValue.size().width
         emoji.frame = emoji.frameHoldingInk(NSRect(x: 18.25 - ew / 2 - SidebarText.inset, y: (h - es.height) / 2 - 1.25,
@@ -1040,6 +1052,9 @@ final class FavoritesGridView: NSView {
         return "\(card.debugLook) \(image)"
     }
 
+    /// A pinned extension's cell: 10 pt, times Corners (#2923).
+    private static var extensionCorner: CGFloat { CraMetrics.roundness.radius(arc: 10, side: PinnedExtensionGrid.cellHeight) }
+
     /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): the tiles take their new
     /// height, and the column moves the list under them. "Fit more in a narrow sidebar" (#988) also sizes the
     /// pinned extensions' icons again.
@@ -1049,6 +1064,7 @@ final class FavoritesGridView: NSView {
             g.needsLayout = true
             // Corners (CornerRoundness) can change with no tile changing size, so every tile lays out again.
             for t in g.tiles.values { t.needsLayout = true }
+            for b in g.extensionButtons.values { b.cornerRadius = Self.extensionCorner }
             g.onHeightChange(false)
         }
     }
@@ -1060,6 +1076,24 @@ final class FavoritesGridView: NSView {
             guard let w = g.window, w.isVisible, !g.isHiddenOrHasHiddenAncestor,
                   let t = g.order.lazy.compactMap({ g.tiles[$0] }).first(where: { $0.frame.height > 0 }) else { continue }
             return String(format: "tile=%.0f", t.layer?.cornerRadius ?? -1)
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?shapeCorners=<label>, #2923): whether every shown tile's corner fits in half its shorter
+    /// side, as "tiles=fit" or "tiles=<r> on <width>x<height>", or nil without one.
+    static func debugTilesFit(ui: SidebarUIState) -> String? {
+        for g in all.allObjects where g.ui === ui {
+            guard let w = g.window, w.isVisible, !g.isHiddenOrHasHiddenAncestor else { continue }
+            let tiles = g.order.compactMap { g.tiles[$0] }.filter { $0.frame.height > 0 }
+            guard !tiles.isEmpty else { continue }
+            for t in tiles {
+                let r = t.layer?.cornerRadius ?? -1
+                if r > min(t.bounds.width, t.bounds.height) / 2 {
+                    return String(format: "tiles=%.0f on %.0fx%.0f", r, t.bounds.width, t.bounds.height)
+                }
+            }
+            return "tiles=fit"
         }
         return nil
     }
@@ -1534,7 +1568,7 @@ final class FavoritesGridView: NSView {
             guard styleChanged || oldPin != p else { continue }
             let b = extensionButtons[id] ?? {
                 let b = ToolbarGlyphButton()
-                b.cornerRadius = 10
+                b.cornerRadius = Self.extensionCorner
                 b.iconRowHeight = PinnedExtensionGrid.cellHeight
                 b.action = { [weak self] in self?.actions.runExtension(id) }
                 b.pinIdentity = { [weak self] in
@@ -1819,7 +1853,6 @@ final class FavoritesDropStrip: FavoritesDropTarget {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        layer?.cornerRadius = 10
         border.fillColor = nil
         border.lineWidth = 1
         border.lineDashPattern = [4, 3]
@@ -1849,7 +1882,9 @@ final class FavoritesDropStrip: FavoritesDropTarget {
     override func layout() {
         super.layout()
         border.frame = bounds
-        border.path = CGPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 10, cornerHeight: 10, transform: nil)
+        let corner = CraMetrics.roundness.radius(arc: 10, side: bounds.height)
+        layer?.cornerRadius = corner
+        border.path = Path(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: max(0, corner - 0.5), style: .circular).cgPath
         let lh = label.intrinsicContentSize.height
         label.frame = NSRect(x: 0, y: (bounds.height - lh) / 2, width: bounds.width, height: lh)
     }
@@ -1976,17 +2011,20 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         let card = NSRect(x: 0, y: 0, width: w, height: Self.fillHeight)
         fill.frame = bounds
         border.frame = bounds
-        fill.path = CGPath(roundedRect: card, cornerWidth: 12, cornerHeight: 12, transform: nil)
+        let corner = CraMetrics.roundness.radius(arc: 12, side: card.height)
+        func shape(_ inset: CGFloat) -> CGPath {
+            Path(roundedRect: card.insetBy(dx: inset, dy: inset), cornerRadius: max(0, corner - inset), style: .circular).cgPath
+        }
+        fill.path = shape(0)
         // Arc's line runs just outside the fill, but the card sits at the top of the space pager,
         // which clips its pages for swipes, so a line outside the fill loses its top edge. It runs
         // on the fill's outer point instead, 1 pt in from Arc's.
-        let outline = card.insetBy(dx: 0.5, dy: 0.5)
-        border.path = CGPath(roundedRect: outline, cornerWidth: 11.5, cornerHeight: 11.5, transform: nil)
+        border.path = shape(0.5)
         updateBorderPattern()
         // Arc's edge runs just inside its line, so here 1 pt further in than the line.
         edge.frame = card
         edgeLine.frame = edge.bounds
-        edgeLine.path = CGPath(roundedRect: edge.bounds.insetBy(dx: 1.5, dy: 1.5), cornerWidth: 10.5, cornerHeight: 10.5, transform: nil)
+        edgeLine.path = shape(1.5)
         // Faint at the top, whichever way the layer tree is flipped.
         let top: CGFloat = edge.contentsAreFlipped() ? 0 : 1
         edge.startPoint = CGPoint(x: 0.5, y: top)
@@ -2322,10 +2360,11 @@ final class FavoritePeekBadge: NSView {
 enum FavoriteTileMetrics {
     /// Arc 1.177 uses the same continuous corner on every tile, including the last row: 12 pt, times Settings ▸
     /// Design ▸ Sidebar ▸ Tab size ▸ Corners (TabSize.tileCorner). The grid remakes its tiles when it changes (densityChanged).
-    static var corner: CGFloat { CraMetrics.tileCorner }
+    /// Never past half the tile's shorter side.
+    static func corner(on size: CGSize) -> CGFloat { SidebarDensitySetting.current.tileCorner(on: size) }
 
     static func outline(in rect: CGRect, inset: CGFloat = 0) -> CGPath {
-        Path(roundedRect: rect.insetBy(dx: inset, dy: inset), cornerRadius: corner - inset, style: .continuous).cgPath
+        Path(roundedRect: rect.insetBy(dx: inset, dy: inset), cornerRadius: max(0, corner(on: rect.size) - inset), style: .continuous).cgPath
     }
 
     /// A site's icon on a tile (Arc 1.172.1 at 1x, 9 Nov 2026, GitHub #293): 16 pt, centred with the
@@ -2559,14 +2598,12 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         self.grid = grid
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = FavoriteTileMetrics.corner
         layer?.cornerCurve = .continuous
         shadowCaster.shadowColor = NSColor.black.cgColor
         shadowArea.fillRule = .evenOdd
         shadowCaster.mask = shadowArea
         shadowCaster.isHidden = true
         layer?.addSublayer(shadowCaster)
-        shade.cornerRadius = FavoriteTileMetrics.corner
         shade.cornerCurve = .continuous
         layer?.addSublayer(shade)
         rim.type = .conic
@@ -2844,7 +2881,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         showPeekBadge(m.peek, dark: palette.isDark, colors: colors)
         if m.focus != (focusRing != nil) {
             if m.focus {
-                let r = FocusRingLayer(radius: FavoriteTileMetrics.corner)
+                let r = FocusRingLayer(radius: FavoriteTileMetrics.corner(on: bounds.size))
                 r.zPosition = 10
                 layer?.addSublayer(r)
                 focusRing = r
@@ -2855,7 +2892,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         if m.keyRing != (keyRingLayer != nil) {
             if m.keyRing {
-                let r = FocusRingLayer(ink: colors.textPrimary, radius: FavoriteTileMetrics.corner)
+                let r = FocusRingLayer(ink: colors.textPrimary, radius: FavoriteTileMetrics.corner(on: bounds.size))
                 r.zPosition = 11
                 layer?.addSublayer(r)
                 keyRingLayer = r
@@ -2942,7 +2979,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     }
 
     private func placeClearSelection() {
-        let b = bounds, corner = FavoriteTileMetrics.corner
+        let b = bounds, corner = FavoriteTileMetrics.corner(on: bounds.size)
         if let wash = clearWash {
             wash.frame = b
             wash.cornerRadius = corner
@@ -3020,7 +3057,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let corner = FavoriteTileMetrics.corner
+        let corner = FavoriteTileMetrics.corner(on: bounds.size)
         if layer?.cornerRadius != corner { layer?.cornerRadius = corner }
         if shade.cornerRadius != corner { shade.cornerRadius = corner }
         keyRingLayer?.frame = bounds
@@ -3075,7 +3112,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         badgeDot.frame = FavoriteBadge.frame(tile: bounds.size)
         // Clear of every pane's icon on a split favorite (MCPAgentPresence.tileFaceFrame).
         agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size, icons: favicons.map(\.frame))
-        agentGlow?.place(around: bounds, radius: FavoriteTileMetrics.corner)
+        agentGlow?.place(around: bounds, radius: FavoriteTileMetrics.corner(on: bounds.size))
         countdown.frame = CGRect(x: 4, y: 3, width: bounds.width - 9, height: 12)
         focusRing?.frame = bounds
         CATransaction.commit()
