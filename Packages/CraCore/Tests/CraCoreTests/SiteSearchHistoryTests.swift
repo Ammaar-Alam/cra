@@ -8,6 +8,57 @@ struct SiteSearchHistoryTests {
     private static func custom(_ url: String) -> SiteSearch { SiteSearch(name: "Docs", host: "docs", url: url, color: nil) }
     private static func day(_ n: Double) -> Date { Date(timeIntervalSince1970: n * 86400) }
 
+    @Test func keepsPlusSignsInSearchPaths() throws {
+        let docs = Self.custom("https://docs.test/search/%s")
+        let history = try #require(SiteSearchHistory(docs))
+        let page = docs.searchURL("C++ guide")
+        #expect(history.words(in: page) == "C++ guide")
+        #expect(history.words(in: "https://docs.test/search/C%2B%2B%20guide") == "C++ guide")
+        #expect(history.rows(typed: "C+", completing: true, pages: [(page, Self.day(1))], limit: 3)
+                == .init(above: ["C++ guide"], below: []))
+    }
+
+    /// Google Maps rewrites the address Cra opened: a space becomes +, a plus sign %2B, and the map's centre follows.
+    @Test func readsGoogleMapsPlusSignsAsSpaces() throws {
+        let maps = try #require(SiteSearchHistory(Self.site("maps.google.com")))
+        #expect(maps.words(in: "https://www.google.com/maps/search/coffee+shop/@55.67,12.56,14z/data=!3m1!4b1") == "coffee shop")
+        #expect(maps.words(in: "https://www.google.com/maps/search/coffee%20shop") == "coffee shop")
+        #expect(maps.words(in: "https://www.google.com/maps/search/C%2B%2B+meetup/@55.67,12.56,14z") == "C++ meetup")
+    }
+
+    @Test func keepsOtherServicesOnTheSameHostOutOfSiteSearch() throws {
+        let service = try #require(SiteSearchHistory(Self.custom("https://docs.test:8443/find?q=%s")))
+        let pages = [(url: "https://docs.test:8443/find?q=swift+guide", lastVisit: Self.day(1)),
+                     (url: "https://docs.test:9443/find?q=swift+notes", lastVisit: Self.day(2)),
+                     (url: "https://docs.test/find?q=swift+news", lastVisit: Self.day(3))]
+        #expect(service.rows(typed: "swi", completing: true, pages: pages, limit: 5)
+                == .init(above: ["swift guide"], below: []))
+        let web = try #require(SiteSearchHistory(Self.custom("https://docs.test:443/find?q=%s")))
+        #expect(web.words(in: "https://www.docs.test/find?q=web") == "web")
+        #expect(web.words(in: "https://docs.test:8443/find?q=other") == nil)
+        #expect(web.words(in: "http://docs.test:80/find?q=web") == "web")
+    }
+
+    @Test func onlyAnExactSearchOnTheSameServiceStopsCompletion() throws {
+        let history = try #require(SiteSearchHistory(Self.custom("https://docs.test:8443/find?q=%s")))
+        var pages = [(url: "https://docs.test:8443/find?q=swift+guide", lastVisit: Self.day(3)),
+                     (url: "https://docs.test:9443/find?q=swift", lastVisit: Self.day(2))]
+        func rows(_ typed: String) -> SiteSearchHistory.Rows {
+            history.rows(typed: typed, completing: true, pages: pages, limit: 1)
+        }
+        #expect(rows("swift") == .init(above: ["swift guide"], below: []))
+        pages.append(("https://docs.test:8443/find?q=Swift", Self.day(1)))
+        #expect(rows("swift") == .init(above: [], below: ["swift guide"]))
+        #expect(rows("swift ") == .init(above: ["swift guide"], below: []))
+    }
+
+    @Test func readsSearchesOnInternationalizedHosts() throws {
+        let books = try #require(SiteSearchHistory(Self.custom("https://bücher.example/find?q=%s")))
+        #expect(books.words(in: "https://xn--bcher-kva.example/find?q=swift") == "swift")
+        #expect(books.words(in: "https://www.bücher.example/find?q=swift") == "swift")
+        #expect(books.words(in: "https://xn--bcher-kva.example.org/find?q=swift") == nil)
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/2478"))
     func readsTheWordsBackFromTheSitesOwnSearchAddress() throws {
         let github = try #require(SiteSearchHistory(Self.site("github.com")))
