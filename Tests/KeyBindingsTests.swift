@@ -62,9 +62,28 @@ enum KeyBindingsTests {
         pinnedTabEditing(registry)
         pinnedTabConflicts(registry)
         recordedTabKeys()
+        damagedShortcutsAndBoostsComeBack(registry, file: file)
 
         print("Key bindings: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    /// keybindings.json or boosts.json cut short, as after a power cut: the save before it is used, not an empty one.
+    // promise: #2938
+    @MainActor
+    static func damagedShortcutsAndBoostsComeBack(_ registry: KeyBindingRegistry, file: URL) {
+        let mine = Shortcut("j", [.command, .option, .control])
+        try! JSONEncoder().encode(["newFolder": [mine]]).write(to: file.appendingPathExtension("bak"))
+        try! Data("{\"newFol".utf8).write(to: file)
+        registry.reloadOverrides()
+        expect(registry.action("newFolder")?.shortcuts == [mine], "damaged shortcuts come back from their .bak")
+        registry.resetOverrides()
+
+        let boosts = file.deletingLastPathComponent().appendingPathComponent("boosts.json")
+        let boost = Boost(host: "example.com", name: "Mine")
+        try! JSONEncoder().encode([boost]).write(to: boosts.appendingPathExtension("bak"))
+        try! Data("[{".utf8).write(to: boosts)
+        expect(BoostStore.shared.boost(boost.id)?.name == "Mine", "damaged Boosts come back from their .bak")
     }
 
     @MainActor
