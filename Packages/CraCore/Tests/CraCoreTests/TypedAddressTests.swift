@@ -37,15 +37,6 @@ struct TypedAddressTests {
         #expect(TypedAddress("https://bücher.example/a")?.begins("https://xn--bcher-kva.example/about") == true)
     }
 
-    @Test(.bug("https://github.com/crabrowser/cra/issues/2927"))
-    func thePageBeingEditedIsListedOnceItsAddressIsShorter() {
-        let page = "https://duckduckgo.com/?q=test"
-        #expect(TypedAddress("https://duckduckgo.com/?q=tes")?.shortens(page) == true)
-        #expect(TypedAddress(page)?.shortens(page) == false, "untouched, the typed row is that page")
-        #expect(TypedAddress("https://example.com")?.shortens("https://example.com/") == false, "a slash at the end is the same page")
-        #expect(TypedAddress("https://duckduckgo.com/?q=text")?.shortens(page) == false)
-    }
-
     /// The hits of the letters before serve the next ones only while both are read the same way.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2927"))
     func hitsNarrowOnlyFromAnAddressTheTypedOneExtends() {

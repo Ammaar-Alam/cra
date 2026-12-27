@@ -24,29 +24,19 @@ public struct TypedAddress: Sendable, Equatable {
     }
 
     /// Whether `url` is a web page whose address starts with the typed one.
-    public func begins(_ url: String) -> Bool { left(of: url) != nil }
-
-    /// Whether `url`'s address goes on after the typed one, by more than a slash: then the page is another than the typed
-    /// row's.
-    public func shortens(_ url: String) -> Bool {
-        guard let left = left(of: url) else { return false }
-        return !left.isEmpty && left != [UInt8(ascii: "/")]
+    public func begins(_ url: String) -> Bool {
+        // Typed in Unicode, as Cra shows such a host: the page's address has it in Punycode.
+        var address = ascii ? url : ChromePageAddress.display(url)
+        return address.withUTF8 { page in
+            let web = Self.prefixLength(page)
+            guard web.scheme > 0, page.count - web.all >= bytes.count else { return false }
+            for i in bytes.indices where Self.lower(page[web.all + i]) != bytes[i] { return false }
+            return true
+        }
     }
 
     /// Whether every page this begins was begun by `earlier` too, so the hits of the letters before can serve.
     func extends(_ earlier: TypedAddress) -> Bool { rest.hasPrefix(earlier.rest) }
-
-    /// What `url` has after the typed address; nil when it doesn't start with it.
-    private func left(of url: String) -> [UInt8]? {
-        // Typed in Unicode, as Cra shows such a host: the page's address has it in Punycode.
-        var address = ascii ? url : ChromePageAddress.display(url)
-        return address.withUTF8 { page -> [UInt8]? in
-            let web = Self.prefixLength(page)
-            guard web.scheme > 0, page.count - web.all >= bytes.count else { return nil }
-            for i in bytes.indices where Self.lower(page[web.all + i]) != bytes[i] { return nil }
-            return Array(page[(web.all + bytes.count)...])
-        }
-    }
 
     private static func lower(_ b: UInt8) -> UInt8 { b >= 0x41 && b <= 0x5A ? b | 0x20 : b }
 
