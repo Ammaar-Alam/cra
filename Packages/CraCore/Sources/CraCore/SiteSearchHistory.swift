@@ -65,11 +65,12 @@ public struct SiteSearchHistory: Equatable, Sendable {
             raw = fragment.dropFirst(prefix.count).prefix { $0 != "/" }
         }
         guard let raw else { return nil }
-        // ChromiumSearchEngine.encodePath leaves a literal + alone. Query strings and Gmail's fragment use it for spaces.
+        // ChromiumSearchEngine.encodePath leaves a literal + alone. Query strings, Gmail's fragment and Google Maps' path
+        // use it for spaces.
         let encoded: String
         switch place {
-        case .path: encoded = String(raw)
-        case .parameter, .fragment: encoded = raw.replacingOccurrences(of: "+", with: " ")
+        case .path(let prefix) where !prefix.hasPrefix("/maps/"): encoded = String(raw)
+        case .path, .parameter, .fragment: encoded = raw.replacingOccurrences(of: "+", with: " ")
         }
         guard let words = encoded.removingPercentEncoding?
             .split(whereSeparator: \.isWhitespace).joined(separator: " "), !words.isEmpty, words.count <= Self.longest else { return nil }

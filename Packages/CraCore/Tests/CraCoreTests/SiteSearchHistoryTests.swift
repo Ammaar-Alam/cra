@@ -18,6 +18,14 @@ struct SiteSearchHistoryTests {
                 == .init(above: ["C++ guide"], below: []))
     }
 
+    /// Google Maps rewrites the address Cra opened: a space becomes +, a plus sign %2B, and the map's centre follows.
+    @Test func readsGoogleMapsPlusSignsAsSpaces() throws {
+        let maps = try #require(SiteSearchHistory(Self.site("maps.google.com")))
+        #expect(maps.words(in: "https://www.google.com/maps/search/coffee+shop/@55.67,12.56,14z/data=!3m1!4b1") == "coffee shop")
+        #expect(maps.words(in: "https://www.google.com/maps/search/coffee%20shop") == "coffee shop")
+        #expect(maps.words(in: "https://www.google.com/maps/search/C%2B%2B+meetup/@55.67,12.56,14z") == "C++ meetup")
+    }
+
     @Test func keepsOtherServicesOnTheSameHostOutOfSiteSearch() throws {
         let service = try #require(SiteSearchHistory(Self.custom("https://docs.test:8443/find?q=%s")))
         let pages = [(url: "https://docs.test:8443/find?q=swift+guide", lastVisit: Self.day(1)),
