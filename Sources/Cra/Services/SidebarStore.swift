@@ -1081,9 +1081,10 @@ extension SidebarStore {
         let pinned = SidebarItem.container(.pinned(spaceID: id))
         let today = SidebarItem.container(.today(spaceID: id))
         for c in [favorites, pinned, today] { items[c.id] = c }
-        // The name alone, as Arc's: a dark 🕶️ can't be made out on the window's dark sidebar.
+        // Arc's crossed-out eye before the name (Arc for Mac, #1702): a dark 🕶️ can't be made out on the window's dark sidebar.
         spaces[id] = Space(id: id, title: "Incognito", emoji: "", theme: .incognito, favoritesContainerID: favorites.id,
                            pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: clock.now)
+        spaces[id]?.icon = .symbol("eye.slash")
         spaces[id]?.profileID = profile(profileID)?.id
         incognitoSpaceIDs.insert(id)
         let w = WindowSession(focusedSpaceID: id, frame: frame, sidebarVisible: prefs.sidebarVisibleInNewWindows, isIncognito: true)
