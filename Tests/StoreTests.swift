@@ -149,6 +149,7 @@ enum StoreTests {
             { incognitoReopensItsClosedTabs() },
             { chromePagesLeaveIncognito() },
             { incognitoKeepsItsSpacesProfile() },
+            { incognitoSpaceHasArcsEye() },
             { blankWindowKeepsItsSpacesProfile() },
             { mcpExcludesPrivateTabs() },
             { pinnedURL() },
@@ -4337,6 +4338,17 @@ enum StoreTests {
         expect(store.mcpTab(UUID()) == nil, "MCP refuses unknown IDs")
         expect(store.spaces.values.allSatisfy { store.mcpTab($0.todayContainerID) == nil },
                "MCP refuses containers")
+    }
+
+    // promise: #1702
+    /// Arc's incognito window has a crossed-out eye before its name (Arc for Mac, a screenshot in #1702). Cra put a 🕶️
+    /// there, dark on the window's dark sidebar.
+    @MainActor
+    private static func incognitoSpaceHasArcsEye() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.addIncognitoWindow(frame: nil).focusedSpaceID.flatMap { store.spaces[$0] }
+        expect(space?.title == "Incognito", "an incognito window's space has its name")
+        expect(space?.icon == .symbol("eye.slash"), "and a crossed-out eye before it, no emoji")
     }
 
     // promise: #620
