@@ -83,36 +83,41 @@ public struct SiteSearchHistory: Equatable, Sendable {
     /// when the field may complete (`completing`) and can write the rest of the newest after what is in it. Text searched before as it
     /// is stays first itself, so Return never makes a longer search of it.
     public func rows(typed: String, completing: Bool, pages: [(url: String, lastVisit: Date)], limit: Int) -> Rows {
-        let past = past(typed, pages: pages, limit: limit)
-        guard completing, let best = past.first, best.count > typed.count, best.lowercased().hasPrefix(typed.lowercased()),
-              !pages.contains(where: { words(in: $0.url).map(Self.folded) == Self.folded(typed) }) else { return Rows(above: [], below: past) }
         let wanted = Self.folded(typed.split(whereSeparator: \.isWhitespace).joined(separator: " "))
-        let above = past.prefix { Self.folded($0).hasPrefix(wanted) }
-        return Rows(above: Array(above), below: Array(past.dropFirst(above.count)))
-    }
-
-    /// The past searches that `typed` starts, at most `limit`: first those that begin with it, then those where each
-    /// typed word begins a word (or stands in one, in a script without spaces), the newest first in both. What is typed itself is left out (it has its own row), and a
-    /// search made more than once is listed once, as it was last written.
-    public func past(_ typed: String, pages: [(url: String, lastVisit: Date)], limit: Int) -> [String] {
-        let wanted = Self.folded(typed.split(whereSeparator: \.isWhitespace).joined(separator: " "))
-        guard !wanted.isEmpty, limit > 0 else { return [] }
+        guard !wanted.isEmpty, limit > 0 else { return Rows(above: [], below: []) }
+        // While reading the history, remember an exact search even if it falls outside the row limit.
+        let exact = Self.folded(typed)
+        var searchedBefore = false
         let typedWords = wanted.split(separator: " ")
         var found: [String: (words: String, begins: Bool, at: Date)] = [:]
         for page in pages {
             guard let words = words(in: page.url) else { continue }
             let key = Self.folded(words)
+            if key == exact { searchedBefore = true }
             guard key != wanted, found[key].map({ page.lastVisit > $0.at }) ?? true else { continue }
             let begins = key.hasPrefix(wanted)
             let own = key.split(separator: " ")
             guard begins || typedWords.allSatisfy({ t in own.contains { UnspacedScript.finds(t, in: $0) } }) else { continue }
             found[key] = (words, begins, page.lastVisit)
         }
-        return found.sorted { a, b in
+        let past = found.sorted { a, b in
             if a.value.begins != b.value.begins { return a.value.begins }
             if a.value.at != b.value.at { return a.value.at > b.value.at }
             return a.key < b.key
-        }.prefix(limit).map(\.value.words)
+        }.prefix(limit)
+        guard completing, !searchedBefore, let best = past.first?.value.words,
+              best.count > typed.count, best.lowercased().hasPrefix(typed.lowercased()) else {
+            return Rows(above: [], below: past.map(\.value.words))
+        }
+        let above = past.prefix { $0.value.begins }
+        return Rows(above: above.map(\.value.words), below: past.dropFirst(above.count).map(\.value.words))
+    }
+
+    /// The past searches that `typed` starts, at most `limit`: first those that begin with it, then those where each
+    /// typed word begins a word (or stands in one, in a script without spaces), the newest first in both. What is typed itself is left out (it has its own row), and a
+    /// search made more than once is listed once, as it was last written.
+    public func past(_ typed: String, pages: [(url: String, lastVisit: Date)], limit: Int) -> [String] {
+        rows(typed: typed, completing: false, pages: pages, limit: limit).below
     }
 
     private static func folded(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }

@@ -115,4 +115,15 @@ struct SiteSearchHistoryTests {
         #expect(UsageStats.reportedSettings.contains("siteSearchHistory"))
         #expect(UsageStats.unreportedSettings.contains("siteSearchHistoryDefaultMigrated"))
     }
+
+    @Test func anOlderExactSearchStillCountsWhenOnlyOneSuggestionFits() throws {
+        let docs = try #require(SiteSearchHistory(Self.custom("https://docs.test/search?q=%s")))
+        let pages = [(url: "https://docs.test/search?q=cafe+menu", lastVisit: Self.day(3)),
+                     (url: "https://docs.test/search?q=cafe+hours", lastVisit: Self.day(2)),
+                     (url: "https://docs.test/search?q=CAF%C3%89", lastVisit: Self.day(1))]
+        #expect(docs.rows(typed: "cafe", completing: true, pages: pages, limit: 1)
+                == .init(above: [], below: ["cafe menu"]))
+        #expect(docs.rows(typed: "cafe ", completing: true, pages: pages, limit: 1)
+                == .init(above: ["cafe menu"], below: []))
+    }
 }
