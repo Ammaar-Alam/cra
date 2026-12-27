@@ -145,6 +145,14 @@ int main(int argc, const char* argv[]) {
       return 0;
     }
     if (strcmp(argv[1], "previous-app") == 0) {
+      // macOS leaves a menu bar app out of ⌘⇥'s list. With one in front (its window was on the desktop the Space change
+      // showed), the first app listed is the copy and ⌘⇥ goes to the one after it.
+      NSRunningApplication* before = NSWorkspace.sharedWorkspace.frontmostApplication;
+      if (before && before.activationPolicy != NSApplicationActivationPolicyRegular) {
+        printf("%s (pid %d) is in front, a menu bar app that ⌘⇥ leaves out: close its window and run this again\n",
+               before.localizedName.UTF8String ?: "an app", before.processIdentifier);
+        return 3;
+      }
       // Command held around the tab, as a keyboard sends them (55: left command, 48: tab).
       CGKeyCode keys[4] = {55, 48, 48, 55};
       bool downs[4] = {true, true, false, false};
