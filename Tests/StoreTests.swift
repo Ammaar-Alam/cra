@@ -182,6 +182,8 @@ enum StoreTests {
             { pageThemeAndCookieCSS() },
             { try arcSpacesWithoutAThemeShareOneDefault() },
             { try arcFolderIconsImport() },
+            { importedFoldersKeepTheFirstMatchInEachList() },
+            { importedLiveFoldersAlsoMatchByName() },
             { try arcItemListedTwice() },
             { try arcLiveFolderImportsLive() },
             { linkGroupsFormAndGo() },
@@ -4881,6 +4883,57 @@ enum StoreTests {
         let plan = try ArcImporter.plan()
         expect(plan.spaces.count == 2 && plan.spaces.allSatisfy { $0.theme == SpaceTheme.presets[0] },
                "every themeless Arc space gets the same default theme")
+    }
+
+    @MainActor
+    private static func importedFoldersKeepTheFirstMatchInEachList() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.setFavoritesShared(true)
+        let home = store.focusedSpace.favoritesContainerID
+        let first = store.createFolder(named: "Reading", in: home)
+        let second = store.createFolder(named: "Reading", in: home)
+        let before = store.children(of: home).map(\.id)
+        func folder(_ title: String, _ path: String) -> ImportedItem {
+            ImportedItem(pageTitle: title, isFolder: true, children: [ImportedItem(url: "https://example.com/" + path)])
+        }
+        var plan = ImportPlan(source: "Arc")
+        plan.favorites = [folder("Reading", "one"), folder("Recipes", "two"), folder("recipes", "three"), folder("Recipes", "four")]
+        plan.spaces = [
+            ImportedSpace(title: "Home", emoji: "", favorites: [folder("Reading", "five")]),
+            ImportedSpace(title: "Client", emoji: "", favorites: [folder("Reading", "six")],
+                          profile: ImportedProfile(folder: "Profile 1", name: "Client")),
+        ]
+        let result = store.apply(plan, includeArchive: false, includeSettings: false)
+        let after = store.children(of: home)
+        expect(result.folders == 3 && result.tabs == 6, "three new folders and all six tabs imported")
+        expect(after.prefix(before.count).map(\.id) == before && after.dropFirst(before.count).map(\.title) == ["Recipes", "recipes"],
+               "existing folders stay put and new names keep their case and order")
+        func urls(_ id: UUID) -> [String] { store.children(of: id).compactMap(\.tab?.url) }
+        expect(urls(first.id) == ["https://example.com/one", "https://example.com/five"] && urls(second.id).isEmpty,
+               "both imports into Default's list use the first Reading folder")
+        expect(urls(after[before.count].id) == ["https://example.com/two", "https://example.com/four"],
+               "both Recipes tabs land in the new Recipes folder, in order")
+        guard let client = result.spaceIDs.last.flatMap(store.space) else { return expect(false, "missing second space") }
+        let reading = store.children(of: client.favoritesContainerID).first { $0.title == "Reading" }
+        expect(reading.map { urls($0.id) } == ["https://example.com/six"], "the second profile keeps its own Reading folder")
+
+        let again = store.apply(plan, includeArchive: false, includeSettings: false)
+        expect(again.folders == 0 && again.tabs == 0 && store.children(of: home).map(\.id) == after.map(\.id),
+               "importing again leaves both profiles' favorites in place")
+    }
+
+    @MainActor
+    private static func importedLiveFoldersAlsoMatchByName() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let pinned = [ImportedItem(pageTitle: "Reading", isFolder: true),
+                      ImportedItem(pageTitle: "Pull Requests", isFolder: true, liveFolder: LiveFolderData()),
+                      ImportedItem(pageTitle: "Pull Requests", isFolder: true)]
+        let plan = ImportPlan(source: "Arc", spaces: [ImportedSpace(title: "Projects", emoji: "", pinned: pinned)])
+        let result = store.apply(plan, includeArchive: false, includeSettings: false)
+        guard let space = result.spaceIDs.first.flatMap(store.space) else { return expect(false, "missing imported space") }
+        let children = store.children(of: space.pinnedContainerID)
+        expect(children.map(\.title) == ["Reading", "Pull Requests"] && children.last?.isLiveFolder == true,
+               "a plain folder can match a live folder added earlier in the list")
     }
 
     @MainActor
