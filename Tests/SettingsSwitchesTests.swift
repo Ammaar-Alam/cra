@@ -163,8 +163,9 @@ struct SettingsSwitchesTests {
         }
         func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
 
-        // SwiftUI learns how to compare a kind of view the first time it has to, and builds it that once.
-        _ = built { store.settings.elsewhere += 1 }
+        // SwiftUI learns how to compare a kind of view the first time it has to, and builds it that once. On a busy Mac that
+        // comes after the 0.15 s above and counted as the next change's, so give it five.
+        for _ in 0..<5 { _ = built { store.settings.elsewhere += 1 } }
         let elsewhere = built { store.settings.elsewhere += 1 }
         precondition(elsewhere.isEmpty, "a setting of another page builds \(elsewhere)")
         precondition(built { store.settings.on = true } == ["Switch"], "the switch's own change")
