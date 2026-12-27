@@ -625,6 +625,20 @@ built release app with a test profile. Note anything that fails in the release's
   focus returns to the web page. `extension-side-panel-focus` pins responder handoff and typing in
   the background copy, where `NSApp.isActive` is false and `document.hasFocus()` stays false.
 
+### Live folder plugins
+
+- **Plugin updates:** the dialogs, the footnote and a real plugin's folders need a person; `LiveFolderPluginInstallPlanTests`,
+  `LiveFolderPluginInstallerTests` and `LiveFolderPluginSessionOriginsTests` pin the decisions. Install an older ZIP of a plugin
+  with a folder or two (a Jira folder with its server address, say), then in Settings ▸ Plugins ▸ Add Plugin… choose a newer ZIP
+  of it. A newer version with no added sites asks "Update “…” to …?" and says "Its folders and settings stay."; one that adds a
+  site lists only the added sites. Cancel keeps the old version in the list. Update Plugin shows the new version in the list, and
+  the folders keep their tabs, their settings and the plugin's on/off state. After an update that adds a site, an existing folder
+  can read that site (its tabs refresh from it), and one whose typed server address you gave still reads that server.
+- **Plugin updates, refusals:** a ZIP with the same version, an older one or a beta version (`1.1-beta`) shows its reason in red
+  under the plugin list and changes nothing, and so does a ZIP of a built-in plugin. A newer ZIP without its script shows an
+  error, and the old version keeps working, with no leftover `.install-…` or `.replaced-…` folder in `LiveFolderPlugins`.
+  The refusal's text is gone once the next Add Plugin… starts.
+
 ### Profiles, privacy, media and the engine
 
 - **#1793, the first release on Chrome's entitlements** (no hardened-runtime exception on the app, JIT on the Renderer
