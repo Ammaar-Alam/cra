@@ -113,12 +113,12 @@ private final class StoreFixture {
     let store: LiveFolderPluginStore
     var tabs: [UUID: [String]]
 
-    private init(disabled: Bool, malformedSecondFolder: Bool, secondPlugin: Bool) throws {
+    private init(disabled: Bool, malformedSecondFolder: Bool, secondPlugin: Bool, installedDirectoryName: String) throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("cra-plugin-store-tests-\(UUID().uuidString)")
         let builtin = root.appendingPathComponent("builtin")
         let user = root.appendingPathComponent("plugins")
-        installed = user.appendingPathComponent("example.plugin")
+        installed = user.appendingPathComponent(installedDirectoryName)
         incoming = root.appendingPathComponent("incoming")
         if secondPlugin {
             secondInstalled = user.appendingPathComponent("second.plugin")
@@ -240,12 +240,14 @@ private final class StoreFixture {
     static func make(
         disabled: Bool = false,
         malformedSecondFolder: Bool = false,
-        secondPlugin: Bool = false
+        secondPlugin: Bool = false,
+        installedDirectoryName: String = "example.plugin"
     ) async throws -> StoreFixture {
         let fixture = try StoreFixture(
             disabled: disabled,
             malformedSecondFolder: malformedSecondFolder,
-            secondPlugin: secondPlugin
+            secondPlugin: secondPlugin,
+            installedDirectoryName: installedDirectoryName
         )
         await fixture.store.reload()
         fixture.probe.events = []
@@ -253,7 +255,7 @@ private final class StoreFixture {
     }
 
     static func pendingRecovery() async throws -> StoreFixture {
-        let fixture = try StoreFixture(disabled: false, malformedSecondFolder: false, secondPlugin: false)
+        let fixture = try StoreFixture(disabled: false, malformedSecondFolder: false, secondPlugin: false, installedDirectoryName: "example.plugin")
         let replacement = try LiveFolderPluginInstaller.beginReplacing(
             installed: fixture.installed,
             with: fixture.incoming
@@ -606,6 +608,7 @@ private enum LiveFolderPluginUpdateTests {
             ("store-refresh-after-commit", refreshRunsOnlyAfterCommit),
             ("store-serializes-concurrent-updates", concurrentUpdatesAreRejectedBeforeVerification),
             ("store-suspension-boundary", changeAtFormerRunSuspensionDoesNotApplyAStalePlan),
+            ("store-updates-the-loaded-directory", storeUpdatesTheDirectoryThePluginWasLoadedFrom),
             ("success", successfulUpdateCommitsFilesAndOrigins),
             ("load-new-failure", loadFailureRestoresFilesAndOrigins),
             ("save-failure", saveFailureRestoresFilesAndOrigins),
@@ -740,6 +743,19 @@ private enum LiveFolderPluginUpdateTests {
         await expectThrows { try await fixture.update(confirmation) }
         expectEqual(try fixture.installedContents(), "old", "installed package after changed saved consent")
         expect(!FileManager.default.fileExists(atPath: fixture.journalURL.path), "journal after changed saved consent")
+    }
+
+    private static func storeUpdatesTheDirectoryThePluginWasLoadedFrom() async throws {
+        let fixture = try await StoreFixture.make(installedDirectoryName: "example-plugin-renamed")
+        try await fixture.update()
+        expectEqual(try fixture.installedContents(), "new", "the loaded directory holds the new version")
+        let pluginRoot = fixture.installed.deletingLastPathComponent()
+        let byID = pluginRoot.appendingPathComponent("example.plugin")
+        expect(!FileManager.default.fileExists(atPath: byID.path), "no second copy is made under the plugin's id")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: pluginRoot.path)
+            .filter { $0.hasPrefix(".install-") || $0.hasPrefix(".replaced-") || $0.hasPrefix(".replacement-") }
+        expectEqual(leftovers, [], "no working copies are left")
+        expectEqual(fixture.sidebar.configurations[fixtureFolder]?.sessionOrigins, fixture.expectedNewOrigins, "the folder gets the new sites")
     }
 
     private static func storeUpdatePreservesSettingsFiltersSnapshotsAndTabs() async throws {
