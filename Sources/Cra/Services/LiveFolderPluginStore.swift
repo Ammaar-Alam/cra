@@ -57,11 +57,61 @@ extension LiveFolderPluginStore {
         LiveFolderManager.shared.refreshStale()
     }
 
+    /// What adding the plugin in `package` does: install it, update the installed plugin with its `id`, or refuse.
+    func plan(for package: LiveFolderPluginPackage) -> LiveFolderPluginInstallPlan {
+        let installed = packages.first { $0.manifest.id == package.manifest.id }
+        return LiveFolderPluginInstallPlan(installing: package.manifest, installed: installed?.manifest,
+                                           installedIsBuiltIn: installed.map(isBundled) ?? false)
+    }
+
     func install(_ directory: URL) async throws {
         let package = try LiveFolderPluginPackage(directory: directory)
         guard !packages.contains(where: { $0.manifest.id == package.manifest.id }) else {
             throw LiveFolderPluginError.invalidManifest("A plugin with this ID is already installed")
         }
+        try await verify(package)
+        try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
+        let staging = Self.directory.appendingPathComponent(".install-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        try FileManager.default.copyItem(at: directory, to: staging)
+        try FileManager.default.moveItem(at: staging, to: Self.directory.appendingPathComponent(package.manifest.id, isDirectory: true))
+        await reload()
+    }
+
+    /// Replaces the installed plugin with the newer version in `directory`. Its folders and its enabled state stay;
+    /// each folder's saved session origins are worked out again from the new manifest.
+    func update(_ directory: URL) async throws {
+        let package = try LiveFolderPluginPackage(directory: directory)
+        try await verify(package)
+        guard case .update = plan(for: package) else {
+            throw LiveFolderPluginError.invalidManifest("This plugin can't be updated")
+        }
+        let id = package.manifest.id
+        try LiveFolderPluginInstaller.replace(installed: Self.directory.appendingPathComponent(id, isDirectory: true), with: directory)
+        await reload()
+        refreshSessionOrigins(pluginID: id)
+        LiveFolderManager.shared.refreshStale()
+    }
+
+    private func refreshSessionOrigins(pluginID id: String) {
+        guard let manifest = packages.first(where: { $0.manifest.id == id })?.manifest else {
+            CraLog.note("live folder plugin \(id): updated, but not loaded; session origins unchanged")
+            return
+        }
+        guard let sidebar = (NSApp.delegate as? AppDelegate)?.store else { return }
+        for folder in sidebar.liveFolders {
+            guard let configuration = folder.liveFolder?.plugin, configuration.id == id else { continue }
+            do {
+                let origins = try LiveFolderPluginConfiguration.origins(for: manifest, settings: configuration.settings)
+                sidebar.updateLiveFolder(folder.id) { $0.plugin?.sessionOrigins = origins }
+            } catch {
+                CraLog.note("live folder plugin \(id): session origins of folder \(folder.id) unchanged: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// The checks every plugin passes before it is added: a manifest Cra accepts, a `describe` answer it can show, an icon.
+    private func verify(_ package: LiveFolderPluginPackage) async throws {
         guard !package.manifest.needsBundledPackage else {
             throw LiveFolderPluginError.invalidManifest("Legacy migration metadata and POST requests are reserved for bundled plugins")
         }
@@ -71,12 +121,6 @@ extension LiveFolderPluginStore {
         guard NSImage(contentsOf: try package.resource(presentation.icon)) != nil else {
             throw LiveFolderPluginError.invalidManifest("Invalid plugin icon")
         }
-        try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-        let staging = Self.directory.appendingPathComponent(".install-" + UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: staging) }
-        try FileManager.default.copyItem(at: directory, to: staging)
-        try FileManager.default.moveItem(at: staging, to: Self.directory.appendingPathComponent(package.manifest.id, isDirectory: true))
-        await reload()
     }
 
     func remove(_ package: LiveFolderPluginPackage) async throws {

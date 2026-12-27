@@ -61,8 +61,9 @@ public struct LiveFolderPluginConfiguration: Codable, Equatable {
 }
 
 extension LiveFolderPluginConfiguration {
-    /// A folder's sites: the plugin's own origins, plus the address its setup asked for. Run again after the plugin is
-    /// updated, so a folder keeps the origin of the address its user typed.
+    /// A folder's sites: the plugin's own origins, plus the origin of the address its setup asked for. Run again with the
+    /// folder's `settings` after the plugin is updated, so the folder gets the new manifest's origins and keeps the
+    /// address its user typed. Throws when the setup address is missing or isn't a valid origin.
     public static func origins(for manifest: LiveFolderPluginManifest, settings: [String: String]) throws -> [String] {
         var origins = manifest.sessionOrigins
         if let key = manifest.sessionSetting {
