@@ -174,6 +174,20 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
             }
         }
     }
+    /// The room the page is shown in: the window, or its part beside the Duo's rail. The bar's own travel doesn't change
+    /// it. Where a side got shorter the page is told its size again once that has settled (`MobilePageRoom`).
+    var room: CGSize? {
+        didSet {
+            guard MobilePageRoom.tellsSizeAgain(from: oldValue, to: room ?? .zero) else { return }
+            sizeTeller?.cancel()
+            let teller = DispatchWorkItem { [weak self] in
+                self?.webView.evaluateJavaScript(MobilePageRoom.script, in: nil, in: .defaultClient)
+            }
+            sizeTeller = teller
+            DispatchQueue.main.asyncAfter(deadline: .now() + MobilePageRoom.settles, execute: teller)
+        }
+    }
+    private var sizeTeller: DispatchWorkItem?
     /// The colours the page shows under the bar and under the status icons, as hex, where no
     /// status band shows (`MobilePageColor`); nil elsewhere, or with nothing opaque there.
     private(set) var shownUnderBar: String?
