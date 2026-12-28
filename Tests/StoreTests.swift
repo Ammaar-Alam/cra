@@ -252,6 +252,7 @@ enum StoreTests {
             { aSpaceUsesAProfileOrContainers() },
             { aSpaceOpensNewTabsInItsDefaultContainer() },
             { aSplitsNewPaneOpensInTheSpacesDefaultContainer() },
+            { splitCopiesKeepEachPagesContainer() },
             { aLittleWindowsPageFromNothingOpensInTheSpacesDefaultContainer() },
             { deletingTheShownSpaceShowsTheOneOnItsLeft() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
@@ -8897,6 +8898,40 @@ enum StoreTests {
         expect(store.container(ofItem: store.createTab(url: "https://mail.example.com/", in: home, fresh: true).id) == nil,
                "and its new tabs open in none")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    @MainActor
+    private static func splitCopiesKeepEachPagesContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠")
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }),
+              let personal = store.containersForMenu.first(where: { $0.name == "Personal" }),
+              let banking = store.containersForMenu.first(where: { $0.name == "Banking" })
+        else { return expect(false, "the starter containers are offered") }
+        store.setDefaultContainer(banking.id, forSpace: home.id)
+        let pin = store.createTab(url: "https://mail.example/", in: home.id, pinned: true, container: work.id)
+        let favorite = store.createTab(url: "https://chat.example/", in: home.id, parent: home.favoritesContainerID, container: personal.id)
+        guard let fresh = store.addEmptyPane(nextTo: pin.id), let split = store.splitContaining(fresh.id),
+              let left = store.paneID(for: pin.id, in: split)
+        else { return expect(false, "a split opens beside the pinned tab") }
+        expect(left != pin.id && store.container(ofItem: left)?.id == work.id, "the pin's copy stays in Work")
+        expect(store.container(ofItem: fresh.id)?.id == banking.id, "only the new pane takes the space default")
+        store.addToSplit(split.id, tabID: favorite.id, at: nil)
+        guard let enlarged = store.item(split.id), let right = store.paneID(for: favorite.id, in: enlarged)
+        else { return expect(false, "the favorite joins the split") }
+        expect(right != favorite.id && store.container(ofItem: right)?.id == personal.id, "the favorite's copy stays in Personal")
+        guard let duplicate = store.duplicateSplit(split.id) else { return expect(false, "the split duplicates") }
+        expect(duplicate.children.map { store.container(ofItem: $0)?.id } == [work.id, banking.id, personal.id],
+               "Duplicate keeps each pane's own container")
+        expect(store.container(ofItem: pin.id)?.id == work.id && store.container(ofItem: favorite.id)?.id == personal.id,
+               "the original pin and favorite keep their containers")
+        let other = store.createSpace(title: "Other", emoji: "🎲").id
+        store.setProfile(store.createProfile(name: "Acme").id, forSpace: other)
+        let plain = store.createTab(url: "https://example.com/", in: other)
+        guard let across = store.createSplit(with: [plain.id, pin.id]), let copied = store.paneID(for: pin.id, in: across)
+        else { return expect(false, "the pin can be copied beside another profile's tab") }
+        expect(store.profilePath(item: copied) == store.profilePath(item: plain.id), "Work does not follow a copy to another profile")
+        expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
     }
 
     // promise: #2942

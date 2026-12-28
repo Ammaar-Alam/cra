@@ -1887,17 +1887,12 @@ extension SidebarStore {
         }
         var split = SidebarItem.split(parent: parent)
         split.title = original.title
+        let containers = paneContainers(under: parent)
         var copies: [UUID: UUID] = [:]
         for pane in original.children {
             guard let t = items[pane]?.tab else { continue }
-            var copy = SidebarItem.tab(t.url, title: t.savedTitle, parent: split.id)
+            var copy = SidebarItem.splitPane(copying: t, parent: split.id, previous: selectedTabID(window: window), containers: containers)
             copy.title = items[pane]?.title
-            copy.data = .tab({
-                var c = TabData(url: t.url, title: t.savedTitle)
-                c.faviconKey = t.faviconKey
-                c.activeTabBeforeCreationID = selectedTabID(window: window)
-                return c
-            }())
             items[copy.id] = copy
             split.children.append(copy.id)
             copies[pane] = copy.id
@@ -2394,6 +2389,11 @@ extension SidebarStore {
         return paneTabIDs(for: sel)
     }
 
+    private func paneContainers(under parent: UUID?) -> [TabContainer] {
+        guard let parent, let space = spaceID(ofItem: parent), !isIncognito(space: space) else { return [] }
+        return containers(forSpace: space)
+    }
+
     /// Put tabs into a new split, panes in the given order, at the place of
     /// `anchorID` (default: the first tab) in the sidebar. `inPlace` keeps a pinned anchor's split
     /// where the anchor is, with the tabs themselves as panes (a sidebar drop, `combineIntoSplit`).
@@ -2430,8 +2430,7 @@ extension SidebarStore {
             let paneID: UUID
             if isPinned(t.id), !inPlace, let data = t.tab {
                 // Keep the pinned tab; the pane is a Today copy of its page.
-                var copy = SidebarItem.tab(data.url, title: data.savedTitle, parent: split.id)
-                copy.data = .tab({ var c = TabData(url: data.url, title: data.savedTitle); c.faviconKey = data.faviconKey; c.activeTabBeforeCreationID = t.id; return c }())
+                let copy = SidebarItem.splitPane(copying: data, parent: split.id, previous: t.id, containers: paneContainers(under: parentID))
                 items[copy.id] = copy
                 splitCopies[t.id, default: []].append(copy.id)
                 paneID = copy.id
@@ -2549,8 +2548,7 @@ extension SidebarStore {
         let from = tab.parentID
         var paneID = tabID
         if isPinned(tabID), let data = tab.tab {
-            var copy = SidebarItem.tab(data.url, title: data.savedTitle, parent: splitID)
-            copy.data = .tab({ var c = TabData(url: data.url, title: data.savedTitle); c.faviconKey = data.faviconKey; c.activeTabBeforeCreationID = tabID; return c }())
+            let copy = SidebarItem.splitPane(copying: data, parent: splitID, previous: tabID, containers: paneContainers(under: split.parentID))
             items[copy.id] = copy
             splitCopies[tabID, default: []].append(copy.id)
             paneID = copy.id
