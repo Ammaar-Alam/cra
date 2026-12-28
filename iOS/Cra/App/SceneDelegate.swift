@@ -8,15 +8,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         BrowseForMe.model.refresh()
-        let directory = LaunchOptions.dataDirectory
-        let browser = BrowserViewController(store: TabStore(directory: directory), settings: MobileSettingsStore(directory: directory))
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = browser
-        // Tests and screenshots can ask for one appearance whatever the device's is.
-        if let style = LaunchOptions.appearance { window.overrideUserInterfaceStyle = style }
-        window.makeKeyAndVisible()
-        self.window = window
-        self.browser = browser
+        let browser = openWindow(in: scene)
         let context = connectionOptions.urlContexts.first
         // `-CraOpenLink` stands in for a link another app launches Cra with, for a test (#2119).
         let opened = context?.url ?? LaunchOptions.openLink
@@ -32,6 +24,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let action = (connectionOptions.shortcutItem?.type ?? LaunchOptions.value("CraShortcut")).flatMap(LaunchAction.init(shortcutType:)) {
             LaunchAction.pending = action
         }
+    }
+
+    @discardableResult private func openWindow(in scene: UIWindowScene) -> BrowserViewController {
+        let directory = LaunchOptions.dataDirectory
+        let browser = BrowserViewController(store: TabStore(directory: directory), settings: MobileSettingsStore(directory: directory))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = browser
+        // Tests and screenshots can ask for one appearance whatever the device's is.
+        if let style = LaunchOptions.appearance { window.overrideUserInterfaceStyle = style }
+        window.makeKeyAndVisible()
+        self.window = window
+        self.browser = browser
+        return browser
     }
 
     /// A home-screen quick action while the app is running.
@@ -56,6 +61,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidEnterBackground(_ scene: UIScene) {
         browser?.store.saveHistories()
         browser?.store.saveNow()
+        if LaunchOptions.closesWindow {
+            window?.isHidden = true
+            window?.windowScene = nil
+            window = nil
+            browser = nil
+        }
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        guard LaunchOptions.closesWindow, window == nil, let scene = scene as? UIWindowScene else { return }
+        openWindow(in: scene)
     }
 }
 
@@ -115,6 +131,10 @@ enum LaunchOptions {
     /// `-CraHangServices YES`: the services Cra asks as it opens never answer (the on-device model, and the share inbox
     /// held by another process), for a test (#2479).
     static var hangsServices: Bool { LaunchOptions.value("CraHangServices") == "YES" }
+
+    /// `-CraClosesWindow YES`: the window goes when Cra leaves the screen and a new one opens when it comes back, as when iOS
+    /// closes a window by itself, which a test can't make it do.
+    static var closesWindow: Bool { LaunchOptions.value("CraClosesWindow") == "YES" }
 
     static var fakeVoice: String? { LaunchOptions.value("CraFakeVoice") }
     /// `-CraFakeWallet YES`: Wallet takes only passes Apple's certificate chain signed, so a test's passes are offered in a
