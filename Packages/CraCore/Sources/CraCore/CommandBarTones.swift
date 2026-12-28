@@ -43,6 +43,13 @@ public struct CommandBarTones: Equatable, Sendable {
         return dark ? ArcThemeData.Color(RGB(white, white, white), 1) : ArcThemeData.Color(.black, glass ? 0.5 : 0.4)
     }
 
+    /// The field's text cursor on the bar, nil for macOS' own. Arc leaves it the accent colour, which stays on Arc's
+    /// panel. On glass, a mid grey over a white page, macOS' blue came to 2:1 and baptistechretien's cursor was nearly
+    /// black on the dark bar (#2433): there it is white on dark and black on light.
+    public static func cursor(dark: Bool, glass: Bool) -> RGB? {
+        glass ? (dark ? .white : .black) : nil
+    }
+
     /// The selected row's colour on the bar as it is drawn. Arc's panel stays near 28 grey, but dark glass takes on the
     /// page, from about 30 to 78 grey, and a black space's row (49) was hard to see over a dark page and gone over a grey
     /// one (c0nfsd, #2433). There its brightest channel is at least `glassFloor`, the hue kept; other spaces' rows are

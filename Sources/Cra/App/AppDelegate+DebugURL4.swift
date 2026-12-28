@@ -354,6 +354,11 @@ extension AppDelegate {
             CraLog.note("command bar row \(label): selected=\(main.commandHost.debugRowFill)")
             return true
         }
+        // commandBarCursor=<label>: the field's text cursor, "#RRGGBB" or "system" for macOS' own (#2433).
+        if let label = dict["commandBarCursor"] {
+            CraLog.note("command bar cursor \(label): \(main.commandHost.debugCursor)")
+            return true
+        }
         if let label = dict["commandBarLook"] {
             let dark = main.commandPanel.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees; drawn

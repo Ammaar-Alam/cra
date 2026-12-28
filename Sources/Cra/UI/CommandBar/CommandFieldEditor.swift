@@ -24,8 +24,14 @@ final class CommandInputCell: NSTextFieldCell {
         didSet { editor.selectedTextAttributes = selection }
     }
 
+    /// The text cursor's colour, nil for macOS' own (CommandBarTones.cursor, #2433).
+    var cursor: NSColor? {
+        didSet { editor.insertionPointColor = cursor ?? .textInsertionPointColor }
+    }
+
     override func setUpFieldEditorAttributes(_ textObj: NSText) -> NSText {
         let text = super.setUpFieldEditorAttributes(textObj)
+        if let cursor { (text as? NSTextView)?.insertionPointColor = cursor }
         if !selection.isEmpty { (text as? NSTextView)?.selectedTextAttributes = selection }
         return text
     }

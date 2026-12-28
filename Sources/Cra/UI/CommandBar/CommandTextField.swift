@@ -43,6 +43,19 @@ final class CommandTextField {
         if cell.selection != selection { cell.selection = selection }
     }
 
+    /// The text cursor's colour on Liquid Glass, nil for macOS' own (#2433).
+    func setCursor(_ colour: NSColor?) {
+        guard let cell, cell.cursor != colour else { return }
+        cell.cursor = colour
+    }
+
+    /// cra://debug?commandBarCursor: the colour the field's editor draws its text cursor in, "#RRGGBB", or "system".
+    var debugCursor: String {
+        guard let colour = cell?.editor.insertionPointColor, colour != .textInsertionPointColor else { return "system" }
+        guard let c = colour.usingColorSpace(.sRGB) else { return "?" }
+        return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+    }
+
     /// cra://debug?commandBarType: "subtitle" when the selection takes the space's subtitle colour `subtitle` (#2115),
     /// "row" when it takes the selected row's colour `row` (a site search's), else "system".
     func debugSelection(row: NSColor, subtitle: NSColor?) -> String {
