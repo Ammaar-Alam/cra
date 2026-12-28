@@ -2805,6 +2805,7 @@
 "%@/%@" = "%@/%@";
 "To exit full screen, press ⎋." = "フルスクリーンを解除するには、⎋を押してください。";
 "again to exit fullscreen" = "をもう一度押すとフルスクリーンを解除";
+"again to %@" = "をもう一度押すと“%@”を実行";
 "Your cursor is hidden. Press 'esc' to show cursor." = "ポインターが非表示になっています。表示するには、escキーを押してください。";
 
 /* The page's menu */
