@@ -301,6 +301,28 @@ function play() { sound.play(); }
                       'setInterval(function(){document.getElementById("size").textContent='
                       '"shown "+c.clientWidth+"x"+c.clientHeight+" drawn "+c.width+"x"+c.height},100)'
                       '</script>', 'text/html')
+        elif url.path == '/two-thumbs':
+            # An article under a game's field that keeps its fingers, as a joystick with a camera beside it does: by style
+            # (`touch-action: none`) or, with ?by=listener, by `preventDefault()` (PageGestureTests). It says how many
+            # fingers were down at once and how many the browser took from it.
+            by_listener = parse_qs(url.query).get('by') == ['listener']
+            self.text('<!doctype html><title>Two Thumbs</title>'
+                      '<meta name=viewport content="width=device-width,initial-scale=1">'
+                      '<h1>Two Thumbs</h1><p id=said style="font:16px sans-serif">fingers 0 taken 0</p>'
+                      '<div id=field role=img aria-label=Field style="height:240px;background:gold'
+                      + ('' if by_listener else ';touch-action:none') + '"></div>'
+                      '<div role=img aria-label=Beside style="height:240px;background:teal"></div><article>'
+                      '<p>Pizza is a dish of Italian origin made of a flattened base of leavened dough topped with tomato.</p>'
+                      '<p>The dough rests for a day so that it stretches without tearing and bakes with large bubbles.</p>'
+                      '<p>A wood fired oven reaches four hundred degrees and bakes a pizza in about ninety seconds.</p>'
+                      '<p>Naples protects the recipe of its pizza with rules about flour, tomatoes and the size.</p></article><script>'
+                      'const f=document.getElementById("field");let most=0,taken=0;'
+                      'function say(){document.getElementById("said").textContent="fingers "+most+" taken "+taken}'
+                      'for(const n of ["touchstart","touchmove"])f.addEventListener(n,e=>{'
+                      + ('e.preventDefault();' if by_listener else '') +
+                      'most=Math.max(most,e.touches.length);say()},{passive:' + ('false' if by_listener else 'true') + '});'
+                      'f.addEventListener("touchcancel",()=>{taken++;say()})'
+                      '</script>', 'text/html')
         elif url.path == '/slow-gold':
             # A gold page that takes its time to answer (PageGestureTests): a tab switched to shows what is under
             # its page until then. `?seconds=12` for a test that has more to do while it loads.

@@ -196,6 +196,27 @@ final class PageGestureTests: BrowserTestCase {
         }
     }
 
+    // promise: #3013
+    /// Two fingers on a game that keeps them (a joystick and a camera, a globe on a canvas) stay the game's, however it
+    /// says so: Cra neither shrinks the page nor summarizes it. Beside the game, the same page's pinch still summarizes.
+    func testAPinchOnAGameStaysTheGames() {
+        continueAfterFailure = true
+        for query in ["", "?by=listener"] {
+            launch(["-CraOpenURL", base + "/two-thumbs" + query, "-CraSearch", "NO", "-CraFakeModel", "YES"])
+            waitForPage("Two Thumbs")
+            let summary = app.staticTexts["summary-overview"]
+            for time in 1...2 {
+                pinchField.pinch(withScale: 0.4, velocity: -2)
+                XCTAssertFalse(summary.waitForExistence(timeout: 3), "pinch \(time) on the game summarized the page \(query)")
+                if summary.exists { app.buttons["summary-close"].tap() }
+            }
+            XCTAssertTrue(app.webViews.staticTexts["fingers 2 taken 0"].exists, "the game had both fingers to the end \(query)")
+            keep("pinched the game \(query)")
+            app.webViews.images["Beside"].pinch(withScale: 0.4, velocity: -2)
+            XCTAssertTrue(summary.waitForExistence(timeout: 10), "a pinch beside the game summarized the page \(query)")
+        }
+    }
+
     // promise: #939
     /// A page whose viewport forbids zooming (`user-scalable=no`, `maximum-scale=1`) still zooms under a pinch, as in
     /// Safari and Arc Search. Before, on iOS 17 and 18, the web view obeyed the page and the pinch did nothing. iOS 27's
