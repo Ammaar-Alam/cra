@@ -10,9 +10,10 @@ public enum BookmarkHTML {
     }
 
     public static func entries(in html: String) -> [Entry] {
-        // A DT can be on its own line. A quoted attribute can itself contain a >.
-        let tag = #"<DT\s*>\s*<(H3|A)(?=\s|>)((?:[^"'<>]++|"[^"]*"|'[^']*')*)>(.*?)</\1\s*>|</DL\s*>"#
-        let attribute = #"\s+([^\s"'=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#
+        // A DT can be on its own line. A quoted value can itself contain a >. As in a page, a quote opens a value only
+        // after its =, so a stray one (TAGS="a"b", TITLE=don't) doesn't take the entry, or the next, with it.
+        let tag = #"<DT\s*>\s*<(H3|A)(?=\s|>)((?:[^>=]++|=\s*"[^"]*"|=\s*'[^']*'|=)*+)>(.*?)</\1\s*>|</DL\s*>"#
+        let attribute = #"([^\s"'=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#
         guard let tags = try? NSRegularExpression(pattern: tag, options: [.caseInsensitive, .dotMatchesLineSeparators]),
               let attributes = try? NSRegularExpression(pattern: attribute) else { return [] }
         let source = html as NSString

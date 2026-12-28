@@ -60,9 +60,19 @@ public enum CleanURL {
 
     public static func markdown(title: String, url: String) -> String {
         let address = withoutTrackers(url)
-        // Markdown's angle-bracket form keeps a literal parenthesis from ending or unbalancing the link.
-        let destination = address.contains("(") || address.contains(")") ? "<\(address)>" : address
-        return "[\(title)](\(destination))"
+        // Markdown's angle-bracket form keeps an unpaired parenthesis from ending the link early or leaving it open.
+        // Paired ones (Wikipedia's Foo_(bar)) are read as they are, also by apps that don't know the brackets.
+        return "[\(title)](\(parenthesesPair(in: address) ? address : "<\(address)>"))"
+    }
+
+    private static func parenthesesPair(in address: String) -> Bool {
+        var open = 0
+        for character in address.utf8 {
+            if character == UInt8(ascii: "(") { open += 1 }
+            if character == UInt8(ascii: ")") { open -= 1 }
+            if open < 0 { return false }
+        }
+        return open == 0
     }
 
     /// Copy URL as Quote: the selection in curly quotes, then a link that scrolls to it and marks it

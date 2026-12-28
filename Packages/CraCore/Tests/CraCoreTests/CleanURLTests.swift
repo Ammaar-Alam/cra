@@ -22,6 +22,14 @@ struct CleanURLTests {
         #expect(rendered.runs.compactMap { $0.link?.absoluteString } == [destination])
     }
 
+    /// Every app reads paired parentheses as they are, and not every one reads the angle brackets.
+    @Test func markdownKeepsPairedParenthesesPlain() {
+        #expect(CleanURL.markdown(title: "Foo", url: "https://en.wikipedia.org/wiki/Foo_(bar)")
+            == "[Foo](https://en.wikipedia.org/wiki/Foo_(bar))")
+        #expect(CleanURL.markdown(title: "Foo", url: "https://example.com/a(b(c))") == "[Foo](https://example.com/a(b(c)))")
+        #expect(CleanURL.markdown(title: "Foo", url: "https://example.com/)(") == "[Foo](<https://example.com/)(>)")
+    }
+
     @Test func dropsTrackingParameters() {
         #expect(CleanURL.withoutTrackers("https://example.com/a?utm_source=x&utm_medium=y&id=4&fbclid=abc")
             == "https://example.com/a?id=4")

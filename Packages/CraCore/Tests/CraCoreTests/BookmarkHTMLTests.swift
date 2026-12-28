@@ -29,4 +29,17 @@ struct BookmarkHTMLTests {
             """
         #expect(BookmarkHTML.entries(in: html) == [.folder("Folder", toolbar: false), .bookmark("Keep", url: "right")])
     }
+
+    /// A page reads these, and Cra did before it told attributes apart: a quote only opens a value after its `=`.
+    @Test(arguments: [
+        #"<A HREF="right" TAGS="a"b">One</A>"#,
+        #"<A TAGS="a"b" HREF="right">One</A>"#,
+        #"<A HREF="right" TITLE=don't>One</A>"#,
+        #"<A ADD_DATE="1"HREF="right" PRIVATE>One</A>"#,
+    ])
+    func untidyAttributesStillImport(_ link: String) {
+        let next = #"<DT><A HREF="next">it's "Two"</A>"#
+        #expect(BookmarkHTML.entries(in: "<DT>" + link + "\n" + next)
+            == [.bookmark("One", url: "right"), .bookmark(#"it's "Two""#, url: "next")])
+    }
 }
