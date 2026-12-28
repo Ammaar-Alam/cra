@@ -39,7 +39,7 @@
 #   expect-log <regex>          a line Cra logged (cra.log, the engine's chromium.log or stdout), ${WS}'s "ws open" /
 #                               "ws closed", or a request the fixture server answered ("GET /page.html?n=1 HTTP/1.1")
 #   expect-file <file> <regex>  a line in a file written to the scenario's data folder
-#   reject-file <file> <regex>  no line matching in a file in the scenario's data folder
+#   reject-file <file> <regex>  no line matching in a file in the scenario's data folder; the file has to be there
 #   until-log <cra://…>… <regex>  sends those commands (no spaces in them) every half second until a line logged since
 #                               matches, as for expect-log, for 30 s, and says how long that took. The way to read a state
 #                               back: a fixed wait before a readout is too short on a busy Mac and too long on any other
@@ -941,7 +941,8 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       [ -n "$found" ] || problem "no line in $file matching: $re" ;;
     reject-file)
       file="$2"; shift 2; re="$*"
-      ! grep -Eq -- "$re" "$DATA/$file" 2>/dev/null || problem "a line in $file matching: $re" ;;
+      if [ ! -f "$DATA/$file" ]; then problem "no $file in the data folder to check for: $re"
+      elif grep -Eq -- "$re" "$DATA/$file"; then problem "a line in $file matching: $re"; fi ;;
     snapshot)
       shot="$OUT/snapshots/$3.png"; ref="$ROOT/Tests/Snapshots/$3.png"
       # A name shot twice (before and after a relaunch) must not find the first file and stop waiting.
