@@ -227,6 +227,9 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
 
     override func sendEvent(_ event: NSEvent) {
         tellKeyIfMismatched(before: event)
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            HiddenPageFocusMemory.shared.noteFocusMutation(in: self)
+        }
         // A split button already acted on this gesture. Its replacement can even be bare toolbar,
         // where a second press would zoom the window. Keep that press together with its release.
         if event.type == .leftMouseDown, splitButtonClick.keepsPress(clickCount: event.clickCount) {
@@ -608,12 +611,15 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     }
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        HiddenPageFocusMemory.shared.noteFocusMutation(in: self)
         // The command bar and a folder's preview keep the keys first (#1927), then the find bar (#2137).
-        inWindowPanels.makeFirstResponder(responder) { makeFirstResponderKeepingFindBar($0) }
+        return inWindowPanels.makeFirstResponder(responder) { makeFirstResponderKeepingFindBar($0) }
     }
 
     override func becomeKey() {
-        super.becomeKey()
+        HiddenPageFocusMemory.shared.duringBecomeKey(in: self) {
+            super.becomeKey()
+        }
         inWindowPanels.syncKeys()
     }
 

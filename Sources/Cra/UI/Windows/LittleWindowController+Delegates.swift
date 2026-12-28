@@ -76,6 +76,7 @@ extension LittleWindowController {
         // later showed or let go of that page window, AppKit put its parent back on screen, a blank Little Window behind
         // the browser window that stayed for as long as Cra ran. One more for each Little Window or Peek closed that way.
         if let window {
+            HiddenPageFocusMemory.shared.invalidate(window: window)
             BoostEditorController.shared.windowClosing(window)
             for child in window.childWindows ?? [] {
                 window.removeChildWindow(child)
@@ -248,6 +249,11 @@ extension LittleWindowController {
         ChromiumPageFocus.focus(host)
     }
 
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window, let window else { return }
+        if window.occlusionState.contains(.visible) { DisplaySleepMonitor.shared.recheckWakeIfAsleep() }
+    }
+
     /// Cra came forward: on a desktop the window stops being a non-activating panel (LittleWindowActivation, #581).
     /// Picked in Mission Control or App Exposé, Cra comes forward as the pick lands, a moment before Mission Control
     /// hands the screen back: the WindowServer then sees an ordinary window of Cra's on that desktop and leaves Cra in
@@ -411,10 +417,18 @@ extension LittleWindowController {
         if state.awaitsFirstResponse != waiting { state.awaitsFirstResponse = waiting }
     }
 
+    func browserStartsHidden(_ browser: CraBrowser) -> Bool {
+        isPageHiddenForAppOrSleep
+    }
+
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) { state.progress = progress }
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
         browser.mainDocumentFinished()
+        if isPageHiddenForAppOrSleep, browser === self.browser {
+            syncPageVisibility()
+            pulsePopupHiddenIfNeeded()
+        }
         if openingPeek, browser === self.browser { refreshOpeningPeek() }
         app.watchVerificationFields(in: browser)
         state.isLoading = browser.showsPageLoading

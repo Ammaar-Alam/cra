@@ -1024,6 +1024,8 @@ extension AppDelegate {
         if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
         // screenLocked=<0|1> (#2587): Cra hears that the screen was locked or unlocked.
         if let v = dict["screenLocked"] { MainWindowController.setScreenLockedForTests(v == "1"); return true }
+        // displaysAsleep=<0|1>: deterministic display-sleep state for tests and scenarios.
+        if let v = dict["displaysAsleep"] { DisplaySleepMonitor.shared.setForTests(v == "1"); return true }
         if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return true }
         // The visible Library empty message's presentation animation for the scenario.
         if let label = dict["libraryEmptyAppearance"] {
