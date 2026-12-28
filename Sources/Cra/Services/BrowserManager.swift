@@ -1923,8 +1923,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// it off or on for one site (#326).
     private func leaveTab(_ tabID: UUID, video: Bool = true, switchingTabs: Bool = true) {
         if let rt = runtimes[tabID] { forgetLostPictureInPicture(rt) }
-        guard let rt = runtimes[tabID], !store.isLocked(item: tabID), store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL),
-              !rt.browser.isInPictureInPicture else { return }
+        guard let rt = runtimes[tabID], allowsAutomaticVideo(rt), !store.isLocked(item: tabID),
+              store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL), !rt.browser.isInPictureInPicture else { return }
         rt.pendingAutoPictureInPicture = true
         guard rt.browser.isCapturingMedia, !(rt.browser is WebKitBrowser) else {
             if video { requestPictureInPicture(tabID, automatic: true) }
@@ -2069,6 +2069,21 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The window is out of sight: covered by another app, on another desktop or in the Dock.
     private(set) var windowCovered = false
+    private var windowMinimized = false
+
+    private func allowsAutomaticVideo(_ rt: TabRuntime) -> Bool {
+        AutoPictureInPictureMoment.allowsVideo(minimized: windowMinimized, onMinimize: store.settings.autoPictureInPictureOnMinimize,
+                                               capturing: rt.browser.isCapturingMedia)
+    }
+
+    /// The window can already have a video out from a tab switch. Only take back a video Cra put there.
+    func windowMinimizedChanged(_ minimized: Bool) {
+        windowMinimized = minimized
+        guard minimized, !store.settings.autoPictureInPictureOnMinimize else { return }
+        for (id, rt) in runtimes where rt.autoPictureInPicture && !allowsAutomaticVideo(rt) {
+            minimizePictureInPicture(id)
+        }
+    }
 
     /// Whether a page in the window makes sound or is in a call, its video in Picture in Picture or not.
     var hasSoundInSight: Bool {
@@ -2078,7 +2093,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Whether any visible tab could enter automatic Picture in Picture if this window became covered.
     var hasAutoPiPCandidate: Bool {
         visibleTabIDs.contains { id in
-            guard !videoSpaces.contains(id), let rt = runtimes[id], !rt.browser.isInPictureInPicture else { return false }
+            guard !videoSpaces.contains(id), let rt = runtimes[id], !rt.browser.isInPictureInPicture, allowsAutomaticVideo(rt) else { return false }
             if rt.pendingAutoPictureInPicture { return true }
             guard rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) else { return false }
             return store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL)
@@ -2364,8 +2379,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             rt.autoPictureInPicture = rt.pendingAutoPictureInPicture
             rt.pendingAutoPictureInPicture = false
             rt.pictureInPictureSince = clock.now
-            // The request from leaving the tab landed after the user came back.
-            if rt.autoPictureInPicture, id == visibleTabID, !windowCovered { browser.exitPictureInPicture() }
+            // The automatic request can land after the window went to the Dock or the user came back.
+            if rt.autoPictureInPicture {
+                if !allowsAutomaticVideo(rt) { minimizePictureInPicture(id) }
+                else if id == visibleTabID, !windowCovered { browser.exitPictureInPicture() }
+            }
         } else {
             rt.autoPictureInPicture = false
             rt.pictureInPictureSpaceID = nil

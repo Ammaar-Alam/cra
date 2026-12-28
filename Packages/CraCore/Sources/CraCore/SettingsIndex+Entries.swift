@@ -141,6 +141,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Tuck Picture in Picture away at the screen’s edge", detail: "Drag it past the left or right edge. Click the strip to bring it back.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Enable Picture in Picture when you leave a video tab", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Also when you switch to another space", detail: "", marked: true),
+        SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Also when you minimize the window", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Match", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Add Address", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Remove Route", detail: "", marked: false),

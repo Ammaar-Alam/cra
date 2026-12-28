@@ -192,6 +192,9 @@ struct BehaviorPage: View {
                     SettingsCardDivider()
                     SettingsTileRow("Also when you switch to another space", symbol: "square.stack", tile: .purple,
                                     isOn: $store.settings.autoPictureInPictureOnSpaceSwitch)
+                    SettingsCardDivider()
+                    SettingsTileRow("Also when you minimize the window", symbol: "minus.rectangle", tile: .purple,
+                                    isOn: $store.settings.autoPictureInPictureOnMinimize)
                 }
             }
             .padding(.top, 9)
