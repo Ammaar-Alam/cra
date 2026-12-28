@@ -1472,6 +1472,12 @@ extension SidebarStore {
                                        containerProfile: self.container(chosen)?.profileID)
     }
 
+    /// The container a page from nothing opens in when it isn't a tab yet: a Little Window's, for a link from another app
+    /// (Discussion #1749). The space's default one, as a new tab there.
+    func freshPageContainer(inSpace sid: UUID) -> UUID? {
+        space(sid).flatMap { newTabContainer(in: $0, referrer: nil, fresh: true) }
+    }
+
     /// Only new-tab entry points ask this; duplication, navigation, Peek and split creation stay unchanged.
     func reusableTab(for url: String, in spaceID: UUID, referrer: UUID? = nil, fresh: Bool = false,
                      window: UUID? = nil) -> UUID? {

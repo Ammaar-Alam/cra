@@ -252,6 +252,7 @@ enum StoreTests {
             { aSpaceUsesAProfileOrContainers() },
             { aSpaceOpensNewTabsInItsDefaultContainer() },
             { aSplitsNewPaneOpensInTheSpacesDefaultContainer() },
+            { aLittleWindowsPageFromNothingOpensInTheSpacesDefaultContainer() },
             { deletingTheShownSpaceShowsTheOneOnItsLeft() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
@@ -8925,6 +8926,25 @@ enum StoreTests {
         let acmePane = store.addEmptyPane(nextTo: acme.id)
         expect(acmePane != nil && acmePane.flatMap { store.container(ofItem: $0.id) } == nil, "a space without a default container opens a pane in none")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2942
+    /// A link from another app that opens in a Little Window loads in the space's default container (Discussion #1749), as
+    /// it does in a tab: it had none. A space without a default gives none, and another space's default does not count.
+    @MainActor
+    private static func aLittleWindowsPageFromNothingOpensInTheSpacesDefaultContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let side = store.createSpace(title: "Side", emoji: "🎲").id
+        store.setProfile(store.createProfile(name: "Acme").id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        expect(store.freshPageContainer(inSpace: home) == nil, "a space without a default container opens the page in none")
+        store.setDefaultContainer(work.id, forSpace: home)
+        expect(store.freshPageContainer(inSpace: home) == work.id, "the page opens in the space's Work")
+        expect(store.freshPageContainer(inSpace: home) == store.container(ofItem: store.createTab(url: "https://example.com/", in: home, fresh: true).id)?.id,
+               "as a new tab there does")
+        expect(store.freshPageContainer(inSpace: side) == nil, "another space, on its own profile and without a default, has none")
+        expect(store.freshPageContainer(inSpace: UUID()) == nil, "nor does a space that's gone")
     }
 
     /// Each space uses a profile or containers, never both (Discussion #1749, Toni's way 3, Victor 16 Dec 2026): a space on

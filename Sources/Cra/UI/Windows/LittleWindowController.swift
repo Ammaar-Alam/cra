@@ -627,6 +627,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             } else {
                 let sid = state.targetSpaceID
                 state.profileID = app.store.isIncognito(space: sid) ? nil : app.store.profile(app.store.space(sid)?.profileID)?.id
+                // Its space's default container, as the link gets when it opens in a tab (Discussion #1749).
+                if !isPeek { state.containerID = app.store.freshPageContainer(inSpace: sid) }
             }
             if !isPeek {
                 refreshTarget()
