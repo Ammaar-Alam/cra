@@ -290,6 +290,13 @@ extension AppDelegate {
         // tabIcon=picker|emoji:<e>|symbol:<name>|none[&tab=<tab id, or text in its address>] (#640): Change Icon…
         // on the selected tab, or on that tab without selecting it, see testTabIcon.
         if let step = dict["tabIcon"] { main.testTabIcon(step, tab: dict["tab"]); return true }
+        // endEditing=<label>: the window's text field gives the keyboard up, as at a click on the page. Behind other apps
+        // macOS leaves the keyboard in the field at such a click, so a scenario's picture can't use clickAt for it.
+        if let label = dict["endEditing"] {
+            main.window?.makeFirstResponder(nil)
+            CraLog.note("end editing \(label): \(main.window?.firstResponder is NSText ? "still editing" : "ended")")
+            return true
+        }
         if let label = dict["libraryShown"] {
             CraLog.note("library shown \(label): \(main.sidebarUI.libraryPage?.rawValue ?? "closed")")
             return true

@@ -366,6 +366,11 @@ struct DesignCommandBarPage: View {
                                   detail: "List what you searched for on the site before.",
                                   isOn: $store.settings.siteSearchHistory) { SettingsArt.siteSearchHistory }
                 SettingsCardDivider()
+                // Discussion #1571, not in Arc, whose dialogs are always navy and purple (DialogTint).
+                SettingsSwitchRow("Dialogs in the space’s color",
+                                  detail: "Dialogs and permission cards take your space’s color.",
+                                  isOn: $store.settings.dialogsInSpaceColor) { SettingsArt.dialogsInSpaceColor }
+                SettingsCardDivider()
                 // Discussion #2011, not in Arc (its bar is a frosted panel): macOS 26's Liquid Glass behind the bar.
                 SettingsSwitchRow("Liquid Glass command bar",
                                   detail: "The command bar is drawn in Liquid Glass. macOS 26 or later.",

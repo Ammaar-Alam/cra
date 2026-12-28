@@ -658,6 +658,7 @@ enum BrowserManagerLifecycleTests {
         await nowPlayingResumeWithinHoldCase()
         musicNotesPauseWithinHoldCase()
         await nowPlayingPictureInPictureCase()
+        nowPlayingStaysBetweenSongsCase()
         nowPlayingSkipsPictureInPictureCase()
         nowPlayingSkipsUncontrollableSoundCase()
         nowPlayingFollowsMediaSessionCase()
@@ -679,6 +680,7 @@ enum BrowserManagerLifecycleTests {
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
         autoPiPCandidateCase()
+        minimizedVideoCase()
         await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
@@ -5480,6 +5482,33 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #2878
+    /// A music site changes its own address for the next song in the quiet between two: its session plays on, so the card
+    /// stays. Paused, or once its session has ended, a page that goes to a new address takes its card along.
+    @MainActor
+    private static func nowPlayingStaysBetweenSongsCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let a = store.createTab(url: "https://music.example.test/watch?v=1").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        manager.show(b, focus: false)
+        ra.browser.reportsMediaSession = true
+        manager.browser(ra.browser, didChangeMediaSessionState: .active, controllable: true)
+        manager.browser(ra.browser, didChangeAudible: true)
+        manager.browser(ra.browser, didChangeAudible: false)
+        clock.advance(by: 5)
+        manager.browser(ra.browser, didChangeURL: "https://music.example.test/watch?v=2")
+        expect(np.shown.map(\.id) == [a] && np.entries.first?.playing == true, "the next song's address in the quiet between two keeps the card")
+
+        manager.browser(ra.browser, didChangeMediaSessionState: .suspended, controllable: true)
+        manager.browser(ra.browser, didChangeURL: "https://music.example.test/library")
+        expect(np.entries.isEmpty, "a paused page that goes to a new address leaves the player")
+        manager.closeAll()
+    }
+
     // promise: #33
     /// The sidebar player (#33) has no card for a tab whose video is in Picture in Picture; the
     /// card comes back when the video leaves it.
@@ -6371,6 +6400,61 @@ enum BrowserManagerLifecycleTests {
         PictureInPictureChrome.shared.actions?.close()
         expect(ra.browser.pictureInPictureCloses == 1 && !ra.browser.isInPictureInPicture,
                "the window's close button pauses the video as it comes home (Arc)")
+        manager.closeAll()
+    }
+
+    // promise: #2863
+    @MainActor
+    private static func minimizedVideoCase() {
+        let store = SidebarStore()
+        store.settings.autoPictureInPicture = true
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let video = store.createTab(url: "https://video.example.test/watch").id
+        let other = store.createTab(url: "https://example.test/doc").id
+        manager.show(video, focus: false)
+        let rt = manager.runtime(for: video)!
+        let page = rt.browser
+        page.isAudible = true
+        func enter() {
+            page.isInPictureInPicture = true
+            manager.browser(page, didChangePictureInPicture: true)
+        }
+        func left() { manager.browser(page, didChangePictureInPicture: false) }
+
+        manager.windowMinimizedChanged(true)
+        expect(manager.hasAutoPiPCandidate, "a minimized window's video goes to automatic PiP as shipped")
+        store.settings.autoPictureInPictureOnMinimize = false
+        expect(!manager.hasAutoPiPCandidate, "switched off, no window coverage checks for the minimized video")
+        store.settings.autoPictureInPictureOnMinimize = true
+        expect(manager.hasAutoPiPCandidate, "the switch opts a minimized video back into automatic PiP")
+        store.settings.autoPictureInPictureOnMinimize = false
+        page.isCapturingMedia = true
+        expect(manager.hasAutoPiPCandidate, "a call can still follow the user")
+        page.isCapturingMedia = false
+        manager.windowVisibilityChanged(covered: true)
+        expect(!page.hasPending("Runtime.evaluate"), "a late coverage check cannot open PiP")
+        manager.windowVisibilityChanged(covered: false)
+        manager.windowMinimizedChanged(false)
+        expect(manager.hasAutoPiPCandidate, "restored windows can pop out again")
+
+        manager.show(other, focus: false)
+        enter()
+        expect(page.isInPictureInPicture, "switching tabs still opens automatic PiP")
+        manager.windowMinimizedChanged(true)
+        expect(!page.isInPictureInPicture && page.pictureInPictureCloses == 0, "an automatic video from the previous tab keeps playing")
+        left()
+        manager.windowMinimizedChanged(false)
+        manager.show(video, focus: false)
+        manager.windowVisibilityChanged(covered: true)
+        manager.windowMinimizedChanged(true)
+        enter()
+        expect(!page.isInPictureInPicture && page.pictureInPictureCloses == 0, "a late automatic entry goes back without pausing")
+        left()
+        enter()
+        expect(page.isInPictureInPicture, "a manual pop-out stays up")
+        manager.windowMinimizedChanged(false)
+        manager.windowMinimizedChanged(true)
+        expect(page.isInPictureInPicture, "minimizing keeps a manual pop-out")
         manager.closeAll()
     }
 

@@ -134,7 +134,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         PointerHover.ignoreRealPointerEventsInTests()
         PowerSource.shared.start()
+        DialogSpaceColor.over = { [unowned self] in dialogColor(over: $0) }
         ReduceTransparency.shared.start()
+        ReduceTransparency.shared.follow { [unowned self] in PowerSource.shared.saves(store.settings.powerSaving) }
         DocumentPictureInPictureSpring.shared.start()
         PictureInPictureChrome.shared.desktopActivationBlocked = { [unowned self] _ in
             let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
@@ -768,6 +770,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             BlockLists.shared.setPersonal($0)
         }
         observeHttpsOnly()
+        observeVerificationCodeBar()
         // View ▸ Appearance: pages, and the browser itself as in Arc (its windows, menus, command bar
         // and Auto space themes follow NSApp's appearance), before the first window is made (#362).
         observeChanges(of: { [store] in store.settings.websiteAppearance }) { [weak self] appearance in
@@ -1635,6 +1638,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillShutdown() {
         memoryPressureSource?.cancel()
         memoryPressureSource = nil
+        commandFileWatcher?.stop()
+        commandFileWatcher = nil
         MCPServer.shared.stop()
         MCPServer.shared.flushSaves()
         store.saveAll(after: quitSave)
@@ -3054,29 +3059,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Testing aid: with CRA_COMMAND_FILE set, every line appended to that file
     /// is handled like a cra:// URL (a second instance run with CRA_DATA_DIR
     /// cannot receive cra:// URLs, which LaunchServices routes to the installed app).
-    private var commandFileOffset: UInt64 = 0
-    private var commandFilePoll: ScheduledWork?
+    private var commandFileWatcher: CommandFileWatcher?
     private func installCommandFileWatcher() {
         guard let path = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"], !path.isEmpty else { return }
-        FileManager.default.createFile(atPath: path, contents: nil)
-        commandFileOffset = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0
         // Emptied now, not when first read: that came after a Copy that writes to the board itself (SelectionTranslator).
         if ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil { _ = Self.pasteboard }
-        // A script writes only after this line: the file above starts empty.
-        CraLog.note("pid \(getpid()) reads commands from CRA_COMMAND_FILE")
-        commandFilePoll = composition.clock.every(0.15) { [weak self] in
-            guard let self, let h = FileHandle(forReadingAtPath: path) else { return }
-            defer { try? h.close() }
-            let size = (try? h.seekToEnd()) ?? 0
-            guard size > self.commandFileOffset else { return }
-            try? h.seek(toOffset: self.commandFileOffset)
-            let data = h.readDataToEndOfFile()
-            self.commandFileOffset = size
-            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
-                HitchMonitor.mark(String(line))
-                if let u = URL(string: line.trimmingCharacters(in: .whitespaces)) { self.handleInternalURL(u) }
-            }
+        let watcher = CommandFileWatcher(path: path) { [weak self] line in
+            HitchMonitor.mark(line)
+            if let u = URL(string: line.trimmingCharacters(in: .whitespaces)) { self?.handleInternalURL(u) }
         }
+        watcher.start()
+        commandFileWatcher = watcher
+        // A script writes only after this line: the file above starts empty and the vnode source is armed.
+        CraLog.note("pid \(getpid()) reads commands from CRA_COMMAND_FILE")
     }
 
     /// Menu key equivalents match characters, so ⌃⇧= and friends fail on
@@ -3257,6 +3252,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             w = window.parent
         }
         return nil
+    }
+
+    /// The colour a dialog over `window` takes with "Dialogs in the space’s color" on: its browser window's space's, or for
+    /// Settings and the other windows the space of the browser window in use (DialogTint, Discussion #1571).
+    private func dialogColor(over window: NSWindow?) -> RGB? {
+        guard store.settings.dialogsInSpaceColor, var target = main else { return nil }
+        var w = window
+        while let next = w {
+            if let m = mainWindows.first(where: { $0.window === next }) { target = m; break }
+            w = next.sheetParent ?? next.parent
+        }
+        return DialogPalette.color(of: target.sidebarUI.shownTheme(of: store.focusedSpace(window: target.windowID)).shown)
     }
 
     /// The clipboard ⌥⌘V reads: the Mac's, or with CRA_TEST_PASTEBOARD a named one of the test copy's own,

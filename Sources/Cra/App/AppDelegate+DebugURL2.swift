@@ -914,6 +914,10 @@ extension AppDelegate {
                 CraLog.note("space gradient \(label): mixed=\(mixed ? 1 : 0) matchesWindow=\(matched ? 1 : 0) directReturn=\(returnedDirectly ? 1 : 0)")
             } else {
                 CraLog.note("space gradient \(label): " + (gradient?.debugReadout ?? "none"))
+                // Again with the third colour's overlay (#1581): grain-too-faint-hidden reads a line that ends with the grain.
+                if let gradient { CraLog.note("space gradient \(label): \(gradient.debugReadout) overlay \(gradient.overlayReadout)") }
+                // How much of the material the colours cover, top and bottom (#2979).
+                CraLog.note("space gradient \(label) covers \(gradient?.coverageReadout ?? "none")")
             }
             return true
         }

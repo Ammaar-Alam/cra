@@ -292,7 +292,7 @@ check a still pointer directly. The timer catches missed events at 2 Hz while hi
 monitor, and 30 Hz only while the pointer waits at the edge (`inFrontEventsBringTheMoves`; #1229's wait still ends
 on its own timer).
 
-### Measured 28 Dec 2026: a see-through window's blur is rebuilt with every frame a page draws (not fixed)
+### Measured 28 Dec 2026: a see-through window's blur is rebuilt with every frame a page draws
 
 With a solid theme, a page that never stops drawing keeps WindowServer's GPU well above an opaque window's (#2955). All of
 it is the behind-window blur: with the captures hidden the still see-through window costs what an opaque one does.
@@ -309,7 +309,9 @@ Measured on an M2 Max with macOS 26.7.5, a full-page WebGL animation, each chang
   `allowsInPlaceFiltering`, a rasterized host and `CGSSetWindowOpaqueShape` gained nothing.
 - AppKit's own material (`CRA_FLAGS=backdrop=material`) costs the same, so it is the price of the look, not of Cra's layer.
 
-Only a flat window avoids it: a gradient theme, or macOS's Reduce transparency.
+Only a flat window avoids it: a gradient theme, or macOS's Reduce transparency. So Power saving mode draws Cra flat too while
+it saves (`FlatLook`, `ReduceTransparency`; Victor, 28 Dec 2026). The window is opaque then and keeps the system's shadow,
+which costs an opaque window nothing. Not in Arc, and off by default.
 
 ### Done 22 Dec 2026: what a long session adds up
 

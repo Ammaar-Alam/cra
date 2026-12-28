@@ -831,6 +831,9 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #1044, not in Arc: a playing video goes into its automatic Picture in Picture on a space switch too, not
     /// only on a tab switch (AutoPictureInPictureMoment). Off, as Arc (#703).
     public var autoPictureInPictureOnSpaceSwitch: Bool = false
+    /// PR #2863, not in Arc: off, a minimized window's video keeps playing in its tab. On, it goes to Picture in Picture as when
+    /// the window is covered (#533). A call follows either way.
+    public var autoPictureInPictureOnMinimize: Bool = true
     /// GitHub #2680, not in Arc: the Picture in Picture window dragged past the left or right edge of the screen tucks away
     /// there but for a strip (PictureInPictureTuck). Off, it springs into the nearest corner, as Arc's does (#332).
     public var pictureInPictureTucksAway: Bool = false
@@ -906,8 +909,8 @@ public struct AppSettings: Codable, Equatable {
     /// Cra saved `warnBeforeQuitting` off for everyone while it was off by default (Dia's); settings without this mark
     /// turn it on once.
     public var warnBeforeQuittingDefaultMigrated: Bool = true
-    /// GitHub #1068, not in Arc: Advanced ▸ Power saving mode. A see-through window drops the system shadow, which kept
-    /// macOS redrawing an idle window every frame on some Macs (WindowShadow). Off by default: the shadow is Arc's.
+    /// GitHub #1068, not in Arc: Advanced ▸ Power saving mode. Windows are drawn flat and opaque (FlatLook, #2955): a
+    /// see-through one's blur and shadow kept macOS redrawing it (WindowShadow). Off by default: the look is Arc's.
     public var powerSavingMode: Bool = false
     /// With `powerSavingMode` on: only while the Mac runs on its battery (Power saving mode "On battery", #1068).
     public var powerSavingOnBatteryOnly: Bool = false
@@ -947,6 +950,9 @@ public struct AppSettings: Codable, Equatable {
     /// faint noise to what pages read back from canvas, WebGL and offline audio, and reports 8
     /// processor cores, with a seed per site, profile and launch (fingerprinting-protection.patch).
     public var fingerprintingProtection: Bool = false
+    /// Privacy ▸ "Show the verification code bar" (#2564, not in Arc): off, a page's code field brings up no bar, for
+    /// those whose codes come from a password manager. Edit ▸ AutoFill Verification Code… works either way.
+    public var showVerificationCodeBar: Bool = true
     /// Arc's View ▸ Appearance: what websites see as the colour scheme.
     public var websiteAppearance: WebsiteAppearance = .automatic
     /// Arc's Settings ▸ Advanced "Play Arc sound effects" (the capture shutter), on by default.
@@ -1182,6 +1188,8 @@ public struct AppSettings: Codable, Equatable {
     /// Not in Arc: the sidebar and the window's ground take the colour the toolbar takes from the front page, as
     /// Safari's bar does (PageTint). Off by default.
     public var sidebarFollowsPage: Bool = false
+    /// Discussion #1571, not in Arc: Cra's dialogs and permission cards in the space's colour (DialogTint). Off by default.
+    public var dialogsInSpaceColor: Bool = false
     /// GitHub #1219 draws a white hairline inside the dark floating sidebar; GitHub #1277 asks to turn it off.
     /// On by default so the line stays as it is until someone changes the setting.
     public var floatingSidebarOutline: Bool = true
@@ -1572,6 +1580,7 @@ extension AppSettings {
         extensionPopupsAttachedToIcon = try c.decodeIfPresent(Bool.self, forKey: .extensionPopupsAttachedToIcon) ?? false
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureOnSpaceSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnSpaceSwitch) ?? false
+        autoPictureInPictureOnMinimize = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnMinimize) ?? true
         pictureInPictureTucksAway = try c.decodeIfPresent(Bool.self, forKey: .pictureInPictureTucksAway) ?? false
         fullscreenVideosOwnSpace = try c.decodeIfPresent(Bool.self, forKey: .fullscreenVideosOwnSpace) ?? false
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]
@@ -1658,6 +1667,7 @@ extension AppSettings {
         keepActiveSites = (try? c.decodeIfPresent([KeepActiveSite].self, forKey: .keepActiveSites)) ?? []
         httpsOnly = try c.decodeIfPresent(Bool.self, forKey: .httpsOnly) ?? false
         fingerprintingProtection = try c.decodeIfPresent(Bool.self, forKey: .fingerprintingProtection) ?? false
+        showVerificationCodeBar = (try? c.decodeIfPresent(Bool.self, forKey: .showVerificationCodeBar)) ?? true
         websiteAppearance = (try? c.decodeIfPresent(WebsiteAppearance.self, forKey: .websiteAppearance)) ?? .automatic
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? true
         showLaunchAnimation = try c.decodeIfPresent(Bool.self, forKey: .showLaunchAnimation) ?? true
@@ -1736,6 +1746,7 @@ extension AppSettings {
         sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false
         sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
         sidebarFollowsPage = try c.decodeIfPresent(Bool.self, forKey: .sidebarFollowsPage) ?? false
+        dialogsInSpaceColor = try c.decodeIfPresent(Bool.self, forKey: .dialogsInSpaceColor) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc

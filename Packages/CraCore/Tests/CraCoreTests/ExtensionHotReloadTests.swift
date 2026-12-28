@@ -114,6 +114,9 @@ struct ExtensionHotReloadTests {
         defer { try? FileManager.default.removeItem(at: tmp) }
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         #expect(ManifestSanityCheck.validate(folder: tmp) == .invalid(.missingManifest))
+        let gone = tmp.appendingPathComponent("moved-away", isDirectory: true)
+        #expect(ManifestSanityCheck.validate(folder: gone) == .invalid(.missingFolder))
+        #expect(ManifestSanityCheck.Reason.missingFolder.message == HotReloadSyncLimits.Failure.sourceMissing.message)
         try mv3.write(to: tmp.appendingPathComponent("manifest.json"))
         #expect(ManifestSanityCheck.validate(folder: tmp) == .valid(name: "Demo", version: "1.2.0", manifestVersion: 3))
     }

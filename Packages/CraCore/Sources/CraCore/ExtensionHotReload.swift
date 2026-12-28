@@ -130,6 +130,8 @@ public enum HotReloadIgnorePolicy {
 /// Fast pre-flight validation of `manifest.json` before invoking Chromium's installer or swapping a staged copy.
 public enum ManifestSanityCheck {
     public enum Reason: Equatable, Sendable {
+        /// The folder itself is gone: moved, deleted, or about to be made again by a build.
+        case missingFolder
         case missingManifest
         case invalidJSON
         case unsupportedManifestVersion
@@ -138,6 +140,7 @@ public enum ManifestSanityCheck {
 
         public var message: String {
             switch self {
+            case .missingFolder: return HotReloadSyncLimits.Failure.sourceMissing.message
             case .missingManifest: return L10n.tr("manifest.json is missing.")
             case .invalidJSON: return L10n.tr("manifest.json is not valid JSON.")
             case .unsupportedManifestVersion: return L10n.tr("manifest_version must be 2 or 3.")
@@ -169,6 +172,7 @@ public enum ManifestSanityCheck {
     }
 
     public static func validate(folder: URL, fileManager: FileManager = .default) -> Outcome {
+        guard fileManager.fileExists(atPath: folder.path) else { return .invalid(.missingFolder) }
         let manifestURL = folder.appendingPathComponent("manifest.json")
         guard fileManager.fileExists(atPath: manifestURL.path), let data = try? Data(contentsOf: manifestURL) else {
             return .invalid(.missingManifest)
