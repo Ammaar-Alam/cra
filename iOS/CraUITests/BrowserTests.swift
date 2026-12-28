@@ -3121,6 +3121,40 @@ final class PageBasicsTests: BrowserTestCase {
         app.alerts["Add 2 Passes"].buttons["Cancel"].tap()
     }
 
+    func testAMovedFileStillHasItsOwnNameInDownloads() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("cra-download-\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let file = data.appendingPathComponent("downloads.json")
+        let stem = "report-\(UUID().uuidString.prefix(8))"
+        let old = MobileDownloads.Item(name: "\(stem).txt", source: "data:text/plain,old", date: .distantPast, bytes: 3)
+        var downloads = MobileDownloads()
+        downloads.add(old)
+        try JSONEncoder().encode(downloads).write(to: file)
+        let page = Self.page("Files") + "<a href=data:text/plain,new download=\(old.name) style=font-size:40px>Get file</a>"
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", page, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("Files")
+        app.webViews.links["Get file"].tap()
+        XCTAssertTrue(app.buttons["download-toast"].waitForExistence(timeout: 10))
+        let saved = try JSONDecoder().decode(MobileDownloads.self, from: Data(contentsOf: file))
+        app.buttons["bar-tabs"].tap()
+        app.buttons["bar-settings"].tap()
+        app.buttons["settings-downloads"].tap()
+        let numbered = "\(stem) 2.txt"
+        XCTAssertEqual(saved.items.map(\.name), [numbered, old.name])
+        let newRow = app.buttons["download-row-\(numbered)"]
+        let oldRow = app.buttons["download-row-\(old.name)"]
+        XCTAssertTrue(newRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(oldRow.exists)
+        keep("downloads-after-moving-file")
+        newRow.swipeLeft()
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(newRow.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(oldRow.exists)
+        XCTAssertEqual(try JSONDecoder().decode(MobileDownloads.self, from: Data(contentsOf: file)).items, [old])
+    }
+
     /// A download link saves the file, says so above the bar, and lists it under Settings ▸ Downloads;
     /// downloading it again keeps both, the second one numbered.
     func testADownloadIsSavedAnnouncedAndListed() {

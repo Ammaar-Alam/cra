@@ -2731,6 +2731,29 @@ struct MobileOnboardingTests {
 }
 
 struct MobileDownloadsTests {
+    @Test func missingFilesAndPendingTransfersStillReserveTheirNames() throws {
+        var list = MobileDownloads()
+        let old = MobileDownloads.Item(name: "report.pdf", source: "", date: .distantPast, bytes: 1)
+        let newer = MobileDownloads.Item(name: "report.pdf", source: "", date: .distantFuture, bytes: 2)
+        list.items = [newer, old]
+        let loaded = try JSONDecoder().decode(MobileDownloads.self, from: JSONEncoder().encode(list))
+        let name = loaded.destination(for: "report.pdf", files: ["report 2.pdf"], pending: ["Report 3.PDF"])
+        #expect(name == "report 4.pdf")
+        #expect(loaded.saved.items == [newer, old])
+        #expect(loaded.destination(for: "photo.png", files: [], pending: ["Photo.PNG"]) == "photo 2.png")
+        #expect(loaded.destination(for: "REPORT.PDF", files: [], pending: []) == "REPORT 2.PDF")
+        #expect(loaded.destination(for: "file.txt", files: ["File.TXT"], pending: []) == "file 2.txt")
+        #expect(loaded.destination(for: "report.pdf", files: [], pending: []) == "report 2.pdf")
+        #expect(loaded.destination(for: "photo.png", files: [], pending: []) == "photo.png")
+    }
+
+    @Test func numberingKeepsTheSuggestedSpellingAndAccents() {
+        #expect(MobileDownloads.freeName(for: "Straße.pdf", taken: ["STRASSE.PDF", "Straße 2.pdf"]) == "Straße 3.pdf")
+        #expect(MobileDownloads.freeName(for: "ος.pdf", taken: ["ΟΣ.pdf"]) == "ος 2.pdf")
+        #expect(MobileDownloads.freeName(for: "café.txt", taken: ["cafe\u{301}.txt"]) == "café 2.txt")
+        #expect(MobileDownloads.freeName(for: "café.txt", taken: ["cafe.txt"]) == "café.txt")
+    }
+
     /// Arc Search 1.16: downloads get sequential numbers so files aren't overwritten.
     @Test func aRepeatedDownloadIsNumberedNotOverwritten() {
         #expect(MobileDownloads.freeName(for: "report.pdf", taken: []) == "report.pdf")
