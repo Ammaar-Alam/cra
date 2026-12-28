@@ -3083,16 +3083,47 @@ struct MobileShareInboxTests {
         #expect(result == nil)
     }
 
+    /// The unreadable entry goes, the other link and the new one stay, and the app can take both.
     @Test func oneInvalidItemDoesNotDiscardAnotherLink() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(MobileShareInbox.fileName)
-        let bytes = Data(#"{"items":[{"url":"https://a.example/","title":"A","destination":"tabs","savedAt":"2026-11-20T10:00:00Z"},{"url":1}]}"#.utf8)
-        try bytes.write(to: file)
+        try Data(#"{"items":[{"url":"https://a.example/","title":"A","destination":"tabs","savedAt":"2026-11-20T10:00:00Z"},{"url":1}]}"#.utf8).write(to: file)
+        #expect(MobileShareInbox.hasLinks(in: folder))
         let saved = MobileShareInbox.update(in: folder) { $0.save(url: "https://b.example/", title: "B", to: .tabs, at: Date()) }
-        #expect(saved == nil)
-        #expect(try Data(contentsOf: file) == bytes)
+        #expect(saved == true)
+        let taken = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(taken?.map(\.url) == ["https://a.example/", "https://b.example/"])
+    }
+
+    @Test func aFileThatIsNoInboxDoesNotKeepLaterLinksOut() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: folder.appendingPathComponent(MobileShareInbox.fileName))
+        let saved = MobileShareInbox.update(in: folder) { $0.save(url: "https://a.example/", title: "A", to: .tabs, at: Date()) }
+        #expect(saved == true)
+        #expect(MobileShareInbox.read(in: folder)?.items.map(\.url) == ["https://a.example/"])
+    }
+
+    /// The sheet says a link wasn't saved instead of pushing out the oldest one, or pinning to a Space that is gone.
+    @Test func theSheetSavesOnlyWhatFitsAndHasAPlace() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let work = MobileShareInbox.MacSpace(id: UUID(), title: "Work", emoji: "", symbol: nil)
+        var inbox = MobileShareInbox()
+        #expect(inbox.saveFromSheet(url: "https://a.example/", title: "", to: .space(work.id), at: now) == nil)
+        inbox.macSpaces = [work]
+        #expect(inbox.saveFromSheet(url: "https://a.example/", title: "", to: .space(work.id), at: now) == true)
+        #expect(inbox.saveFromSheet(url: "file:///etc/hosts", title: "", to: .phone(.tabs), at: now) == false)
+        for i in 1..<MobileShareInbox.limit {
+            #expect(inbox.saveFromSheet(url: "https://e.example/\(i)", title: "", to: .phone(.tabs), at: now) == true)
+        }
+        let full = inbox
+        #expect(inbox.saveFromSheet(url: "https://new.example/", title: "", to: .phone(.tabs), at: now) == nil)
+        #expect(inbox == full)
+        #expect(inbox.saveFromSheet(url: "https://e.example/1", title: "", to: .phone(.tabs), at: now) == true, "waiting already")
+        #expect(inbox.items.count == MobileShareInbox.limit)
     }
 
     @Test func aFailedWriteNeitherAddsNorTakesALink() throws {

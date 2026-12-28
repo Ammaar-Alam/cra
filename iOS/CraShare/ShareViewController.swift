@@ -199,12 +199,8 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
         doneButton.isEnabled = false
         picker.isEnabled = false
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let saved = MobileShareInbox.update(in: folder, wait: 5) { inbox -> Bool? in
-                if case .space(let id) = place, !inbox.macSpaces.contains(where: { $0.id == id }) { return nil }
-                let limit = MobileShareInbox.limit
-                guard inbox.items.count < limit || (inbox.items.count == limit &&
-                    inbox.items.contains(where: { $0.place == place && $0.url == link.absoluteString })) else { return nil }
-                return inbox.save(url: link.absoluteString, title: title, to: place, at: Date())
+            let saved = MobileShareInbox.update(in: folder, wait: 5) { inbox in
+                inbox.saveFromSheet(url: link.absoluteString, title: title, to: place, at: Date())
             } ?? nil
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.state == .saving else { return }
