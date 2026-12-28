@@ -21,14 +21,31 @@ final class FidgetLogoView: UIImageView {
         accessibilityIdentifier = "logo"
         isAccessibilityElement = true
         accessibilityLabel = "Cra"
+        if LaunchOptions.value("CraTraceLogo") == "YES" {
+            CADisplayLink(target: self, selector: #selector(trace)).add(to: .main, forMode: .common)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// How far the logo has been turned, in whole and part turns (for tests and VoiceOver).
     override var accessibilityValue: String? {
-        get { L10n.tr("\(String(format: "%.1f", abs(angle) / (2 * .pi))) turns") }
+        get {
+            if let drawn { return drawn.map { String(format: "%.3f", $0) }.joined(separator: " ") }
+            return L10n.tr("\(String(format: "%.1f", abs(angle) / (2 * .pi))) turns")
+        }
         set {}
+    }
+
+    /// For `-CraTraceLogo`: the angles the logo was drawn at, one for every frame it moved, in
+    /// radians and counting whole turns; nil without the option.
+    private var drawn: [Double]?
+
+    @objc private func trace() {
+        let shown = (layer.presentation() ?? layer).value(forKeyPath: "transform.rotation.z") as? Double ?? 0
+        guard let last = drawn?.last else { return drawn = [shown] }
+        let moved = (shown - last).remainder(dividingBy: 2 * .pi)
+        if abs(moved) > 1e-4 { drawn?.append(last + moved) }
     }
 
     private func touchAngle(_ pan: UIPanGestureRecognizer) -> Double {

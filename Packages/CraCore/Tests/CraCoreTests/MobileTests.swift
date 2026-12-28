@@ -2939,6 +2939,27 @@ struct MobileFidgetTests {
         #expect(MobileFidget.restAngle(from: -1, speed: -1) == -2 * Double.pi)
         #expect(MobileFidget.quarterTurns(from: 0, to: 3.3) == 2)
     }
+
+    /// Turned slowly and let go, it takes the short way to upright; it always went on clockwise, up to a whole turn.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3015")) func aSlowDragSettlesAtTheNearestUprightAngle() {
+        let turn = 2 * Double.pi
+        for slow in [0, 0.5, -0.5, 1.19, -1.19] {
+            let speed = MobileFidget.launchSpeed(angularVelocity: slow)
+            #expect(MobileFidget.restAngle(from: 0.54, speed: speed) == 0, "\(slow)")
+            #expect(MobileFidget.restAngle(from: -0.54, speed: speed) == 0, "\(slow)")
+            #expect(MobileFidget.restAngle(from: turn - 0.54, speed: speed) == turn, "\(slow)")
+            #expect(MobileFidget.restAngle(from: 0.54 - turn, speed: speed) == -turn, "\(slow)")
+        }
+        // As fast as a spin gets before it settles is a flick, and finishes its turn.
+        #expect(MobileFidget.restAngle(from: 0.54, speed: MobileFidget.launchSpeed(angularVelocity: 1.2)) == turn)
+        #expect(MobileFidget.restAngle(from: -0.54, speed: MobileFidget.launchSpeed(angularVelocity: -1.2)) == -turn)
+    }
+
+    /// The finger lifts after the frame then on screen began, so the first step's time can be negative; it stepped back.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3015")) func theSpinNeverStepsBack() {
+        #expect(MobileFidget.step(angle: 1.26, speed: 4, elapsed: -0.016) == (1.26, 4))
+        #expect(MobileFidget.step(angle: -1.11, speed: -4, elapsed: -0.016) == (-1.11, -4))
+    }
 }
 
 struct MobilePageBehindSearchTests {
