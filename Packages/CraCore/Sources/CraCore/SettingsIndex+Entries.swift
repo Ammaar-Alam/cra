@@ -295,6 +295,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Install from .crx File…", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Open Chrome’s Extension Manager", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Turn … on or off in every profile it is shared with", detail: "", marked: false),
+        SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Auto-reload …", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "", title: "Popups", detail: "", marked: true),
         SettingsEntry(tab: .extensions, section: "Popups", title: "Attach popups to their icon", detail: "Popups point at their button, as in Safari and Chrome.", marked: true),
         SettingsEntry(tab: .extensions, section: "", title: "Side panels", detail: "", marked: true),

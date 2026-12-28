@@ -844,7 +844,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     address's latest 20 visits: at least half passed on, and it isn't a page.
   - `browser:pageSentOnFromURL:` tells the app that a page's script put another in its place, so Cra's own history takes
     the page's visit back (`HistoryVisits` in CraCore). Scenario `command-bar-no-redirects`.
-- 27 Dec 2026: **engine-159.0.8154.113-36**: two crashes from crash reports. -35 is another branch's and not in it.
+- 27 Dec 2026: **engine-159.0.8154.113-36**: two crashes from crash reports. -35 was never published; its change is in -37.
   - A helper started as an update replaces Cra.app still stopped on its bundle when the whole folder was gone, the
     helper's own app with it: Chrome resolves the helper's path on disk and got none, which
     `cra-helper-framework-gone.patch` took for "all is well". It now exits quietly then too. Scenario
@@ -855,3 +855,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - Customize Chrome on chrome://new-tab-page looked for its side panel on that blank page and stopped Cra on a `CHECK`. New
     `cra-side-panel-entry-missing.patch` does nothing then: Cra shows none of Chrome's side panels. Scenario
     `new-tab-page-customize`.
+- 28 Dec 2026: **engine-159.0.8154.113-37**: an unpacked extension reloads while the version before it runs (#2886, by
+  gwsbhqt), `bridge.mm` and `page_protocol` only.
+  - `reloadUnpackedExtensionAtPath:` loads a folder with Chromium's own UnpackedInstaller. A manifest it refuses comes back
+    as an error and the running version stays. Cra's copies in Extensions/ keep the --load-extension location, so
+    they don't need developer mode.
+  - Every such load of an extension with blocking rules deletes and writes `_metadata` in the extension's own folder, so
+    whatever watches that folder has to leave it out (`HotReloadIgnorePolicy`). Scenario `extension-auto-reload`.
