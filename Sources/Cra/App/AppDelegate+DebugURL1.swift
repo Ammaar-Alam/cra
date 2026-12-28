@@ -1243,6 +1243,12 @@ extension AppDelegate {
                            FavoritesGridView.debugTilesFit(ui: main.sidebarUI) ?? "tiles=none"].joined(separator: " "))
             return true
         }
+        // nameBand=<label>: "name band <label>: x=<left> width=<w> column=<w> clipped=0|1", the band that shows under a tab
+        // dragged onto the space's name, from edge to edge of the sidebar's column.
+        if let label = dict["nameBand"] {
+            CraLog.note("name band \(label): " + (SpaceHeaderView.debugBand(ui: main.sidebarUI) ?? "none"))
+            return true
+        }
         // libraryClickBesideOn=1|0: Settings ▸ Tabs ▸ "Click beside the Library closes it" switched (LibraryClickBeside).
         // libraryClickBeside=<label>: "library click beside <label>: on|off library=<page>|closed keys=page|<class>",
         // the switch, the Library's page and where the window's keys go.
