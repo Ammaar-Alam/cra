@@ -56,6 +56,7 @@ enum KeyBindingsTests {
         newTabInGroupKey(registry)
         closeGroupKey(registry)
         sharedNewGroupWithTabShortcut(registry)
+        ownKeysBeforeDefaults(registry)
         notifyMeCommand(registry)
         exitKeys(registry)
         pinnedTabKeys(registry, file: file)
@@ -364,6 +365,31 @@ enum KeyBindingsTests {
         registry.shortcutContext = { _ in SharedShortcut.Context(canGroupPickedRows: true, findOpen: false, littleWindowInFront: false) }
         let cardsOff = registry.resolvedAction(for: cmdG)
         expect(cardsOff?.action.id == "findNext" && cardsOff?.bypassesMenuBar == false, "⌘G with cards off stays Find Next")
+    }
+
+    /// Keys the user gave a command run it, not a command listed earlier that has them by default: ⇧⌘↑ set for Next
+    /// Recent Tab ran Add Right Split.
+    @MainActor
+    static func ownKeysBeforeDefaults(_ registry: KeyBindingRegistry) {
+        guard let press = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift, .function, .numericPad],
+                                           timestamp: 0, windowNumber: 0, context: nil, characters: Shortcut.up,
+                                           charactersIgnoringModifiers: Shortcut.up, isARepeat: false, keyCode: 126) else {
+            return expect(false, "set up: ⇧⌘↑ event")
+        }
+        let chord = Shortcut(Shortcut.up, [.command, .shift])
+        defer { for id in ["recentTab", "addRightSplit"] { registry.resetShortcuts(for: id) } }
+        expect(registry.resolvedAction(for: press)?.action.id == "addRightSplit", "⇧⌘↑ is Add Right Split's by default")
+
+        registry.setShortcuts([chord], for: "recentTab")
+        let own = registry.resolvedAction(for: press)
+        expect(own?.action.id == "recentTab", "⇧⌘↑ set for Next Recent Tab runs it")
+        expect(own?.bypassesMenuBar == true, "and skips the menu bar, where Add Right Split comes first")
+
+        registry.setShortcuts([chord, Shortcut("u", [.command, .option])], for: "addRightSplit")
+        expect(registry.resolvedAction(for: press)?.action.id == "recentTab", "a second shortcut for Add Right Split leaves ⇧⌘↑ its default")
+
+        registry.resetShortcuts(for: "recentTab")
+        expect(registry.resolvedAction(for: press)?.action.id == "addRightSplit", "and reset, ⇧⌘↑ is Add Right Split's again")
     }
 
     /// Clear Site Data and Refresh has no key of its own, so it can't clash with a hyper-key setup, and takes
