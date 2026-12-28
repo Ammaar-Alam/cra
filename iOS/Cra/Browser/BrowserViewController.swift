@@ -1553,11 +1553,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     /// The pages a typed word can match, most wanted first: favorites, open tabs from the most
-    /// recent, then archived ones.
+    /// recent, then archived ones, without those swiped away (#2978).
     private func knownSites() -> [MobileSuggestions.Site] {
         let favoriteSites = favorites.value.sites.map { MobileSuggestions.Site(title: $0.title, url: $0.url) }
         let mac = visibleMac.map(MobileSuggestions.macSites(in:)) ?? []
-        return favoriteSites + store.listed.suggestedTabs.map { MobileSuggestions.Site(title: $0.displayTitle, url: $0.url, space: $0.space) } + mac
+        let tabs = store.listed.suggestedTabs.map {
+            MobileSuggestions.Site(title: $0.displayTitle, url: $0.url, space: $0.space, lastUsed: $0.lastActive)
+        }
+        return MobileSuggestions.leavingOut(settings.value.dismissedRecentTabs, from: favoriteSites + tabs + mac)
     }
 
     /// Browse for Me is the search engine and this device can run it.
@@ -1761,6 +1764,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func searchSheet(_ sheet: SearchSheet, didDismissRecentTab row: MobileRecentTabs.Row) {
         settings.update { $0.dismissedRecentTabs = MobileRecentTabs.dismissing(row, at: Date(), from: $0.dismissedRecentTabs) }
         updateRecentTabs()
+    }
+
+    func searchSheet(_ sheet: SearchSheet, didDismissSuggestedPage url: String) {
+        settings.update { $0.dismissedRecentTabs = MobileRecentTabs.dismissing(page: url, at: Date(), from: $0.dismissedRecentTabs) }
+        // The rows under the empty field as well, which show again once the field is cleared.
+        updateRecentTabs()
+        refreshSearchRows()
     }
 
     func searchSheetDidAskForVoice(_ sheet: SearchSheet) {

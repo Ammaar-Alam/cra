@@ -3814,6 +3814,39 @@ struct MobileRecentTabsTests {
                                       dismissed: dismissed, limit: 4).map(\.title) == ["Pin", "Closed"])
     }
 
+    /// A page suggested while typing is swiped away as the rows under the empty field are (#2978): it leaves the typed
+    /// matches however it is listed or spelled, the next match takes its place, and it leaves the empty field's list too.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2978")) func aPageSwipedAwayWhileTypingLeavesTheSuggestions() {
+        let used = Date(timeIntervalSince1970: 50)
+        let sites = [MobileSuggestions.Site(title: "Zebra haul", url: "https://haul.example/"),
+                     MobileSuggestions.Site(title: "Zebra haul", url: "http://www.haul.example/#top", lastUsed: used),
+                     MobileSuggestions.Site(title: "Zebra econ", url: "https://econ.example/", lastUsed: used),
+                     MobileSuggestions.Site(title: "Zebra last", url: "https://last.example/", lastUsed: used)]
+        let titles = { (dismissed: [String: Date]) in
+            MobileSuggestions.rows(typed: "zebra", completions: ["zebra crossing"],
+                                   sites: MobileSuggestions.leavingOut(dismissed, from: sites)).map(\.text)
+        }
+        #expect(titles([:]) == ["zebra", "Zebra haul", "Zebra econ", "zebra crossing"])
+        let dismissed = MobileRecentTabs.dismissing(page: "https://haul.example/", at: Date(timeIntervalSince1970: 100), from: [:])
+        #expect(titles(dismissed) == ["zebra", "Zebra econ", "Zebra last", "zebra crossing"])
+        let closed = [Self.tab("https://haul.example/", "Zebra haul", 50), Self.tab("https://econ.example/", "Zebra econ", 50)]
+        #expect(MobileRecentTabs.rows(open: [], archived: closed, mac: nil, dismissed: dismissed).map(\.title) == ["Zebra econ"])
+    }
+
+    /// It is suggested again once used after the swipe (#2978): a tab of the phone's, or the Mac's, opened on it. That
+    /// brings back a favorite of the same page as well, which keeps no date. A use before the swipe doesn't.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2978")) func aPageSwipedAwayWhileTypingComesBackWhenUsedAgain() {
+        let dismissed = MobileRecentTabs.dismissing(page: "https://a.example/", at: Date(timeIntervalSince1970: 100), from: [:])
+        let favorite = MobileSuggestions.Site(title: "Favorite", url: "https://a.example")
+        let tab = { (date: Double) in MobileSuggestions.Site(title: "Tab", url: "https://www.a.example/", lastUsed: Date(timeIntervalSince1970: date)) }
+        #expect(MobileSuggestions.leavingOut(dismissed, from: [favorite]).isEmpty)
+        #expect(MobileSuggestions.leavingOut(dismissed, from: [favorite, tab(90)]).isEmpty)
+        #expect(MobileSuggestions.leavingOut(dismissed, from: [favorite, tab(90), tab(110)]).map(\.title) == ["Favorite", "Tab", "Tab"])
+        let mac = { (date: Double) in MobileSuggestions.macSites(in: Self.sidebar(pinned: [Self.mac("https://a.example", "Pin", date)])) }
+        #expect(MobileSuggestions.leavingOut(dismissed, from: mac(90)).isEmpty)
+        #expect(MobileSuggestions.leavingOut(dismissed, from: mac(110)).map(\.title) == ["Pin"])
+    }
+
     /// What was swiped away is kept for the newest `maxDismissed` pages only, so the list can't grow without end.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1407")) func onlyTheNewestSwipesAreKept() {
         var dismissed: [String: Date] = [:]

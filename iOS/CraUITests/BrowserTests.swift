@@ -4158,6 +4158,62 @@ final class FavoriteOrderTests: BrowserTestCase {
         XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Inbox"].exists)
     }
 
+    /// A site row that comes up while typing swipes away as the rows under the empty field do (#2978): Remove takes the
+    /// page out of the suggestions and the next match moves up, what was typed and the search rows stay, and the closed
+    /// tab is still in the archive. What was typed itself has no Remove, and a row left open closes as the list changes.
+    // promise: #2978
+    func testASiteSuggestedWhileTypingSwipedLeftLeavesTheSuggestions() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let now = Date()
+        let open = MobileTab(url: Self.page("First"), title: "First", lastActive: now)
+        let closed = [MobileTab(url: "https://haul.invalid/", title: "Zebra haul", lastActive: now.addingTimeInterval(-60)),
+                      MobileTab(url: "https://econ.invalid/", title: "Zebra econ", lastActive: now.addingTimeInterval(-120)),
+                      MobileTab(url: "https://last.invalid/", title: "Zebra last", lastActive: now.addingTimeInterval(-180))]
+        try JSONEncoder().encode(MobileTabsDocument(tabs: [open], selected: open.id, archived: closed))
+            .write(to: data.appendingPathComponent("tabs.json"))
+        try Data(#"{"hasSearched":true}"#.utf8).write(to: data.appendingPathComponent("settings.json"))
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("zebr")
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        let list = app.scrollViews["suggestion-list"]
+        XCTAssertTrue(row(1).staticTexts["Zebra haul"].waitForExistence(timeout: 10), "the newest match follows what was typed")
+        XCTAssertTrue(row(2).staticTexts["Zebra econ"].exists)
+        let delete = app.buttons["favorite-delete"]
+        row(0).swipeLeft()
+        XCTAssertFalse(delete.waitForExistence(timeout: 1), "what was typed has no Remove")
+        row(1).swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 3) && delete.isHittable, "swiped left, the site row shows Remove")
+        XCTAssertEqual(delete.label, "Remove")
+        keep("typed site swiped")
+        delete.tap()
+        XCTAssertTrue(row(1).staticTexts["Zebra econ"].waitForExistence(timeout: 3), "the next match moves up")
+        XCTAssertTrue(row(2).staticTexts["Zebra last"].waitForExistence(timeout: 3), "and one more fills its place")
+        XCTAssertFalse(list.staticTexts["Zebra haul"].exists, "swiped away")
+        XCTAssertEqual(field.value as? String, "zebr", "what was typed stays")
+        // Open under the finger, then the list changes to other pages: Remove must not stand on one never swiped.
+        row(1).swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 3) && delete.isHittable)
+        field.typeText("a l")
+        XCTAssertTrue(row(1).staticTexts["Zebra last"].waitForExistence(timeout: 5))
+        XCTAssertFalse(delete.exists && delete.isHittable, "the open row closed as another page took it")
+        // Typed again, and under the empty field, it stays away; the archive keeps it.
+        app.buttons["search-clear"].tap()
+        XCTAssertTrue(row(0).staticTexts["Zebra econ"].waitForExistence(timeout: 5), "gone from the recent tabs too")
+        XCTAssertFalse(list.staticTexts["Zebra haul"].exists)
+        field.typeText("zebr")
+        XCTAssertTrue(row(1).staticTexts["Zebra econ"].waitForExistence(timeout: 5))
+        XCTAssertFalse(list.staticTexts["Zebra haul"].exists)
+        let saved = try JSONDecoder().decode(MobileTabsDocument.self, from: Data(contentsOf: data.appendingPathComponent("tabs.json")))
+        XCTAssertTrue(saved.archived.contains { $0.url == "https://haul.invalid/" }, "still in the archive")
+    }
+
     /// The phone's own closed tabs under the empty search field swipe away the same way (#1950: the reporter's rows
     /// were pages closed on the phone, where #1407's test swipes the Mac's): Remove takes the row out and the next
     /// closed tab moves up into its place.
