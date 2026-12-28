@@ -567,14 +567,19 @@ import Testing
     }
 
     @Test func mediaPollPausesWhenAppHiddenWindowOccludedOrSidebarHidden() {
-        for appHidden in [false, true] {
-            for windowOccluded in [false, true] {
-                for sidebarVisible in [false, true] {
-                    let expected = appHidden || windowOccluded || !sidebarVisible
-                    #expect(NowPlayingMediaPoll.pauses(appHidden: appHidden, windowOccluded: windowOccluded,
-                                                       sidebarVisible: sidebarVisible) == expected)
-                }
-            }
+        let cases: [(appHidden: Bool, windowOccluded: Bool, sidebarVisible: Bool, pauses: Bool)] = [
+            (false, false, true, false),
+            (false, false, false, true),
+            (false, true, true, true),
+            (false, true, false, true),
+            (true, false, true, true),
+            (true, false, false, true),
+            (true, true, true, true),
+            (true, true, false, true),
+        ]
+        for c in cases {
+            #expect(NowPlayingMediaPoll.pauses(appHidden: c.appHidden, windowOccluded: c.windowOccluded,
+                                               sidebarVisible: c.sidebarVisible) == c.pauses)
         }
     }
 }

@@ -362,7 +362,7 @@ final class SidebarView: NSView {
         didSet { updatePlayerVisibility() }
     }
 
-    var isSidebarOnScreen: Bool { window != nil && superview?.bounds.intersects(frame) == true }
+    private var isSidebarOnScreen: Bool { window != nil && superview?.bounds.intersects(frame) == true }
     var onSidebarVisibilityChange: ((Bool) -> Void)?
     private var lastSidebarOnScreen: Bool?
 
