@@ -399,6 +399,8 @@ extension AppDelegate {
         }
         // Settings ▸ Privacy ▸ Fingerprinting protection on or off, as its switch sets it.
         if let v = dict["fingerprinting"] { store.settings.fingerprintingProtection = v == "on"; return true }
+        // Settings ▸ Privacy ▸ Show the verification code bar on or off, as its switch sets it (#2564).
+        if let v = dict["verificationCodeBar"] { store.settings.showVerificationCodeBar = v == "on"; return true }
         // Settings ▸ Privacy without the pointer (#507): blockLists=<address,…>|none sets the added
         // block lists, blockAds=on|off both offline sources.
         if let url = dict["toggleSiteFilters"], let host = AppSettings.filterHost(url) {

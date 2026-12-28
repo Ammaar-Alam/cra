@@ -491,6 +491,34 @@ extension SettingsArt {
         }
     }
 
+    /// A dialog over the window in the space's own colour, its default button the strongest of it (Discussion #1571).
+    static var dialogsInSpaceColor: some View {
+        let t = ArtTint.mauve
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3) {
+                ArtLines(count: 5, width: 36).padding(.leading, 4).padding(.top, 4)
+            }
+            .at(9, 5)
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(t.theme.blendedToward(.black, 0.72))
+                VStack(alignment: .leading, spacing: 2) {
+                    RoundedRectangle(cornerRadius: 0.8).fill(.white.opacity(0.9)).frame(width: 14, height: 2)
+                    RoundedRectangle(cornerRadius: 0.8).fill(.white.opacity(0.45)).frame(width: 20, height: 1.4)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(4)
+                HStack(spacing: 2) {
+                    RoundedRectangle(cornerRadius: 1.2).fill(t.theme.blendedToward(.black, 0.5)).frame(width: 9, height: 4.5)
+                    RoundedRectangle(cornerRadius: 1.2).fill(t.theme.blendedToward(.black, 0.15)).frame(width: 9, height: 4.5)
+                }
+                .padding(3)
+            }
+            .frame(width: 32, height: 20)
+            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+            .at(26, 17)
+        }
+    }
+
     /// The now-playing card at the bottom of the sidebar in the space's own colour, a selected tab's
     /// white over it, with its play controls (#366).
     static var nowPlayingTint: some View {

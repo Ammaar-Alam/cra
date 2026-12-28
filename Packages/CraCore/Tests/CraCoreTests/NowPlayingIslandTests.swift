@@ -565,4 +565,22 @@ import Testing
         #expect(page.evaluateScript(NowPlayingMedia.seekScript(by: 15, to: nil))?.toString() == "seeked")
         #expect(page.evaluateScript("video.currentTime")?.toDouble() == 56)
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2962"))
+    func mediaPollPausesWhenAppHiddenWindowOccludedOrSidebarHidden() {
+        let cases: [(appHidden: Bool, windowOccluded: Bool, sidebarVisible: Bool, pauses: Bool)] = [
+            (false, false, true, false),
+            (false, false, false, true),
+            (false, true, true, true),
+            (false, true, false, true),
+            (true, false, true, true),
+            (true, false, false, true),
+            (true, true, true, true),
+            (true, true, false, true),
+        ]
+        for c in cases {
+            #expect(NowPlayingMediaPoll.pauses(appHidden: c.appHidden, windowOccluded: c.windowOccluded,
+                                               sidebarVisible: c.sidebarVisible) == c.pauses)
+        }
+    }
 }

@@ -64,6 +64,8 @@
 #                               them, or macOS's own files opened before Chromium starts, leave them: where Chrome's
 #                               --remote-debugging-pipe has to go (#752)
 #   home                        a throwaway home folder (every run downloads into its Downloads, with or without it)
+#   put-file <file> <path>      copied to that path in the data folder at this point of the run, dated now, as someone
+#                               saving it while Cra runs (#2886)
 #   data-symlink                Cra's data folder given as a symbolic link to it (a folder moved to another disk, #906)
 #   crash-report <file>         copied into the throwaway home's Library/Logs/DiagnosticReports
 #                               before launch, as macOS leaves one (needs home)
@@ -169,7 +171,9 @@
 #   helper-framework-gone <suffix>  runs the engine's "Cra Helper (<suffix>)" as a renderer (--type=renderer) while its
 #                               framework's versioned folder has lost its ICU data, as when Cra.app is replaced under
 #                               a helper that is starting (crash-helper-app-replaced); fails unless it exits in 10 s
-#                               without a signal. The scenario runs its own copy of the app, as replace-app does
+#                               without a signal. The scenario runs its own copy of the app, as replace-app does. With
+#                               `folder` at the end the whole folder goes, right after the helper loaded the framework
+#                               (scripts/helper-folder-gone); not for the Aperitif helpers, which load it before main
 #   second-launch <address>     starts Cra's binary again on the scenario's own data folder with <address>, as `open -n --args`
 #                               and a launcher do; fails unless that one ends by itself within 15 s, without an error
 #   app-framework-gone          starts a second Cra from the scenario's copy (a data folder of its own) while the
@@ -221,6 +225,7 @@
 # (Tests/Fixtures/SidePanelTabsExtension) and ${SIDE_PANEL_RULES_EXTENSION_ID}
 # (Tests/Fixtures/SidePanelRulesExtension) and ${DOWNLOAD_EXTENSION_ID}
 # (Tests/Fixtures/DownloadExtension) and ${WEB_STORE_COPY_ID} (Tests/Fixtures/WebStoreCopy) and
+# ${HISTORY_EXTENSION_ID} (Tests/Fixtures/HistoryExtension) and
 # ${TABS_CREATE_EXTENSION_ID} (Tests/Fixtures/TabsCreateExtension) and ${TABS_QUERY_EXTENSION_ID}
 # (Tests/Fixtures/TabsQueryExtension) and ${CAPTURE_EXTENSION_ID} (Tests/Fixtures/CaptureExtension) and
 # ${POPUP_CONTEXT_EXTENSION_ID} (Tests/Fixtures/PopupContextExtension) and ${COMMANDS_EXTENSION_ID}
@@ -245,6 +250,7 @@ SIDE_PANEL_EXTENSION_ID="$(cat "$FIXTURES/SidePanelExtension/ID")"
 SIDE_PANEL_TABS_EXTENSION_ID="$(cat "$FIXTURES/SidePanelTabsExtension/ID")"
 SIDE_PANEL_RULES_EXTENSION_ID="$(cat "$FIXTURES/SidePanelRulesExtension/ID")"
 DOWNLOAD_EXTENSION_ID="$(cat "$FIXTURES/DownloadExtension/ID")"
+HISTORY_EXTENSION_ID="$(cat "$FIXTURES/HistoryExtension/ID")"
 WEB_STORE_COPY_ID="$(cat "$FIXTURES/WebStoreCopy/ID")"
 # A Chrome Web Store extension's folder copy, as Cra imports one (#660).
 STORE_COPY_EXTENSION_ID="$(cat "$FIXTURES/StoreCopyExtension/ID")"
@@ -700,7 +706,7 @@ WS_SERVER=$!
 disown "$WS_SERVER"
 for _ in $(seq 1 250); do WS_PORT=$(head -1 "$OUT/ws.log"); [ -n "$WS_PORT" ] && break; sleep 0.02; done
 WS="ws://127.0.0.1:${WS_PORT:?WebSocket server did not start}"
-expand() { local s="$1"; s="${s//\$\{DATA\}/$DATA}"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{WATCHED\}/$WATCHED}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{IDN\}/$IDN}"; s="${s//\$\{IDN_UNICODE\}/$IDN_UNICODE}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_RULES_EXTENSION_ID\}/$SIDE_PANEL_RULES_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; s="${s//\$\{POPUP_ALERT_EXTENSION_ID\}/$POPUP_ALERT_EXTENSION_ID}"; s="${s//\$\{UNLOCK_POPUP_EXTENSION_ID\}/$UNLOCK_POPUP_EXTENSION_ID}"; s="${s//\$\{SLOW_POPUP_EXTENSION_ID\}/$SLOW_POPUP_EXTENSION_ID}"; s="${s//\$\{POPUP_LAYOUT_EXTENSION_ID\}/$POPUP_LAYOUT_EXTENSION_ID}"; printf '%s' "$s"; }
+expand() { local s="$1"; s="${s//\$\{DATA\}/$DATA}"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{WATCHED\}/$WATCHED}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{IDN\}/$IDN}"; s="${s//\$\{IDN_UNICODE\}/$IDN_UNICODE}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_RULES_EXTENSION_ID\}/$SIDE_PANEL_RULES_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{HISTORY_EXTENSION_ID\}/$HISTORY_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; s="${s//\$\{POPUP_ALERT_EXTENSION_ID\}/$POPUP_ALERT_EXTENSION_ID}"; s="${s//\$\{UNLOCK_POPUP_EXTENSION_ID\}/$UNLOCK_POPUP_EXTENSION_ID}"; s="${s//\$\{SLOW_POPUP_EXTENSION_ID\}/$SLOW_POPUP_EXTENSION_ID}"; s="${s//\$\{POPUP_LAYOUT_EXTENSION_ID\}/$POPUP_LAYOUT_EXTENSION_ID}"; printf '%s' "$s"; }
 # AppKit asks "reopen windows?" after a test copy was killed, and that modal blocks every command;
 # Cra restores its own windows from windows.json, so AppKit's restoration is off.
 app_args=(-ApplePersistenceIgnoreState YES)
@@ -924,6 +930,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
     reject-log)
       shift; re="$*"
       ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log" 2>/dev/null || problem "a log line matching: $re" ;;
+    put-file) mkdir -p "$(dirname "$DATA/$3")" && cp "$(expand "$2")" "$DATA/$3" || problem "could not write $3" ;;
     expect-file)
       file="$2"; shift 2; re="$*"; found=""
       for _ in $(seq 1 150); do
@@ -1254,18 +1261,33 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         [ "$hs" -eq 0 ] || problem "the second launch exited $hs"
       fi ;;
     helper-framework-gone)
-      helper="Cra Helper (${line#helper-framework-gone })"
+      suffix="${line#helper-framework-gone }"; whole=
+      case "$suffix" in *" folder") suffix="${suffix% folder}"; whole=1 ;; esac
+      helper="Cra Helper ($suffix)"
       version="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current"
       exe="$version/Helpers/$helper.app/Contents/MacOS/$helper"
       icu="$version/Resources/icudtl.dat"
+      if [ -n "$whole" ]; then
+        helper gone.dylib gone-build.log "$ROOT/scripts/helper-folder-gone/gone.c" clang -dynamiclib -arch arm64 -arch x86_64
+        # The path without the Current link: that is what goes.
+        version="$(cd "$version" && pwd -P)"; exe="$version/Helpers/$helper.app/Contents/MacOS/$helper"
+      fi
       if [ ! -x "$exe" ] || [ ! -f "$icu" ]; then problem "no $helper or ICU data in the engine"
+      elif [ -n "$whole" ] && [ ! -f "$OUT/gone.dylib" ]; then problem "gone.dylib did not build (gone-build.log)"
       else
-        mv "$icu" "$icu.gone"
-        "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+        if [ -n "$whole" ]; then
+          CRA_TEST_GONE_FROM="$version" CRA_TEST_GONE_TO="$version.gone" DYLD_INSERT_LIBRARIES="$OUT/gone.dylib" \
+            "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+        else
+          mv "$icu" "$icu.gone"
+          "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+        fi
         for _ in $(seq 1 50); do kill -0 "$hp" 2>/dev/null || break; sleep 0.2; done
         if kill -0 "$hp" 2>/dev/null; then kill -9 "$hp" 2>/dev/null; wait "$hp" 2>/dev/null; hs=-1; else wait "$hp"; hs=$?; fi
-        mv "$icu.gone" "$icu"
-        echo "  $helper with its framework gone: exit $hs"
+        if [ -z "$whole" ]; then mv "$icu.gone" "$icu"
+        elif [ -d "$version.gone" ]; then mv "$version.gone" "$version"
+        else problem "$helper kept its folder (gone.dylib not loaded: a hardened build?)"; fi
+        echo "  $helper with its framework ${whole:+folder }gone: exit $hs"
         if [ "$hs" -lt 0 ]; then problem "$helper with its framework gone still runs after 10 s"
         elif [ "$hs" -gt 128 ]; then problem "$helper with its framework gone ended on signal $((hs - 128))"
         fi

@@ -82,6 +82,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     static let documentReplaced = Notification.Name("CraSidebarDocumentReplaced")
     struct Settings {
         var autoPictureInPicture = false
+        var autoPictureInPictureOnMinimize = true
         /// Hosts whose Site Control Center switch turned automatic Picture in Picture off.
         var autoPictureInPictureOff: Set<String> = []
         func allowsAutoPictureInPicture(url: String) -> Bool {
@@ -248,7 +249,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     /// The titles a page set while it loaded or just after, by the visit they went to (HistoryTitle, PR #1029).
     var retitled: [(url: String, title: String)] = []
     func retitleVisit(url: String, title: String) { retitled.append((url, title)) }
-    func clearHistory(_ range: BrowsingDataClear.Range) {}
+    func clearHistory(_ range: BrowsingDataClear.Range, profilePath: String?) {}
     func forgetPagesDeletedInHistory(_ urls: [String], profilePath: String?) {}
     /// The tabs selected, in order (Picture in Picture's Back to Tab selects; Minimize doesn't),
     /// and the space each selection asked for (#843).

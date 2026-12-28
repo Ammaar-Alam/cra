@@ -390,9 +390,19 @@ final class SuggestionEngine {
         let openURLs: Set<String>
     }
 
+    /// Only the fields the bar scores or shows. Keep the page itself and its history out of the
+    /// index so that typing a letter doesn't unpack a full sidebar item for every archived tab.
+    private struct ArchivedTab {
+        let id: UUID
+        let archivedAt: Date
+        let title: String
+        let url: String
+        let faviconKey: String?
+    }
+
     private struct ArchiveSlice {
         let stamp: ArchiveStamp
-        let rows: [(ArchivedItem, Searchable)]
+        let rows: [(ArchivedTab, Searchable)]
     }
 
     private struct HistorySlice {
@@ -477,7 +487,7 @@ final class SuggestionEngine {
         let archiveStamp: ArchiveStamp?
         let historyStamp: HistoryStamp?
         var tabWork: (stamp: TabStamp, items: [SidebarItem])?
-        var archiveWork: (stamp: ArchiveStamp, items: [ArchivedItem])?
+        var archiveWork: (stamp: ArchiveStamp, items: [ArchivedTab])?
         var historyWork: (stamp: HistoryStamp, items: [HistoryEntry])?
         var tabKeys: [Searchable]?
         var archiveKeys: [Searchable]?
@@ -540,7 +550,7 @@ final class SuggestionEngine {
     /// Raw rows captured on the main actor for any stale slice that needs key generation.
     private struct PendingSliceWork {
         var tab: (stamp: TabStamp, items: [SidebarItem], text: [(title: String, url: String)])?
-        var archive: (stamp: ArchiveStamp, items: [ArchivedItem], text: [(title: String, url: String)])?
+        var archive: (stamp: ArchiveStamp, items: [ArchivedTab], text: [(title: String, url: String)])?
         var history: (stamp: HistoryStamp, items: [HistoryEntry], text: [(title: String, url: String)])?
 
         var isEmpty: Bool { tab == nil && archive == nil && history == nil }
@@ -554,8 +564,12 @@ final class SuggestionEngine {
             work.tab = (stamps.tab, tabs, tabs.map { ($0.displayTitle, $0.tab!.url) })
         }
         if archiveSlice?.stamp != stamps.archive {
-            let archive = Array(store.shownArchive.filter { $0.item.tab != nil && suggests($0, on: profile) })
-            work.archive = (stamps.archive, archive, archive.map { ($0.item.displayTitle, $0.item.tab!.url) })
+            let archive = store.shownArchive.compactMap { entry -> ArchivedTab? in
+                guard let tab = entry.item.tab, suggests(entry, on: profile) else { return nil }
+                return ArchivedTab(id: entry.id, archivedAt: entry.archivedAt, title: entry.item.displayTitle,
+                                   url: tab.url, faviconKey: tab.faviconKey)
+            }
+            work.archive = (stamps.archive, archive, archive.map { ($0.title, $0.url) })
         }
         if historySlice?.stamp != stamps.history {
             let history = store.history.values.filter { CommandBarProfileScope.suggests($0, on: profile) }
@@ -568,7 +582,7 @@ final class SuggestionEngine {
         TabSlice(stamp: stamp, rows: Array(zip(items, keys)), openURLs: Set(items.compactMap { $0.tab?.url }))
     }
 
-    private static func makeArchiveSlice(_ stamp: ArchiveStamp, items: [ArchivedItem], keys: [Searchable]) -> ArchiveSlice {
+    private static func makeArchiveSlice(_ stamp: ArchiveStamp, items: [ArchivedTab], keys: [Searchable]) -> ArchiveSlice {
         ArchiveSlice(stamp: stamp, rows: Array(zip(items, keys)))
     }
 
@@ -981,22 +995,20 @@ final class SuggestionEngine {
         let firstChar = q.count == 1
         var bestCompletion: (index: Int, score: Double, loose: Bool)?
         func visit(_ n: Int) {
-            let text = Self.score(query, rows[n].1, url: rows[n].0.item.tab?.url ?? "")
+            let (entry, key) = rows[n]
+            let text = Self.score(query, key, url: entry.url)
             guard text > 0 else { return }
             if recordHits { hits.append(n) }
             var score = text * 0.85
             if score < 30 { return }
-            let entry = rows[n].0
-            guard let t = entry.item.tab else { return }
-            let key = rows[n].1
             score += recencyBoost(entry.archivedAt) * 0.5
-            if t.url == learned { score += 150 }
+            if entry.url == learned { score += 150 }
             let loose = text < Self.looseBelow
             top.consider(score: score, key: {
                 guard !key.host.isEmpty else { return "arch:\(entry.id)" }
-                if let cached = comparableCache[t.url] { return cached }
-                let value = CommandBarDedupe.comparableURL(t.url)
-                comparableCache[t.url] = value
+                if let cached = comparableCache[entry.url] { return cached }
+                let value = CommandBarDedupe.comparableURL(entry.url)
+                comparableCache[entry.url] = value
                 return value
             }) { (n, score, loose) }
             if canComplete, score >= 90, Self.hostCompletes(q, key: key, firstCharacter: firstChar) {
@@ -1014,11 +1026,10 @@ final class SuggestionEngine {
         if let bestCompletion, !selected.contains(where: { $0.index == bestCompletion.index }) {
             selected.append(bestCompletion)
         }
-        let out = selected.compactMap { row -> Suggestion? in
+        let out = selected.map { row in
             let entry = rows[row.index].0
-            guard let t = entry.item.tab else { return nil }
-            return Suggestion(id: "arch:\(entry.id)", kind: .archived(entry.id), title: entry.item.displayTitle, subtitle: "",
-                              url: t.url, faviconKey: t.faviconKey, symbol: nil, trailing: L10n.tr("Restore"), score: row.score,
+            return Suggestion(id: "arch:\(entry.id)", kind: .archived(entry.id), title: entry.title, subtitle: "",
+                              url: entry.url, faviconKey: entry.faviconKey, symbol: nil, trailing: L10n.tr("Restore"), score: row.score,
                               loose: row.loose)
         }
         return (out, hits)

@@ -24,6 +24,7 @@ enum CommandBarIndexTests {
         prepareIndexCoalescesAndEvictDropsCache()
         cachedHistoryURLSetAndTopKNarrowing()
         localResultCacheAvoidsRescanOnAsyncCallbacks()
+        archivedTabKeepsItsDisplayTitleAndAddress()
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
         scopeHintReflectsSpaceTriggerSetting()
@@ -303,6 +304,25 @@ enum CommandBarIndexTests {
     }
 
     @MainActor
+    private static func archivedTabKeepsItsDisplayTitleAndAddress() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let url = "https://archived-index.example/a/long/path"
+        let tab = store.createTab(url: url, title: "Original", customTitle: "Équipe – Atelier", select: false)
+        store.setFaviconKey(tab.id, "archived-icon")
+        store.archiveTab(tab.id, reason: .manual)
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        defer { engine.endSession(); withExtendedLifetime(bindings) {} }
+        for query in ["a", "at", "atelier", "équipe", "https://archived-index.example/a/long"] {
+            let rows = engine.suggestions(for: query, mode: .newTab, currentTabID: nil).items
+            let row = rows.first { $0.kind == .archived(tab.id) }
+            check(row?.title == "Équipe – Atelier" && row?.url == url && row?.faviconKey == "archived-icon",
+                  "the archived result keeps its custom title, full URL and icon for \(query)")
+        }
+    }
+
+    @MainActor
     private static func deleteArchivedTabAndQuickActions() {
         let store = AppComposition(clock: ManualScheduler()).store
         let bindings = KeyBindingRegistry()
@@ -522,7 +542,8 @@ enum CommandBarIndexTests {
         check(!opens() && store.isAddress(typed, profile: work), "entered in another profile, it opens only there")
         store.recordTyped(url: "http://" + typed, profile: store.profileID(space: home))
         check(opens() && engine.isAddress(typed), "entered in this profile, it opens")
-        store.clearHistory(.allTime)
+        store.clearHistory(.allTime, profilePath: nil)
+        store.clearHistory(.allTime, profilePath: store.profilePath(profile: work))
         check(!opens() && !store.isAddress(typed, profile: work), "clearing history forgets the host")
         engine.endSession()
         withExtendedLifetime(bindings) {}

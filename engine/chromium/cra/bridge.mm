@@ -1660,7 +1660,13 @@ class PageHost : public TabStripModelObserver {
     }
     // Only a page that opened in front: a background one (an extension's tabs.create with active: false) leaves
     // Chrome's active tab on the page the user is on, which extensions read.
+    base::WeakPtr<content::WebContents> active;
     if (!background) {
+      if (content::WebContents* front = browser_->GetTabStripModel()->GetActiveWebContents(); front && front != page.get()) {
+        active = front->GetWeakPtr();
+      } else if (opener) {
+        active = opener;
+      }
       KeepPlaceholderActive();
     }
     // A page's own pop-up has no visible address yet (renderer-initiated): the one it was opened for.
@@ -1706,6 +1712,15 @@ class PageHost : public TabStripModelObserver {
     if (!host) {
       // Not Cra's to show (blocked, or no page of Cra's opened it): it goes.
       chrome::CloseWebContents(browser_, page.get(), false);
+      // The page that was active is again, unless the app put another one in front: the blank page stayed active, so
+      // extensions saw it as the tab in use and Chrome's own pages found no tab behind them (crash-new-tab-page-customize).
+      if (active && placeholder_ && browser_) {
+        TabStripModel* tabs = browser_->GetTabStripModel();
+        int index = tabs->GetIndexOfWebContents(active.get());
+        if (index != TabStripModel::kNoTab && tabs->GetActiveWebContents() == placeholder_.get()) {
+          tabs->ActivateTabAt(index);
+        }
+      }
       return;
     }
     [host adoptContents:page.get()];
@@ -6707,6 +6722,11 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   return cra::DeleteHistoryURL(profile, url);
 }
++ (void)setHistoryDeletionHandler:(void (^)(NSString*, BOOL, NSDate*, NSDate*, NSArray<NSString*>*, NSArray<NSString*>*))handler {
+  [self whenReady:^{
+    cra::WatchHistoryDeletions(handler);
+  }];
+}
 + (void)setGraphicsFallbackHandler:(void (^)(void))handler {
   [self whenReady:^{
     cra::WatchGraphicsFallback(handler);
@@ -6920,6 +6940,34 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                       base::BindOnce(^(std::string error) {
                         done(error.empty() ? nil : base::SysUTF8ToNSString(error));
                       }));
+}
++ (void)reloadUnpackedExtensionAtPath:(NSString*)path
+                          commandLine:(BOOL)commandLine
+                          profilePath:(NSString*)profilePath
+                           completion:(void (^)(NSString* extensionID, NSString* error))completion {
+  void (^done)(NSString*, NSString*) = [completion copy];
+  if (!path.length) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done(nil, @"needs an extension folder path");
+    });
+    return;
+  }
+  Profile* profile = [self loadedProfile:profilePath];
+  if (!profile) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done(nil, @"the profile isn't loaded");
+    });
+    return;
+  }
+  cra::ReloadUnpackedExtension(
+      profile, base::FilePath(path.fileSystemRepresentation), commandLine,
+      base::BindOnce(^(std::string extension_id, std::string error) {
+        NSString* id = extension_id.empty() ? nil : base::SysUTF8ToNSString(extension_id);
+        NSString* err = error.empty() ? nil : base::SysUTF8ToNSString(error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+          done(id, err);
+        });
+      }));
 }
 + (BOOL)uninstallExtension:(NSString*)extensionID profilePath:(NSString*)profilePath {
   Profile* profile = [self loadedProfile:profilePath];

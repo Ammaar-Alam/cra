@@ -2,8 +2,8 @@
 # draws a see-through window's shadow itself on macOS 26 (#1068), and that shadow had no such line, so the window's edge
 # melted into a dark window or desktop behind it, where Arc's (and every other Mac app's) shows a 1 pt hairline. The line
 # goes where the system's shadow brings its own (macOS 27) and where there is no edge to draw (full screen), comes back
-# with the drawn shadow, and stays in power saving mode, which drops the shadow but not the edge. An opaque window (the
-# default theme here, or one not in use, window-opaque-when-flat) is on the system's shadow, which draws the line itself.
+# with the drawn shadow. An opaque window (the default theme here, one not in use, window-opaque-when-flat, or any in
+# power saving mode, #2955) is on the system's shadow, which draws the line itself.
 # lift is the line as the window server composites the window: how much lighter its outermost pixel is than 4 pt in.
 # It plays macOS 26 on every Mac: on 27 the line is half as bright, too little to check lift (#2673, window-rim-macos27).
 # promise: #1881
@@ -34,7 +34,7 @@ expect-log window rim back: drawn=true white=0\.\d\d width=\d\.\d radius=1\d fil
 cra://debug?powerSaving=1
 wait 1
 cra://debug?windowRim=saving
-expect-log window rim saving: drawn=true white=0\.\d\d width=\d\.\d radius=1\d fills=true top=true lift=([89]|[1-9]\d)$
+expect-log window rim saving: drawn=false lift=(-\d+|[0-4])$
 cra://debug?powerSaving=0
 wait 1
 reject-log fault:

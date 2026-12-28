@@ -45,7 +45,8 @@ final class ShellView: NSView {
     /// System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency (or Increase contrast):
     /// AppKit's materials, and Arc's sidebar, go opaque. The backdrop layer path follows (GitHub #156).
     private var reduceTransparency = ReduceTransparency.shared.isOn
-    var usesBackdropLayer: Bool { (solidBackdrop || vibrantLight || vibrantDark) && backdropLayer != nil }
+    /// The flat look needs no capture, so it is drawn on the material path too (#2955).
+    var usesBackdropLayer: Bool { (solidBackdrop || vibrantLight || vibrantDark) && (backdropLayer != nil || reduceTransparency) }
     /// Lifts the dark blur toward Arc's mid-grey base before the gradient goes on.
     let vibrancyLift = NSView()
     let backgroundHost: NSView
@@ -432,6 +433,8 @@ final class ShellView: NSView {
     }
 
     private var swipedBackdrop: SidebarBackdrop?
+    /// A Space swipe draws the backdrop, and the window counts as see-through until it lands (WindowOpacity).
+    var isSwipingBackdrop: Bool { swipedBackdrop != nil }
     private var backdropSettle: DispatchWorkItem?
     private var spaceWindowBackground: NSColor?
     private static let backdropSettleKey = "spaceBackdropSettle"

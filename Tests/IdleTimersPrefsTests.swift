@@ -225,6 +225,7 @@ enum IdleTimersPrefsTests {
         await testCoalescedRefreshAbortAndForceEdgeCases()
         await testSoftwareUpdaterBundleCheckTimerLifecycle()
         testSoftwareUpdaterPrepareLaunchFlags()
+        testUpdateIsNotedAsCraStarts()
         testAutomaticRestartWaitsForPagesAndDownloads()
         testTranslatedSitePromptsResetCoversContainers()
         print("Idle timers and prefs: \(checks) checks passed")
@@ -1034,6 +1035,25 @@ enum IdleTimersPrefsTests {
         unsetenv("CRA_TEST_AUTO_UPDATE_LAUNCH")
         updater.prepareLaunchFlags()
         expect(updater.launchedByAutoUpdate, "prepareLaunchFlags is idempotent on repeated calls")
+    }
+
+    // promise: #2943
+    /// The version Cra updated to is noted for the home page's What's New line as Cra starts, in place of an older one,
+    /// and stays noted once the "Cra updated!" card is closed: no home page has to show in between.
+    @MainActor
+    private static func testUpdateIsNotedAsCraStarts() {
+        let app = AppDelegate(clock: ManualScheduler())
+        app.store.settings.homePage.noteUpdate(to: "1.0.2")
+        let updater = SoftwareUpdater()
+        updater.start(app: app)
+        expect(app.store.settings.homePage.whatsNewVersion == "1.0.2", "a launch that isn't an update notes nothing")
+        let updated = SoftwareUpdater()
+        updated.debugUpdated("1.0.3")
+        expect(app.store.settings.homePage.whatsNewVersion == "1.0.2", "nothing is noted before Cra starts")
+        updated.start(app: app)
+        expect(app.store.settings.homePage.whatsNewVersion == "1.0.3", "the update is noted as Cra starts (#2943)")
+        updated.dismissBanner()
+        expect(updated.updatedTo == nil && app.store.settings.homePage.whatsNewVersion == "1.0.3", "and stays when its card is closed")
     }
 
     // promise: #2909

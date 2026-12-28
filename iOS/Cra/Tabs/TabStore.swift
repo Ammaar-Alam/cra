@@ -9,6 +9,7 @@ final class TabStore {
     private let fileURL: URL
     private let files: PageFiles
     private var pages: [UUID: WebPage] = [:]
+    private var openers = MobilePopupOpeners()
     private var snapshots: [UUID: UIImage] = [:]
     /// Locked tabs' pictures, blurred, while they are locked.
     private var blurred: [UUID: UIImage] = [:]
@@ -109,19 +110,13 @@ final class TabStore {
     /// The card the tab row opens focused on: the one to the left of the page on screen.
     var switcherFocus: MobileTab? { document.switcherFocus }
 
-    /// The open tab that opened `id`, through openers that have closed since.
-    private func liveOpener(of id: UUID) -> WebPage? {
-        var opener = pages[id]?.opener
-        while let page = opener, !document.tabs.contains(where: { $0.id == page.tabID }) { opener = page.opener }
-        return opener
-    }
-
     func close(_ id: UUID) {
         let wasSelected = document.selected == id
-        let opener = liveOpener(of: id)
-        document.close(id, returningTo: opener?.tabID)
+        let opener = openers[id]
+        document.close(id, returningTo: opener)
         // Back on its opener, whose archive clock restarts as when it is picked.
-        if wasSelected, let opener, document.selected == opener.tabID { document.select(opener.tabID, now: now()) }
+        if wasSelected, let opener, document.selected == opener { document.select(opener, now: now()) }
+        openers.closed(id)
         pages[id] = nil
         removeFiles([id])
         changed()
@@ -133,11 +128,12 @@ final class TabStore {
     /// `showingLeft`: the tab to its left in the row comes on screen, as closing it by a swipe back does.
     func archive(_ id: UUID, showingLeft: Bool = false) {
         let wasSelected = document.selected == id
-        let opener = liveOpener(of: id)
-        document.archive(id, returningTo: opener?.tabID, showingLeft: showingLeft)
+        let opener = openers[id]
+        document.archive(id, returningTo: opener, showingLeft: showingLeft)
         // Back on its opener, whose archive clock restarts as when it is picked.
-        if wasSelected, let opener, document.selected == opener.tabID { document.select(opener.tabID, now: now()) }
+        if wasSelected, let opener, document.selected == opener { document.select(opener, now: now()) }
         if let page = pages[id] { saveHistory(of: page) }
+        openers.closed(id)
         pages[id] = nil
         discardSnapshots(id)
         changed()
@@ -147,7 +143,7 @@ final class TabStore {
     /// coming out of the tab button before it lets go.
     func tabShownAfterArchiving(_ id: UUID, showingLeft: Bool = false) -> MobileTab? {
         var after = document
-        after.archive(id, returningTo: liveOpener(of: id)?.tabID, showingLeft: showingLeft)
+        after.archive(id, returningTo: openers[id], showingLeft: showingLeft)
         return after.selectedTab
     }
 
@@ -210,6 +206,7 @@ final class TabStore {
         }
         for id in before.subtracting(document.tabs.map(\.id)) {
             if let page = pages[id] { saveHistory(of: page) }
+            openers.closed(id)
             pages[id] = nil
             discardSnapshots(id)
         }
@@ -231,6 +228,7 @@ final class TabStore {
                             space: origin.space)
         let page = WebPage(tab: tab, configuration: configuration, opener: source)
         pages[tab.id] = page
+        openers.opened(tab.id, from: source.tabID)
         document.open(tab)
         changed()
         return page

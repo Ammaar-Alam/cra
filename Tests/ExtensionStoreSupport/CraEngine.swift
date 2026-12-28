@@ -31,11 +31,31 @@ import Foundation
     }
     /// Packages handed over (#2521): the file, the extension and the profile's key.
     public static var packages: [(file: String, id: String, profile: String)] = []
+    public static var heldPackages: [(profile: String, finish: (String?) -> Void)]?
     @objc(installPackage:extension:manifest:profilePath:completion:)
     public static func installPackage(_ file: String, extension id: String, manifest: String, profilePath: String?,
                                       completion: @escaping (String?) -> Void) {
+        if heldPackages != nil {
+            heldPackages?.append((profileFolder(profilePath ?? "Default"), completion))
+            return
+        }
         packages.append((file, id, profilePath ?? "Default"))
         completion(nil)
+    }
+    /// Unpacked reloads asked for: path, commandLine flag, and profile key.
+    public static var unpackedReloads: [(path: String, commandLine: Bool, profile: String)] = []
+    public static var unpackedReloadHandler: ((_ path: String, _ commandLine: Bool, _ profile: String) -> (String?, String?))?
+    @objc(reloadUnpackedExtensionAtPath:commandLine:profilePath:completion:)
+    public static func reloadUnpackedExtension(atPath path: String, commandLine: Bool, profilePath: String?,
+                                               completion: @escaping (String?, String?) -> Void) {
+        let key = profilePath ?? "Default"
+        unpackedReloads.append((path, commandLine, key))
+        if let handler = unpackedReloadHandler {
+            let result = handler(path, commandLine, key)
+            completion(result.0, result.1)
+        } else {
+            completion("reloaded-id", nil)
+        }
     }
     @objc public static func uninstallExtension(_ id: String, profilePath: String?) -> Bool {
         let key = profilePath ?? "Default"

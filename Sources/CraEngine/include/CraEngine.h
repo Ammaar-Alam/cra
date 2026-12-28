@@ -899,6 +899,15 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
            profilePath:(nullable NSString *)profilePath
             completion:(void (^)(NSString * _Nullable error))completion
     NS_SWIFT_NAME(installPackage(_:extension:manifest:profilePath:completion:));
+/// Loads or reloads an unpacked extension at `path` in a loaded profile (nil profilePath is Default) without
+/// unloading the running version first: when manifest.json or its resources fail to load, the running extension stays
+/// intact and `completion` gets the error on the main queue. `commandLine` keeps ManifestLocation::kCommandLine for
+/// Cra's own copies in Extensions/; NO loads as kUnpacked (chrome://extensions "Load unpacked"). Doesn't load the profile.
++ (void)reloadUnpackedExtensionAtPath:(NSString *)path
+                          commandLine:(BOOL)commandLine
+                          profilePath:(nullable NSString *)profilePath
+                           completion:(void (^)(NSString * _Nullable extensionID, NSString * _Nullable error))completion
+    NS_SWIFT_NAME(reloadUnpackedExtension(atPath:commandLine:profilePath:completion:));
 /// Uninstalls an extension from a loaded profile (nil profilePath is Default) with its data, as chrome://extensions'
 /// Remove does, without asking. NO when the profile hasn't loaded (this doesn't load it), the extension isn't there,
 /// or a policy keeps it: take it out of setManagedExtensionIDs first.
@@ -943,6 +952,14 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Called on the main queue once Chromium has deleted some of a loaded profile's history and written it: on Chrome's
+/// pages, or for an extension's chrome.history (GitHub #2934). Not for deleteHistoryURL:, whose page Cra forgets itself, nor
+/// for what Chromium drops for its age or of other devices' visits. `timed`: a time was cleared, from `begin` to `end` (its
+/// end left out; nil for no limit on that side), for the pages in `only` (nil for every page). `deleted`: the pages it has
+/// nothing left of; none when all of the history went. nil profilePath is Default. Not in an engine built before it: ask
+/// respondsToSelector: first.
++ (void)setHistoryDeletionHandler:(void (^)(NSString * _Nullable profilePath, BOOL timed, NSDate * _Nullable begin, NSDate * _Nullable end,
+                                            NSArray<NSString *> * _Nullable only, NSArray<NSString *> *deleted))handler;
 /// Cra's sidebar in the profile's Chrome bookmarks (nil profilePath is Default; SidebarBookmarks in CraCore), so
 /// chrome://bookmarks lists its spaces, folders and pinned tabs and its Export writes them: `folders` is
 /// SidebarBookmarks.plist's tree, kept in the profile's bookmarks bar ahead of bookmarks made in Chrome, which stay as

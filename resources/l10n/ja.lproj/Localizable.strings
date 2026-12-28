@@ -789,6 +789,8 @@
 "Site searches, like YouTube’s, take the site’s color." = "YouTubeなどのサイト内検索で、サイトの色を使います。";
 "Past searches in site search" = "サイト内検索に過去の検索を表示";
 "List what you searched for on the site before." = "そのサイトで以前に検索した言葉を表示します。";
+"Dialogs in the space’s color" = "ダイアログをスペースの色にする";
+"Dialogs and permission cards take your space’s color." = "ダイアログと、許可を求めるカードがスペースの色になります。";
 "Liquid Glass command bar" = "コマンドバーをLiquid Glassで表示";
 "The command bar is drawn in Liquid Glass. macOS 26 or later." = "コマンドバーがガラス風になります。macOS 26以降。";
 "Recent tabs" = "最近使ったタブ";
@@ -891,6 +893,7 @@
 "Drag it past the left or right edge. Click the strip to bring it back." = "画面の左端か右端の外へドラッグすると、細い帯を残して隠れます。帯をクリックすると元に戻ります。";
 "Enable Picture in Picture when you leave a video tab" = "動画のタブを離れたらピクチャインピクチャを有効にする";
 "Also when you switch to another space" = "別のスペースに切り替えたときも有効にする";
+"Also when you minimize the window" = "ウインドウをしまったときも有効にする";
 
 /* Settings ▸ Tabs & Links: websites that open links, and sites installed as apps */
 "Sites you let open email and other links, instead of an app on your Mac." = "Macのアプリの代わりに、メールなどのリンクを開くことを許可したサイトです。";
@@ -1614,7 +1617,7 @@
 "Tabs playing sound, recording or holding text you typed stay in memory." = "音が出ているタブ、録音や録画をしているタブ、入力した文字が残っているタブは、メモリに残ります。";
 "Power" = "電源";
 "Power saving mode" = "省電力モード";
-"Windows drop their shadow to save power, like Arc’s Battery Saver." = "ウインドウの影をなくして消費電力を抑えます。Arcのバッテリーセーバーと同じような機能です。";
+"Windows are drawn flat, without blur, to save power." = "ウインドウの透過とぼかしをなくして消費電力を抑えます。";
 "At 20%% battery" = "バッテリー残量20%%以下";
 "On battery" = "バッテリー使用中";
 
@@ -1797,8 +1800,8 @@
 "CleanBrowsing (Family Filter)" = "CleanBrowsing（ファミリーフィルター）";
 "DNS4EU (Protective)" = "DNS4EU（保護）";
 
-/* Settings ▸ Privacy: passkeys, translation and data */
-"Passkeys" = "パスキー";
+/* Settings ▸ Privacy: passkeys, verification codes, translation and data */
+"Passkeys and verification codes" = "パスキーと確認コード";
 "Passkeys saved on this Mac" = "このMacに保存されたパスキー";
 "Allow Cra to Use Passkeys…" = "Craにパスキーの使用を許可…";
 "Open System Settings" = "システム設定を開く";
@@ -1807,6 +1810,8 @@
 "Let websites use the passkeys saved on this Mac." = "このMacに保存されたパスキーを、ウェブサイトで使えるようにします。";
 "Websites can use the passkeys saved on this Mac." = "このMacに保存されたパスキーを、ウェブサイトで使えます。";
 "Allow Cra in Privacy & Security ▸ Passkeys Access for Web Browsers." = "“プライバシーとセキュリティ” ▸ “ウェブブラウザのパスキーへのアクセス”で、Craを許可してください。";
+"Show the verification code bar" = "確認コードのバーを表示";
+"Offers to fill a code when you click into a code field." = "確認コードの入力欄をクリックしたときに、自動入力を提案します。";
 "Translation" = "翻訳";
 "Translate with Google" = "Googleで翻訳";
 "Faster, but sends the page’s text to Google." = "翻訳が速くなりますが、ページの文章がGoogleに送信されます。";
@@ -2012,6 +2017,30 @@
 "Side panels" = "サイドパネル";
 "Show the side panel’s name above its page" = "サイドパネルの名前をページの上に表示";
 "The side panel’s name sits above its page, as in Dia." = "Diaのように、サイドパネルのページの上に名前を表示します。";
+
+/* Settings ▸ Extensions: an unpacked extension that reloads when its files change. "Watching %@" names its folder */
+"Auto-reload" = "自動再読み込み";
+"Auto-reload %@" = "“%@”の自動再読み込み";
+"Reload automatically when source files change" = "ソースファイルが変更されたら自動的に再読み込み";
+"Watching %@" = "“%@”の変更を監視中";
+"Watching for changes" = "変更を監視中";
+"Reloading…" = "再読み込み中…";
+"Reloaded" = "再読み込みしました";
+/* %@ is why it didn't reload: one of the texts below, or what macOS or Chromium says */
+"Kept the last version: %@" = "以前のバージョンを使用中: %@";
+"This engine version does not support live unpacked reloads." = "このバージョンのエンジンは、パッケージ化されていない拡張機能の自動再読み込みに対応していません。";
+"Could not watch this folder. Check folder access and try again." = "このフォルダーの変更を監視できませんでした。フォルダーのアクセス権を確認してから、もう一度試してください。";
+"The extension was removed." = "拡張機能が削除されました。";
+"The source folder is no longer available." = "ソースフォルダーが見つからなくなりました。";
+"manifest.json is missing." = "manifest.jsonがありません。";
+"manifest.json is not valid JSON." = "manifest.jsonが正しいJSON形式ではありません。";
+"manifest_version must be 2 or 3." = "manifest_versionには2または3を指定してください。";
+"manifest.json has no name." = "manifest.jsonに名前（name）がありません。";
+"manifest.json has no version." = "manifest.jsonにバージョン（version）がありません。";
+"Symlink “%@” points outside the extension folder." = "シンボリックリンク“%@”が拡張機能のフォルダーの外を指しています。";
+"Symlink “%@” forms a folder loop." = "シンボリックリンク“%@”でフォルダーの参照が循環しています。";
+"The extension folder has too many files to copy safely." = "拡張機能のフォルダー内のファイルが多すぎるため、コピーできません。";
+"The extension folder is too large to copy safely." = "拡張機能のフォルダーのサイズが大きすぎるため、コピーできません。";
 
 /* Adding an extension, and extensions in the command bar */
 "Add the “%@” extension to Cra?" = "拡張機能“%@”をCraに追加しますか?";
@@ -3420,6 +3449,8 @@
 "Send Tabs to Your Mac" = "タブをMacに送る";
 "Tabs you leave go to Today on your Mac" = "離れたタブをMacの“今日”に追加します";
 "Auto-Open Keyboard" = "起動時にキーボードを表示";
+"Favorites in Tab Switcher" = "タブ一覧にお気に入りを表示";
+"Your favorite sites above your tabs" = "お気に入りのサイトをタブの上に並べます";
 "Light-only sites turn dark in Dark Mode" = "明るいサイトも暗く表示します";
 "Duo Layout" = "Duoのレイアウト";
 "Buttons beside the camera, or a bar at the bottom" = "ボタンをカメラの横か画面下部に表示";

@@ -1553,11 +1553,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     /// The pages a typed word can match, most wanted first: favorites, open tabs from the most
-    /// recent, then archived ones.
+    /// recent, then archived ones, without those swiped away (#2978).
     private func knownSites() -> [MobileSuggestions.Site] {
         let favoriteSites = favorites.value.sites.map { MobileSuggestions.Site(title: $0.title, url: $0.url) }
         let mac = visibleMac.map(MobileSuggestions.macSites(in:)) ?? []
-        return favoriteSites + store.listed.suggestedTabs.map { MobileSuggestions.Site(title: $0.displayTitle, url: $0.url, space: $0.space) } + mac
+        let tabs = store.listed.suggestedTabs.map {
+            MobileSuggestions.Site(title: $0.displayTitle, url: $0.url, space: $0.space, lastUsed: $0.lastActive)
+        }
+        return MobileSuggestions.leavingOut(settings.value.dismissedRecentTabs, from: favoriteSites + tabs + mac)
     }
 
     /// Browse for Me is the search engine and this device can run it.
@@ -1761,6 +1764,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func searchSheet(_ sheet: SearchSheet, didDismissRecentTab row: MobileRecentTabs.Row) {
         settings.update { $0.dismissedRecentTabs = MobileRecentTabs.dismissing(row, at: Date(), from: $0.dismissedRecentTabs) }
         updateRecentTabs()
+    }
+
+    func searchSheet(_ sheet: SearchSheet, didDismissSuggestedPage url: String) {
+        settings.update { $0.dismissedRecentTabs = MobileRecentTabs.dismissing(page: url, at: Date(), from: $0.dismissedRecentTabs) }
+        // The rows under the empty field as well, which show again once the field is cleared.
+        updateRecentTabs()
+        refreshSearchRows()
     }
 
     func searchSheetDidAskForVoice(_ sheet: SearchSheet) {
@@ -2010,6 +2020,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let onRow = store.selected != nil
         // Private tabs have their site's icon too (kept in memory only), and a frosted card at rest.
         switcher.setTabs(tabs.map(card(for:)), focus: focus)
+        showFavorites(in: switcher)
         switcher.expandedID = onRow ? selected : nil
         // A private page fades into its blurred card as the row opens; no other private card does.
         switcher.crossfadeID = store.selected.flatMap { $0.isIncognito ? $0.id : nil }
@@ -2093,6 +2104,25 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         show(tab)
         warmPage = nil
         closeSwitcher(switcher, growing: id, pageInMemory: inMemory, moves: moves)
+    }
+
+    /// App Settings ▸ Favorites in Tab Switcher (Discussion #781): the favorites over the cards, none with it off.
+    func showFavorites(in switcher: TabSwitcherView) {
+        switcher.setFavorites(MobileSwitcherFavorites.sites(favorites.value, isOn: settings.value.favoritesInTabSwitcher)
+            .map { ($0, favicons.icon(for: $0.url)) })
+    }
+
+    /// A favorite's open tab grows out of its card, as if that was tapped; a site with none opens in a new tab.
+    func tabSwitcher(_ switcher: TabSwitcherView, didPickFavorite site: MobileFavorites.Site) {
+        guard let tab = MobileSwitcherFavorites.openTab(for: site, in: store.listed) else {
+            // The last search may have been a private one; a favorite opens an ordinary tab.
+            incognitoSearch = false
+            open(site.url)
+            // It has nothing to show until it draws, as a page from the search sheet (`go`).
+            if let page = shownPage { coverUntilDrawn(page) }
+            return
+        }
+        tabSwitcher(switcher, didSelect: tab.id)
     }
 
     /// A tap on the row's empty background goes back to the page that was on screen, not to the
@@ -2402,6 +2432,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             // Duo Layout moves the time between the rail and the page's top (#1734).
             self?.setNeedsStatusBarAppearanceUpdate()
             self?.applyDarkWebsites()
+            if let self, let switcher = self.switcher { self.showFavorites(in: switcher) }
         }
         model.showArchive = { [weak self] in self?.showArchive() }
         model.showOnboarding = { [weak self] in self?.showOnboarding() }

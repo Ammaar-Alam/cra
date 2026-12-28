@@ -495,6 +495,77 @@ enum ExtensionStoreMigrationTests {
         }
     }
 
+    static func uBlockOriginShareChangesDuringDownload() throws {
+        let first = "Profile 1", second = "Profile 2", separate = "Profile 3", closed = "Profile 4", deleted = "Profile 5"
+        let id = UBlockOrigin.extensionID
+        let folder = fixture.deletingLastPathComponent().appendingPathComponent("UBlockOriginExtension")
+        let previous = ExtensionStore.profileFoldersSource
+        setenv("CRA_UBLOCK_PACKAGE", "/tmp/uBlock0.chromium.crx", 1)
+        defer {
+            unsetenv("CRA_UBLOCK_PACKAGE")
+            ExtensionStore.profileFoldersSource = previous
+            CraEngineRuntime.heldPackages = nil
+        }
+        func drain() {
+            DispatchQueue.main.async { CFRunLoopStop(CFRunLoopGetMain()) }
+            CFRunLoopRun()
+        }
+        for legacy in [false, true] {
+            try run("ublock-share-changes-\(legacy)") { install in
+                try FileManager.default.removeItem(at: install.copy)
+                let settings = [id: ["location": 1, "from_webstore": false, "path": folder.path] as [String: Any]]
+                try install.liveSettings(settings)
+                let recipients = [first, second, separate, closed, deleted]
+                for profile in recipients {
+                    try install.writeSettings([:], in: AppPaths.chromiumCache.appendingPathComponent(profile))
+                    try install.liveSettings([:], profile: profile)
+                }
+                ExtensionStore.profileFoldersSource = { ["Default"] + recipients }
+                CraEngineRuntime.heldPackages = []
+                let store = ExtensionStore()
+                guard let e = store.entries.first(where: { $0.extensionID == id }) else { return check(false, "uBlock Origin is listed") }
+                let asked = { (CraEngineRuntime.heldPackages ?? []).map(\.profile).sorted() }
+
+                if legacy { store.share(e) } else { store.share(e, from: "Default", with: recipients) }
+                store.setShared(e, profile: first, included: false)
+                try install.liveSettings(settings, profile: separate)
+                CraEngineRuntime.settingsByProfile[ExtensionStore.profilePath(closed)!] = nil
+                ExtensionStore.profileFoldersSource = { ["Default", first, second, separate, closed] }
+                drain()
+                check(asked() == [second], "only the loaded profile still waiting for a copy gets the package")
+
+                try install.liveSettings([:], profile: closed)
+                store.reconcileShared(profile: closed)
+                drain()
+                check(asked() == [second, closed], "a closed profile gets the package when it loads again")
+                store.setShared(e, profile: first, included: true)
+                store.setShared(e, profile: first, included: false)
+                store.setShared(e, profile: first, included: true)
+                drain()
+                check(asked() == [first, second, closed], "checking again requests one install and leaves pending installs alone")
+
+                for profile in asked() { try install.liveSettings(settings, profile: profile) }
+                for request in CraEngineRuntime.heldPackages ?? [] { request.finish(nil) }
+                let entry = store.entries.first { $0.extensionID == id }
+                check(entry?.profiles == ["Default", first, second, separate, closed], "the selected profiles have uBlock Origin")
+
+                CraEngineRuntime.heldPackages = []
+                store.setShared(e, profile: first, included: false)
+                store.setShared(e, profile: first, included: true)
+                drain()
+                check(asked() == [first], "sharing a removed copy again asks for a fresh install")
+
+                store.setShared(e, profile: first, included: false)
+                try install.liveSettings([id: ["location": 1, "path": folder.path, "disable_reasons": [1]]], profile: first)
+                CraEngineRuntime.switched = []
+                for request in CraEngineRuntime.heldPackages ?? [] { request.finish(nil) }
+                let copy = store.entries.first { $0.extensionID == id }
+                check(CraEngineRuntime.managed[first] == nil && CraEngineRuntime.switched.isEmpty
+                      && copy?.disabledProfiles.contains(first) == true, "a late reply leaves a separate, disabled copy alone")
+            }
+        }
+    }
+
     /// A tab container's folder (one for every space) has the profiles' Web Store extensions, switched as there and using
     /// a profile's data, and loses one no profile has any more that Cra put there (Macstein23, Discord 15 Dec 2026:
     /// 1Password in a container).
@@ -627,6 +698,7 @@ enum ExtensionStoreMigrationTests {
         try logoDecodesWhenFirstRead()
         try sharedExtensions()
         try uBlockOriginIsShared()
+        try uBlockOriginShareChangesDuringDownload()
         try containerExtensions()
         try removedCopiesStayRemoved()
         try removedCopyWithEmptyEntry()

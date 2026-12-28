@@ -330,7 +330,7 @@ extension AppDelegate {
         }
         if let label = dict["homePageLook"] {
             let s = main.homePage.debugSummary
-            let look = ["greeting", "tip", "whatsNew", "defaultBar", "markWidth", "extrasOn", "tipText"].map { "\($0)=\(s[$0] ?? "-")" }
+            let look = ["greeting", "tip", "whatsNew", "whatsNewVersion", "defaultBar", "markWidth", "extrasOn", "tipText"].map { "\($0)=\(s[$0] ?? "-")" }
             CraLog.note("home page look \(label): " + look.joined(separator: " "))
             return true
         }
@@ -1122,6 +1122,8 @@ extension AppDelegate {
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
         // sidebarFollowsPage=on|off: Settings ▸ Tabs ▸ "Sidebar follows the page" switched (PageTint).
         if let v = dict["sidebarFollowsPage"] { store.settings.sidebarFollowsPage = v == "on"; return true }
+        // dialogsInSpaceColor=on|off: Settings ▸ Design ▸ Command Bar ▸ "Dialogs in the space’s color" switched (Discussion #1571).
+        if let v = dict["dialogsInSpaceColor"] { store.settings.dialogsInSpaceColor = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
         // intro=skip: Escape pressed during the first launch intro (#1877).

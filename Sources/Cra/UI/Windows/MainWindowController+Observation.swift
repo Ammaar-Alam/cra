@@ -44,17 +44,18 @@ extension MainWindowController {
         browsers.runtimes.values.lazy.compactMap { ($0.browser as? WebKitBrowser)?.fullscreen.forShadow }.first { $0 != .none } ?? .none
     }
 
-    /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always, on battery (#1068) or on a
-    /// battery at 20% or lower (#1483).
+    /// Advanced ▸ Power saving mode: a window that is still see-through goes without the system shadow, always, on battery
+    /// (#1068) or on a battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
     /// A see-through window's shadow is drawn once under it (DrawnWindowShadow) instead of by macOS, which redraws it on
     /// every change on screen; during a live resize, in full screen, on the way to and from the Dock (#2673) and out of
     /// Stage Manager's strip (#2887) it is the system's, which follows every frame.
     func refreshShadow() {
         guard let w = window else { return }
-        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
-                                                         batteryLevel: PowerSource.shared.batteryLevel)
-        let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
+        let saving = PowerSource.shared.saves(store.settings.powerSaving)
+        // Saving power, the window is flat and opaque (#2955), with the system's shadow, which costs an opaque window
+        // nothing. A Space swipe counts it as see-through for a moment: it keeps a shadow then too, or it would blink.
+        let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving && !shell.isSwipingBackdrop,
                                      fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning,
                                      liveResize: w.inLiveResize || shadowWaitsForMouseUp,
                                      inDock: dockTrip.inDock(at: CACurrentMediaTime()) || stageTrip.comingOut(at: CACurrentMediaTime()),
@@ -217,9 +218,9 @@ extension MainWindowController {
         askAboutContainerTabsSoon()
         sidebarUI.splitPaneIDs = panes.count > 1 ? panes : []
         // Arc keeps the find bar with the tab it was opened on: it goes when you switch away (before
-        // browsers.show, so the old page stops finding) and comes back when you return.
+        // browsers.show, so the search waits on the old page, FindParking) and comes back when you return.
         let findReturns = findParked && !overlay.findVisible && selected != nil && selected == findTabID
-        if overlay.findVisible, selected != findTabID { hideFindBar(); findParked = true }
+        if overlay.findVisible, selected != findTabID { hideFindBar(parking: true); findParked = true }
         if live != browsers.visibleTabIDs || liveFocus != browsers.visibleTabID
             || live.contains(where: { browsers.runtime(for: $0) == nil && store.item($0)?.isEmptyTab == false })
             || live.contains(where: browsers.waitsForItsPane) {

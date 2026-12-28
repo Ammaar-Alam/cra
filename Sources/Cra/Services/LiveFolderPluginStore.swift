@@ -68,9 +68,7 @@ final class LiveFolderPluginStore {
         self.disabled = disabled
     }
 
-    @ObservationIgnored private var reloadTask: Task<Void, Never>?
-
-    @ObservationIgnored private var reloadAgain = false
+    @ObservationIgnored private let reloads = OneAtATime()
 
     @ObservationIgnored private var suppressPendingUpdateRecovery = false
 
@@ -362,22 +360,11 @@ extension LiveFolderPluginStore {
     /// Reads both plugin folders again. A call while one runs waits for a second pass that starts
     /// after it, so an install or a toggle never returns before its plugin is (or isn't) loaded.
     func reload() async {
-        if let running = reloadTask {
-            reloadAgain = true
-            await running.value
-            return
-        }
-        let task = Task { @MainActor in
+        await reloads.run { [self] in
             reloading = true
-            repeat {
-                reloadAgain = false
-                await loadPackages()
-            } while reloadAgain
+            await loadPackages()
             reloading = false
         }
-        reloadTask = task
-        await task.value
-        reloadTask = nil
     }
 
     private func recoverPendingPluginUpdate() async throws {

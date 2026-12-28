@@ -116,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A crash on an Objective-C exception names it in the report: macOS 27 drops it from views that throw in
         // layout (crash-window-layout-exception).
         if !craInstallExceptionDiagnostics() { CraLog.note("crash reports: AppKit's _crashOnException: changed, exceptions go unnamed") }
+        // Before any field is typed in: an input method may ask about the character after the last one (#2976).
+        if !TextInputBounds.install() { CraLog.note("input methods: AppKit's text request changed, left as it is") }
         // Before any window docks: window managers see one Cra window, not its page and panels (#391).
         DockedWindowAccessibility.install()
         DockedWindowAccessibility.focusedWindowOverride = { PictureInPictureChrome.shared.focusedWindowForAccessibility }
@@ -132,7 +134,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         PointerHover.ignoreRealPointerEventsInTests()
         PowerSource.shared.start()
+        DialogSpaceColor.over = { [unowned self] in dialogColor(over: $0) }
         ReduceTransparency.shared.start()
+        ReduceTransparency.shared.follow { [unowned self] in PowerSource.shared.saves(store.settings.powerSaving) }
         DocumentPictureInPictureSpring.shared.start()
         PictureInPictureChrome.shared.desktopActivationBlocked = { [unowned self] _ in
             let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
@@ -615,6 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) { watchGraphicsFallback() }
+        watchHistoryDeletions()
         let urls = pendingURLs
         pendingURLs = []
         if !isHeadless {
@@ -705,19 +710,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// its environment; an installed one goes through LaunchServices.
     /// `arguments` go on the new Cra's command line (cra://debug?relaunch=webApp: those a web app's launcher starts it with).
     func relaunch(arguments: [String] = []) {
-        store.saveAll()
+        let saved = store.saveAll()
         let custom = ProcessInfo.processInfo.environment["CRA_DATA_DIR"] != nil
         let target = custom ? (Bundle.main.executablePath ?? "") : Bundle.main.bundlePath
+        // A test copy keeps its -ApplePersistenceIgnoreState: after another copy was killed, macOS asks whether to reopen
+        // its windows, and the question holds up everything until someone answers.
+        let ignore = "-ApplePersistenceIgnoreState"
+        let kept = custom && CommandLine.arguments.contains(ignore) ? [ignore, "YES"] : []
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         let start = custom ? "exec \"$2\"" : "exec /usr/bin/open \"$2\"" + (arguments.isEmpty ? "" : " --args")
         p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; sleep 0.3; " + start + " \"${@:3}\"",
-                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target] + arguments
+                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target] + kept + arguments
         // The copy that comes back is the user's, even when an agent's bridge opened this one (MCPAgentLaunch).
         p.environment = MCPAgentLaunch.relaunchEnvironment(ProcessInfo.processInfo.environment)
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { main.showWindow(nil); return }
+        quitSave = saved
         isRelaunching = true
         NSApp.terminate(nil)
     }
@@ -760,6 +770,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             BlockLists.shared.setPersonal($0)
         }
         observeHttpsOnly()
+        observeVerificationCodeBar()
         // View ▸ Appearance: pages, and the browser itself as in Arc (its windows, menus, command bar
         // and Auto space themes follow NSApp's appearance), before the first window is made (#362).
         observeChanges(of: { [store] in store.settings.websiteAppearance }) { [weak self] appearance in
@@ -1047,6 +1058,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.chromiumFolders ?? []) }
         observeChanges(of: { [store] in store.chromiumFolders }) { _ in ExtensionStore.shared.pushManagedExtensions() }
         ExtensionStore.shared.installedChanged = { [weak self] before, now in self?.extensionsChanged(before: before, now: now) }
+        ExtensionStore.onHotReloadConfigChanged = {
+            if ExtensionStore.loadHotReloadConfig().hasEnabledTargets || ExtensionHotReloadService.hasSharedInstance {
+                ExtensionHotReloadService.shared.syncConfigFromDisk()
+            }
+        }
+        // Start hot-reload watchers lazily only when the user has already opted in for at least one extension.
+        if ExtensionStore.canReloadUnpacked, ExtensionStore.loadHotReloadConfig().hasEnabledTargets {
+            ExtensionHotReloadService.shared.startIfNeeded()
+        }
     }
 
     /// Chromium's secure DNS setting (Settings > Privacy, chrome://settings/security), left on
@@ -1558,10 +1578,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DragPasteboardPromises.dropBeforeQuit()
         // A Web Store install the quit cuts short isn't the store's answer (#491).
         ExtensionStore.shared.isQuitting = true
+        ExtensionHotReloadService.stopSharedIfActive()
         // Little Windows are not in the sidebar; keep their pages in the Library.
         for w in littleWindows { w.archivePage() }
         for w in mainWindows { w.saveFrameNow() }
-        store.saveAll()
+        quitSave = store.saveAll(after: quitSave)
         PageWatchService.shared.flush()
         // Each page's back and forward list, scroll positions included, as it is now (PageHistory,
         // #273). A page that doesn't answer in time keeps what was saved after its last load.
@@ -1617,9 +1638,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillShutdown() {
         memoryPressureSource?.cancel()
         memoryPressureSource = nil
+        commandFileWatcher?.stop()
+        commandFileWatcher = nil
         MCPServer.shared.stop()
         MCPServer.shared.flushSaves()
-        store.saveAll()
+        store.saveAll(after: quitSave)
         PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
@@ -1628,7 +1651,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func prepareForUpdateRelaunch() {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
-        store.saveAll()
+        quitSave = store.saveAll()
         PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
@@ -1868,11 +1891,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var quittingFromMenuBar = false
     /// The quit asked about or under way, so one ⌘Q asks once (#426).
     private var quitRequests = QuitRequests()
+    /// Keep the first save until shutdown so only late edits and failed saves need a second pass.
+    private var quitSave: SidebarStore.QuitSave?
 
     /// Chromium stopped the quit (a page's "Leave site?" ▸ Stay): the next ⌘Q asks again.
     func quitWasCancelled() {
         CraLog.note("quit: cancelled by a page")
         quitRequests.cancelled()
+        quitSave = nil
         // The quit dropped the engine's spare pages: the next tab would take one with no page (#1090). New ones
         // are made as tabs open.
         SparePages.shared.dropAll()
@@ -3033,29 +3059,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Testing aid: with CRA_COMMAND_FILE set, every line appended to that file
     /// is handled like a cra:// URL (a second instance run with CRA_DATA_DIR
     /// cannot receive cra:// URLs, which LaunchServices routes to the installed app).
-    private var commandFileOffset: UInt64 = 0
-    private var commandFilePoll: ScheduledWork?
+    private var commandFileWatcher: CommandFileWatcher?
     private func installCommandFileWatcher() {
         guard let path = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"], !path.isEmpty else { return }
-        FileManager.default.createFile(atPath: path, contents: nil)
-        commandFileOffset = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0
         // Emptied now, not when first read: that came after a Copy that writes to the board itself (SelectionTranslator).
         if ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil { _ = Self.pasteboard }
-        // A script writes only after this line: the file above starts empty.
-        CraLog.note("pid \(getpid()) reads commands from CRA_COMMAND_FILE")
-        commandFilePoll = composition.clock.every(0.15) { [weak self] in
-            guard let self, let h = FileHandle(forReadingAtPath: path) else { return }
-            defer { try? h.close() }
-            let size = (try? h.seekToEnd()) ?? 0
-            guard size > self.commandFileOffset else { return }
-            try? h.seek(toOffset: self.commandFileOffset)
-            let data = h.readDataToEndOfFile()
-            self.commandFileOffset = size
-            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
-                HitchMonitor.mark(String(line))
-                if let u = URL(string: line.trimmingCharacters(in: .whitespaces)) { self.handleInternalURL(u) }
-            }
+        let watcher = CommandFileWatcher(path: path) { [weak self] line in
+            HitchMonitor.mark(line)
+            if let u = URL(string: line.trimmingCharacters(in: .whitespaces)) { self?.handleInternalURL(u) }
         }
+        watcher.start()
+        commandFileWatcher = watcher
+        // A script writes only after this line: the file above starts empty and the vnode source is armed.
+        CraLog.note("pid \(getpid()) reads commands from CRA_COMMAND_FILE")
     }
 
     /// Menu key equivalents match characters, so ⌃⇧= and friends fail on
@@ -3236,6 +3252,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             w = window.parent
         }
         return nil
+    }
+
+    /// The colour a dialog over `window` takes with "Dialogs in the space’s color" on: its browser window's space's, or for
+    /// Settings and the other windows the space of the browser window in use (DialogTint, Discussion #1571).
+    private func dialogColor(over window: NSWindow?) -> RGB? {
+        guard store.settings.dialogsInSpaceColor, var target = main else { return nil }
+        var w = window
+        while let next = w {
+            if let m = mainWindows.first(where: { $0.window === next }) { target = m; break }
+            w = next.sheetParent ?? next.parent
+        }
+        return DialogPalette.color(of: target.sidebarUI.shownTheme(of: store.focusedSpace(window: target.windowID)).shown)
     }
 
     /// The clipboard ⌥⌘V reads: the Mac's, or with CRA_TEST_PASTEBOARD a named one of the test copy's own,
