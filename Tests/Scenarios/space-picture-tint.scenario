@@ -3,7 +3,7 @@
 # Choosing an emoji after a picture leaves only the emoji in the dock.
 pace 0.5
 cra://debug?windowSize=1280x800
-cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/one-colour.svg
+cra://debug?spaceIconImage=${FIXTURES}/../../brand/cra-segments-mono.svg
 expect-log space icon image: one colour=true$
 cra://debug?spaceDockPictures=one
 expect-log space dock pictures one: image picture tinted$
@@ -16,7 +16,7 @@ cra://debug?spaceDockPictures=one-closed
 expect-log space dock pictures one-closed: image picture tinted, 
 cra://action/space1
 wait 1
-cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/two-colour.svg
+cra://debug?spaceIconImage=${FIXTURES}/../../brand/cra-segments.svg
 expect-log space icon image: one colour=false$
 cra://debug?spaceDockPictures=two
 expect-log space dock pictures two: image picture, 
