@@ -15,6 +15,7 @@
 ^resources/blocklist/(procedural|page-recovery|scriptlets)\.js	cookie-banners,filter-dialog-reuse,filter-helper-hidden,filter-page-scripts,filter-path-rules,filter-set-cookie
 ^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardNetworkRules|StandardPopupRules|StandardYouTubeRules))\.swift	ad-script-takes-click,popup-filter-rules,popup-filter-standard,youtube-ads-standard
 ^Sources/Cra/Services/WebKit/WebKitContentBlocking\.swift	webkit-ad-blocking,webkit-first-load-blocks
+^engine/chromium/patches/cra-native-scripts\.patch	document-start-cookie
 ^Sources/Cra/Services/PageScript\.swift	video-watch-on-play,player-island,widevine-in-a-frame
 ^(Sources/Cra/UI/Boosts/|Packages/CraCore/Sources/CraCore/(Boost|BoostZap|BoostHistory|BoostEditorLook)\.swift)	boost-editor,boost-editor-long-name,boost-preview-off,boosts,zap-boost-size-outline,zap-tall-element
 ^Sources/Cra/UI/Sidebar/(FolderIconPicker|SpaceIconPicker)\.swift	more-folder-icons,folder-symbol-search,space-icon-picker-stays-open,icon-picker-russian-tabs
