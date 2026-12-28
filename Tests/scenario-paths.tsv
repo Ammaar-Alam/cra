@@ -52,6 +52,7 @@
 ^Sources/Cra/UI/Settings/Shortcut(sPane|Recorder)\.swift	settings-shortcuts-long-names,settings-shortcut-record
 ^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
 ^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash
+^(Packages/CraCore/Sources/CraCore/SiteSearch(History|Seed)?|Sources/Cra/Services/SiteSearchSeeding)\.swift	command-bar-site-search-history,site-search-removed-stays-removed,site-search-seed-waits-for-keywords
 ^Packages/CraCore/Sources/CraCore/LiveFolderModel\.swift	live-folder-closed-request-pages,live-folder-pr-card
 ^Sources/Cra/UI/Sidebar/List/SpacePagerView\.swift	favorite-interrupted-space-swipe,interrupted-space-swipe-buttons,interrupted-space-swipe-card,new-space-swipe
 ^Sources/Cra/Services/PasswordSavePrompts\.swift	page-save-password,password-save-dialog-drawn
