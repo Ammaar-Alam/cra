@@ -730,6 +730,18 @@ extension AppDelegate {
             }
             return true
         }
+        // extensionAutoReload=<name>[&on=1|0]: Settings ▸ Extensions' Auto-reload switch on that extension's row, then
+        // what the row says and how often it reloaded since launch (#2886).
+        if let name = dict["extensionAutoReload"] {
+            guard let entry = ExtensionStore.shared.entries.first(where: { $0.name == name }) else {
+                CraLog.note("extension auto-reload \(name): not installed"); return true
+            }
+            let service = ExtensionHotReloadService.shared
+            if let on = dict["on"] { service.setEnabled(on == "1", for: entry) }
+            CraLog.note("extension auto-reload \(name): offered=\(service.isEligible(entry: entry) ? 1 : 0) on=\(service.isEnabled(for: entry) ? 1 : 0) "
+                        + "version=\(entry.version) reloads=\(service.reloadCounts[entry.extensionID] ?? 0) status=\(service.status(for: entry))")
+            return true
+        }
         // pinExtension=<id>: pinned to the toolbar on the Default profile, as the Extensions menu's pin does.
         if let id = dict["pinExtension"] { ExtensionStore.shared.setPinned(id, true, inProfile: "Default"); return true }
         // extensionRemove=<id>[&profile=<folder>]: Remove from Cra as its menu row does once the dialog says Remove

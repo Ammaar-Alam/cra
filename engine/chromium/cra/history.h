@@ -22,6 +22,13 @@ void SearchHistory(Profile* profile, NSString* text, NSInteger max_count, Histor
 // the profile has no history service or `url` isn't a valid address.
 bool DeleteHistoryURL(Profile* profile, NSString* url);
 
+// Tells `told`, on the main queue, what is deleted of every regular profile's history once it is written, whoever deleted
+// it (GitHub #2934): CraEngine.h's setHistoryDeletionHandler: says what it gets. Not what Chrome drops for its age, nor
+// other devices' visits, nor DeleteHistoryURL's page.
+using HistoryDeletionTold = void (^)(NSString* profile_path, BOOL timed, NSDate* begin, NSDate* end, NSArray<NSString*>* only,
+                                     NSArray<NSString*>* deleted);
+void WatchHistoryDeletions(HistoryDeletionTold told);
+
 // Brings another browser's whole history into `profile`'s, as Arc's import fills its profiles' Chromium history
 // (GitHub #1726, #1761): each row `query` returns from the SQLite file at `database` (a copy of that browser's
 // History or places.sqlite) is url, title, visit_count, typed_count, last_visit_time in Chromium's microseconds since

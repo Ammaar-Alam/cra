@@ -109,6 +109,7 @@ if [ "${1:-}" != core ]; then
   suite "Back and Forward history menu" scripts/test-back-forward-menu.sh
   suite "Easel canvas" scripts/test-easel-canvas.sh
   suite "Extension state" scripts/test-extension-state.sh
+  suite "Extension hot reload" scripts/test-extension-hot-reload.sh
   suite "Extension store migration" scripts/test-extension-store-migration.sh
   suite "Native messaging hosts" scripts/test-native-messaging-hosts.sh
   suite "SafeStorage migration" scripts/test-safe-storage.sh

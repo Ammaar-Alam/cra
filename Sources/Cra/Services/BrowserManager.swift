@@ -1868,8 +1868,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// chrome://history deletes pages in Chromium's history; the command bar's is Cra's. Hear which ones, in a tab or
     /// a Little Window, once Chromium has deleted them: the list says it when its removeVisits is done, and the groups
-    /// ("By group") when they tell the page. The page keeps what it deletes until Cra asks again. An extension's
-    /// chrome.history.deleteUrl isn't heard: only the engine could tell.
+    /// ("By group") when they tell the page. The page keeps what it deletes until Cra asks again. What an extension deletes
+    /// comes from the engine (AppDelegate.watchHistoryDeletions), and so do these a second time, which changes nothing.
     static func watchDeletedPages(_ browser: CraBrowser, store: SidebarStore) {
         guard browser.currentURL.hasPrefix("chrome://history") else { return }
         let js = """

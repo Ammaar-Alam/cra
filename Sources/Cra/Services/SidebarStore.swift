@@ -5494,11 +5494,27 @@ extension SidebarStore {
         touch()
     }
 
-    /// Visits to `urls` deleted on the chrome://history of the profile in `profilePath` (nil: Default). Chromium has
-    /// written its History by the time the page says so, and what it still has there decides which of them Cra forgets
-    /// (CraCore DeletedHistoryPages). A page that is gone leaves the archive too, where ⌘T would still find it, as with
-    /// Delete browsing data. A History that can't be read, also half a second later, says of none that it is gone, so the
-    /// archive stays as it is. A container's (#1535) changes nothing: Cra's history isn't kept per container.
+    /// History deleted in the Chromium of the profile in `profilePath` (nil: Default), an extension's deletion too (#2934),
+    /// told once Chromium has written it. A container's changes nothing.
+    func forget(_ deletion: EngineHistoryDeletion, profilePath: String?, done: (@MainActor () -> Void)? = nil) {
+        if case .cleared(let range) = deletion {
+            clearHistory(range, profilePath: profilePath)
+            done?()
+            return
+        }
+        whenSecondaryLoaded { [weak self] in
+            guard let self else { return }
+            let pages = deletion.pages(in: self.history, on: self.profileID(path: profilePath))
+            self.forgetPagesDeletedInHistory(pages, profilePath: profilePath, done: done)
+        }
+    }
+
+    /// Visits to `urls` deleted in the Chromium history of the profile in `profilePath` (nil: Default), on chrome://history
+    /// or by an extension. Chromium has written its History by the time it is told, and what it still has there decides
+    /// which of them Cra forgets (CraCore DeletedHistoryPages). A page that is gone leaves the archive too, where ⌘T would
+    /// still find it, as with Delete browsing data. A History that can't be read, also half a second later, says of none
+    /// that it is gone, so the archive stays as it is. A container's (#1535) changes nothing: Cra's history isn't kept per
+    /// container.
     func forgetPagesDeletedInHistory(_ urls: [String], profilePath: String?, done: (@MainActor () -> Void)? = nil) {
         let profile = profileID(path: profilePath)
         guard profile != nil || profilePath == nil else { done?(); return }
@@ -5526,9 +5542,9 @@ extension SidebarStore {
                     self.removeFromArchive(copies.filter { $0.item.tab.map { now.gone.contains($0.url) } ?? false }.map(\.id))
                     self.touch()
                     if left == nil {
-                        CraLog.fault("Chromium's History can't be read: \(known.count) pages deleted on chrome://history left Cra's, their archived tabs stay")
+                        CraLog.fault("Chromium's History can't be read: \(known.count) pages deleted there left Cra's, their archived tabs stay")
                     } else {
-                        CraLog.note("history: \(now.gone.count) pages deleted on chrome://history left Cra's too")
+                        CraLog.note("history: \(now.gone.count) pages deleted in Chromium left Cra's too")
                     }
                     done?()
                 }
