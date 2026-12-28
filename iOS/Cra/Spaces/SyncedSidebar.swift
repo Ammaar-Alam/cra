@@ -161,7 +161,11 @@ enum SyncedSidebar {
     /// Pins the page in a Space, or a folder there, or unpins it where `existing` holds it (Arc Search's pin menu).
     /// The sheet and the menu show it at once; a Mac carries it out at its next look.
     static func togglePin(url: String, title: String, spaceID: UUID, folderID: UUID?, existing: UUID?) {
-        ask { pins, _ in pins.toggle(url: url, title: title, spaceID: spaceID, folderID: folderID, existing: existing, now: Date()) }
+        guard let read = mac else { return }
+        ask { pins, _ in
+            pins.toggle(url: url, title: title, spaceID: spaceID, folderID: folderID, existing: existing, now: Date(),
+                        in: read.document, handled: read.handled)
+        }
     }
 
     /// Remove and Edit in the Spaces sheet's long-press menu (#2866). `shown` gets the sidebar as it is after; a Mac
