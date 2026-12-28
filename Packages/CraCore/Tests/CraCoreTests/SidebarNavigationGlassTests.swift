@@ -1,10 +1,27 @@
 import CraCore
+import Foundation
 import Testing
 
 struct SidebarNavigationGlassTests {
+    @Test("Tinted or Clear leaves the buttons as they were until their own switch is on, off by default", arguments: [GlassControlsChoice.tinted, .clear])
+    func theButtonsHaveASwitchOfTheirOwn(_ choice: GlassControlsChoice) throws {
+        var settings = choice.applied(to: AppSettings())
+        #expect(!settings.liquidGlassSidebarButtons)
+        #expect(SidebarHeaderLayout.Glass(settings: settings, supported: true, reduceTransparency: false) == nil)
+        settings.liquidGlassSidebarButtons = true
+        #expect(SidebarHeaderLayout.Glass(settings: settings, supported: true, reduceTransparency: false) != nil)
+        // The switch alone does nothing, and is saved.
+        settings = GlassControlsChoice.off.applied(to: settings)
+        #expect(settings.liquidGlassSidebarButtons)
+        #expect(SidebarHeaderLayout.Glass(settings: settings, supported: true, reduceTransparency: false) == nil)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).liquidGlassSidebarButtons)
+        #expect(try !JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).liquidGlassSidebarButtons)
+    }
+
     @Test(arguments: [GlassStyle.tinted, .clear])
     func offAndReducedTransparencyKeepTheClassicControls(_ style: GlassStyle) {
         var settings = AppSettings()
+        settings.liquidGlassSidebarButtons = true
         settings.glassStyle = style
         settings.liquidGlassSidebarControls = false
         #expect(SidebarHeaderLayout.Glass(settings: settings, supported: true, reduceTransparency: false) == nil)
@@ -18,6 +35,7 @@ struct SidebarNavigationGlassTests {
 
     @Test func onlyTintedUsesTheSidebarOpacitySlider() {
         var settings = GlassControlsChoice.tinted.applied(to: AppSettings())
+        settings.liquidGlassSidebarButtons = true
         settings.sidebarGlassOpacity = 35
         let tinted = SidebarHeaderLayout.Glass(settings: settings, supported: true, reduceTransparency: false)
         #expect(tinted?.opacity == 0.35)

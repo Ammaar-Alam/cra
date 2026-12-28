@@ -2,7 +2,7 @@
 # The shared capsule sets the scale for either hit target, including the split developer Reload.
 requires macos 26 Navigation glass uses NSGlassEffectView.
 budget rss=900 stalls50=35
-seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"disabledDefaultDeveloperHosts":["127.0.0.1"],"liquidGlassSidebarControls":true,"glassStyle":"tinted"}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"disabledDefaultDeveloperHosts":["127.0.0.1"],"liquidGlassSidebarControls":true,"liquidGlassSidebarButtons":true,"glassStyle":"tinted"}
 cra://debug?windowSize=1200x800
 cra://debug?sidebarWidth=328
 cra://debug?reduceTransparency=off

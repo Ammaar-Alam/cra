@@ -21,8 +21,10 @@ public enum SidebarHeaderLayout {
         public let style: GlassStyle
         public let opacity: Double
 
-        /// The header and dock follow the same sidebar setting. Clear ignores the Tinted slider (#2900).
+        /// The header and dock wear the sidebar controls' glass while "Liquid Glass sidebar buttons" is on too. Clear
+        /// ignores the Tinted slider (#2900).
         public init?(settings: AppSettings, supported: Bool, reduceTransparency: Bool) {
+            guard settings.liquidGlassSidebarButtons else { return nil }
             if settings.clearGlass(supported: supported, reduceTransparency: reduceTransparency) {
                 style = .clear
                 opacity = ClearGlass.controlStrength
