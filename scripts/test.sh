@@ -136,6 +136,7 @@ if [ "${1:-}" != core ]; then
   suite "Command bar address selection" scripts/test-field-editor-selection.sh
   suite "Command bar typing undo" scripts/test-field-typing-undo.sh
   suite "No AutoFill panel over fields" scripts/test-autofill-heuristics.sh
+  suite "Input methods past a field's text" scripts/test-text-input-bounds.sh
   suite "Folder glyph" scripts/test-folder-glyph.sh
   suite "Arc glass" scripts/test-arc-glass.sh
   suite "Tidy title layout" scripts/test-tidy-title-layout.sh

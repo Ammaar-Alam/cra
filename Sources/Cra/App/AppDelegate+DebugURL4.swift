@@ -374,6 +374,13 @@ extension AppDelegate {
             CraLog.note("command bar commands \(dict["label"] ?? "-"): query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) selected=\(r.location)+\(r.length)")
             return true
         }
+        // commandBarAsk=glyph|font: what an input method hears about the character after the bar's text, where there is
+        // none (#2976).
+        if let what = dict["commandBarAsk"], let editor = main.commandPanel.firstResponder as? NSTextView {
+            let length = (editor.string as NSString).length
+            CraLog.note("command bar ask \(what) at \(length): \(TextInputBounds.debugAsk(what, of: editor, at: length))")
+            return true
+        }
         // commandBarMark=<text>: an input method's text not yet confirmed (marked, underlined), as Japanese typing sets it,
         // at the caret; commandBarMark=commit&text=<text> confirms it as the input method does on Return (#1803).
         if let input = dict["commandBarMark"], let editor = main.commandPanel.firstResponder as? NSTextView {
