@@ -965,13 +965,13 @@ final class SuggestionEngine {
         let rows = index.tabs.rows
         for i in rows.indices {
             let tab = rows[i].0
-            guard tab.id != current, let t = tab.tab, !exclusions.excludesSite(t.url) else { continue }
+            guard tab.id != current, let t = tab.tab else { continue }
             let baseScore = Self.score(query, rows[i].1, url: t.url)
             var score = baseScore
             let customPrefix = tab.title?.lowercased().hasPrefix(q) ?? false
             let loose = score < Self.looseBelow && !customPrefix
             if customPrefix { score += 40 }
-            if score < 30 { continue }
+            if score < 30 || exclusions.excludesSite(t.url) { continue }
             score += recencyBoost(t.timeLastActiveAt)
             score += Double(CommandBarRanking.recentSwitches(store.ranking.recentlySwitchedToTabs[tab.id], now: now)) * 3
             if t.url == learned { score += 150 }
@@ -1102,10 +1102,10 @@ final class SuggestionEngine {
                                             learned: String?, exclusions: CommandBarExclusions) -> [Suggestion] {
         var out: [Suggestion] = []
         // The pages only the profile's Chromium history has (#730), ranked the same way.
-        for (h, key) in chromium.rows(for: q, profile: barProfile) where !openURLs.contains(h.url) && !exclusions.excludesSite(h.url) {
+        for (h, key) in chromium.rows(for: q, profile: barProfile) where !openURLs.contains(h.url) {
             let text = Self.score(query, key, url: h.url)
             var score = text * 0.8
-            if score < 30 { continue }
+            if score < 30 || exclusions.excludesSite(h.url) { continue }
             score += min(Double(h.visitCount), 20) * 1.5 + recencyBoost(h.lastVisit) * 0.6
             if h.url == learned { score += 150 }
             out.append(Suggestion(id: "hist:\(h.url)", kind: .history, title: h.title.isEmpty ? Self.humanURL(h.url) : h.title,
@@ -1373,8 +1373,8 @@ final class SuggestionEngine {
     /// page, as Arc's does). nil when nothing on a matching site was typed.
     private func typedCompletion(_ q: String, index: SearchIndex, items: inout [Suggestion], exclusions: CommandBarExclusions) -> (text: String, candidateID: String)? {
         guard !Self.looksLikeURL(q) || !q.contains("/") else { return nil }
-        let pages = exclusions.isEmpty ? index.typedPages : index.typedPages.filter { !exclusions.excludesSite($0.url) }
-        guard !pages.isEmpty, let lead = TypedCompletion.lead(for: q, pages: pages) else { return nil }
+        guard !index.typedPages.isEmpty,
+              let lead = TypedCompletion.lead(for: q, pages: index.typedPages, excluding: exclusions) else { return nil }
         let page = CommandBarDedupe.comparableURL(lead.url)
         func on(_ s: Suggestion) -> Bool {
             guard let url = s.url else { return false }

@@ -115,8 +115,7 @@ extension AppDelegate {
             main.debugCommandBarKey(characters: "\u{7f}", keyCode: 51, modifiers: [.command, .option])
             return true
         }
-        // commandBarDeleteRow=<text>: the ✕ on the open bar's row whose address holds <text>, as its click calls it
-        // (no window server); "command bar deleted <text>: yes|no".
+        // commandBarNeverSuggestSite=1: ⌘L ▸ Site Options ▸ Never Suggest; "command bar never suggest <host>: yes|no".
         if dict["commandBarNeverSuggestSite"] != nil {
             let bar = main.commandBar
             let domain = bar.siteOptionsDomain ?? "-"
@@ -124,6 +123,8 @@ extension AppDelegate {
             CraLog.note("command bar never suggest \(domain): \(excluded ? "yes" : "no")")
             return true
         }
+        // commandBarDeleteRow=<text>: the ✕ on the open bar's row whose address holds <text>, as its click calls it
+        // (no window server); "command bar deleted <text>: yes|no".
         if let text = dict["commandBarDeleteRow"] {
             let bar = main.commandBar
             let i = bar.result.items.firstIndex { $0.url?.contains(text) == true }

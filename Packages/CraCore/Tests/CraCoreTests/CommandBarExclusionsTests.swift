@@ -40,6 +40,15 @@ struct CommandBarExclusionsTests {
         #expect(!rules.excludesSite("https://foo.localhost/"))
     }
 
+    @Test func anExcludedSiteNeverCompletesTheName() {
+        let pages = [("https://www.example.com/", 9), ("http://example.com:8080/", 5), ("https://example.org/", 2)]
+            .compactMap { TypedCompletion.Page(url: $0.0, typedCount: $0.1) }
+        #expect(TypedCompletion.lead(for: "exam", pages: pages)?.url == "https://www.example.com/")
+        let rules = CommandBarExclusions(sites: ["example.com"])
+        #expect(TypedCompletion.lead(for: "exam", pages: pages, excluding: rules)?.url == "https://example.org/")
+        #expect(TypedCompletion.lead(for: "example.c", pages: pages, excluding: rules) == nil)
+    }
+
     @Test func defaultsAndPersistence() throws {
         let decoder = JSONDecoder()
         var settings = try decoder.decode(AppSettings.self, from: Data("{}".utf8))
@@ -50,6 +59,8 @@ struct CommandBarExclusionsTests {
         let restored = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(restored.commandBarExcludedSites == ["example.com"])
         #expect(CommandBarExclusions(sites: restored.commandBarExcludedSites).excludesSite("https://example.com/new-visit"))
+        let damaged = try decoder.decode(AppSettings.self, from: Data(#"{"commandBarExcludedSites":"example.com","commandBarRows":9}"#.utf8))
+        #expect(damaged.commandBarExcludedSites.isEmpty && damaged.commandBarRows == 9, "a list that can't be read costs no other setting")
         settings.commandBarExcludedSites.removeAll()
         #expect(!CommandBarExclusions(sites: settings.commandBarExcludedSites).excludesSite("https://example.com"))
     }
