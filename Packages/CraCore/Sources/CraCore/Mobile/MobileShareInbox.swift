@@ -91,7 +91,14 @@ public struct MobileShareInbox: Codable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        items = (try? c.decodeIfPresent([Item].self, forKey: .items)) ?? []
+        do {
+            items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
+        } catch {
+            // Recover an empty inbox only if no readable link would be lost.
+            guard let entries = try? c.decode([Lossy<Item>].self, forKey: .items),
+                  entries.allSatisfy({ $0.value == nil }) else { throw error }
+            items = []
+        }
         lastDestination = (try? c.decodeIfPresent(Destination.self, forKey: .lastDestination)) ?? .tabs
         lastSpaceID = (try? c.decodeIfPresent(UUID.self, forKey: .lastSpaceID)) ?? nil
         macSpaces = (try? c.decodeIfPresent([MacSpace].self, forKey: .macSpaces)) ?? []
@@ -148,27 +155,47 @@ public struct MobileShareInbox: Codable, Equatable {
         return taken
     }
 
-    /// Whether links wait in `folder`'s inbox, read without coordination (every write replaces the file whole): `update`
-    /// waits for as long as another process holds the file, so it is only for when there is something to take (#2479).
+    /// Each save replaces the whole file, so the picker can read the last destination without waiting for a writer (#2479).
+    public static func read(in folder: URL) -> MobileShareInbox? {
+        read(folder.appendingPathComponent(fileName))
+    }
+
+    private static func read(_ file: URL) -> MobileShareInbox? {
+        do { return try JSONDecoder.inbox.decode(Self.self, from: Data(contentsOf: file)) }
+        catch CocoaError.fileReadNoSuchFile { return Self() }
+        catch { return nil }
+    }
+
     public static func hasLinks(in folder: URL) -> Bool {
-        (try? Data(contentsOf: folder.appendingPathComponent(fileName)))
-            .flatMap { try? JSONDecoder.inbox.decode(MobileShareInbox.self, from: $0) }?.items.isEmpty == false
+        read(in: folder)?.items.isEmpty == false
     }
 
     /// Reads, changes and writes the inbox in `folder` as one coordinated step, so the extension
-    /// and the app never write over each other.
+    /// and the app never write over each other. Returns nil if the change could not be saved.
     @discardableResult
-    public static func update<T>(in folder: URL, _ change: (inout MobileShareInbox) -> T) -> T? {
+    public static func update<T>(in folder: URL, wait: TimeInterval? = nil,
+                                  _ change: (inout MobileShareInbox) -> T) -> T? {
         let file = folder.appendingPathComponent(fileName)
         var result: T?
         var error: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: file, options: [], error: &error) { url in
-            var inbox = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder.inbox.decode(MobileShareInbox.self, from: $0) } ?? MobileShareInbox()
+        let coordinator = NSFileCoordinator()
+        let deadline = wait.map { DispatchTime.now() + $0 }
+        if let deadline {
+            DispatchQueue.global().asyncAfter(deadline: deadline) { [weak coordinator] in coordinator?.cancel() }
+        }
+        coordinator.coordinate(writingItemAt: file, options: [], error: &error) { url in
+            if let deadline, DispatchTime.now() >= deadline { return }
+            guard var inbox = read(url) else { return }
             let before = inbox
-            result = change(&inbox)
-            guard inbox != before, let data = try? JSONEncoder.inbox.encode(inbox) else { return }
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? data.write(to: url, options: .atomic)
+            let value = change(&inbox)
+            if inbox != before {
+                do {
+                    let data = try JSONEncoder.inbox.encode(inbox)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try data.write(to: url, options: .atomic)
+                } catch { return }
+            }
+            result = value
         }
         return result
     }

@@ -3510,6 +3510,49 @@ final class ShareExtensionTests: BrowserTestCase {
         XCTAssertTrue(app.staticTexts["Shared page"].waitForExistence(timeout: 5))
     }
 
+    private func sharePageThroughCra(_ arguments: [String] = []) -> XCUIElement {
+        launch(["-CraOpenURL", fixtureBase + "/plain", "-CraSearch", "NO"] + arguments)
+        waitForPage("Plain HTTP Fixture")
+        app.buttons["bar-menu"].press(forDuration: 1.2)
+        let cra = app.collectionViews.cells.matching(NSPredicate(format: "label == 'Cra'")).firstMatch
+        XCTAssertTrue(cra.waitForExistence(timeout: 8))
+        cra.tap()
+        let done = app.buttons["share-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        let ready = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: done)
+        wait(for: [ready], timeout: 5)
+        done.tap()
+        return done
+    }
+
+    func testDoneSavesThePageBeforeTheShareSheetCloses() {
+        let done = sharePageThroughCra()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
+        let tabs = app.buttons["bar-tabs"]
+        waitUntilHittable(tabs)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        waitUntilHittable(tabs)
+        tabs.tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5), "the shared page came back as a tab")
+        XCTAssertFalse(app.buttons["tab-card-2"].exists)
+    }
+
+    func testTheShareSheetOffersAnotherTryWhenTheInboxIsUnavailable() {
+        let done = sharePageThroughCra(["-CraHangServices", "YES", "-CraFakeShare", fixtureBase + "/themed"])
+        XCTAssertFalse(done.isEnabled)
+        XCTAssertFalse(app.buttons["share-destination"].isEnabled)
+        let alert = app.alerts["Couldn’t Save the Page"]
+        waitUntilHittable(alert.buttons["Try Again"], timeout: 10)
+        keep("share-failed")
+        alert.buttons["Try Again"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        waitUntilHittable(alert.buttons["Cancel"], timeout: 10)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+    }
+
     // promise: #829
     /// The extension itself, from the page menu's share sheet: "Saved", the place picker, Done.
     func testTheShareSheetSavesThroughTheExtension() {

@@ -3074,6 +3074,52 @@ struct MobileShareInboxTests {
         #expect(inbox.items.count == MobileShareInbox.limit && inbox.items.first?.url == "https://e.example/5")
     }
 
+    @Test func anInboxThatCannotBeReadIsLeftAlone() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(MobileShareInbox.fileName)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let result = MobileShareInbox.update(in: folder) { $0.items.count }
+        #expect(result == nil)
+    }
+
+    @Test func oneInvalidItemDoesNotDiscardAnotherLink() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(MobileShareInbox.fileName)
+        let bytes = Data(#"{"items":[{"url":"https://a.example/","title":"A","destination":"tabs","savedAt":"2026-11-20T10:00:00Z"},{"url":1}]}"#.utf8)
+        try bytes.write(to: file)
+        let saved = MobileShareInbox.update(in: folder) { $0.save(url: "https://b.example/", title: "B", to: .tabs, at: Date()) }
+        #expect(saved == nil)
+        #expect(try Data(contentsOf: file) == bytes)
+    }
+
+    @Test func aFailedWriteNeitherAddsNorTakesALink() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID().uuidString)")
+        let files = FileManager.default
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? files.removeItem(at: folder)
+        }
+        let saved = MobileShareInbox.update(in: folder) {
+            $0.save(url: "https://example.com/", title: "", to: .tabs, at: Date(timeIntervalSince1970: 0))
+        }
+        try #require(saved == true)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        let added = MobileShareInbox.update(in: folder) {
+            $0.save(url: "https://example.com/other", title: "", to: .favorites, at: Date(timeIntervalSince1970: 0))
+        }
+        #expect(added == nil)
+        let taken = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(taken == nil)
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        let retry = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(retry?.map(\.url) == ["https://example.com/"])
+        let next = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(next?.isEmpty == true)
+    }
+
     /// The extension writes, the app takes: one file in the shared folder, read back whole.
     @Test func theFileCarriesLinksFromTheExtensionToTheApp() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID().uuidString)")
