@@ -31,9 +31,14 @@ import Foundation
     }
     /// Packages handed over (#2521): the file, the extension and the profile's key.
     public static var packages: [(file: String, id: String, profile: String)] = []
+    public static var heldPackages: [(profile: String, finish: (String?) -> Void)]?
     @objc(installPackage:extension:manifest:profilePath:completion:)
     public static func installPackage(_ file: String, extension id: String, manifest: String, profilePath: String?,
                                       completion: @escaping (String?) -> Void) {
+        if heldPackages != nil {
+            heldPackages?.append((profileFolder(profilePath ?? "Default"), completion))
+            return
+        }
         packages.append((file, id, profilePath ?? "Default"))
         completion(nil)
     }

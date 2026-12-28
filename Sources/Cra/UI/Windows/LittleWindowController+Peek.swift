@@ -114,7 +114,13 @@ extension LittleWindowController {
             CraLog.note("peek lands")
             self.openingPeek = false
             window.alphaValue = 1
-            for w in self.pageWindows { w.contentView?.isHidden = false }
+            if !self.isPageHiddenForAppOrSleep {
+                for w in self.pageWindows { w.contentView?.isHidden = false }
+            }
+            if self.isPageHiddenForAppOrSleep {
+                self.syncPageVisibility()
+                self.pulsePopupHiddenIfNeeded()
+            }
             self.controls?.alphaValue = 1
             // The real card is on screen a frame later; the picture goes after it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -130,6 +136,10 @@ extension LittleWindowController {
     func parkPeek() {
         guard isPeek, !isParked, !closingPeek, let window, let parent = peekParent else { return }
         isParked = true
+        pageHealthGeneration &+= 1
+        pageCheck?.cancel()
+        pageCheck = nil
+        if let v = browser?.containerView { HiddenPageFocusMemory.shared.invalidate(pageRoot: v) }
         browser?.endCaptureFreeze()
         closeCapture()
         openingPeek = false
@@ -179,7 +189,7 @@ extension LittleWindowController {
         window.ignoresMouseEvents = false
         (window as? LittleWindow)?.isParked = false
         for w in pageWindows {
-            w.contentView?.isHidden = false
+            w.contentView?.isHidden = isPageHiddenForAppOrSleep
             w.alphaValue = 1
             w.ignoresMouseEvents = false
         }

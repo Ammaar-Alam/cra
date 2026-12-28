@@ -3717,8 +3717,16 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// split shows without a move.
     func resolve(dragged id: UUID, at p: CGPoint, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> SidebarListDrop {
         guard let space = store.space(spaceID) else { return SidebarListDrop(draggedID: id) }
-        let items = hitRows.filter { $0.itemID != nil }
-        // While Dia's gap moves the rows, the drop is found on them at rest.
+        // The gap moves the drawn rows. Search the rows at rest without copying the whole list on each drag update.
+        let atRest = hitRows
+        func firstItem(where matches: (Row) -> Bool) -> Row? {
+            for i in atRest.indices where atRest[i].itemID != nil && matches(atRest[i]) { return atRest[i] }
+            return nil
+        }
+        func lastItem(where matches: (Row) -> Bool) -> Row? {
+            for i in atRest.indices.reversed() where atRest[i].itemID != nil && matches(atRest[i]) { return atRest[i] }
+            return nil
+        }
         let pinnedFrame = restRows == nil ? self.pinnedFrame : restPinnedFrame
         let todayFrame = restRows == nil ? self.todayFrame : restTodayFrame
         let group = ui.group(for: id, in: store)
@@ -3732,7 +3740,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         var overOwn = false
         defer { if id != SidebarListDrop.link { _ = splitHold.over(holding, at: now) } }
 
-        if let r = items.first(where: { p.y >= $0.frame.minY - half && p.y < $0.frame.maxY + half }),
+        if let r = firstItem(where: { p.y >= $0.frame.minY - half && p.y < $0.frame.maxY + half }),
            let rid = r.itemID, let parent = r.parent, let item = store.item(rid) {
             let f = (p.y - r.frame.minY) / max(1, r.frame.height)
             let middle = (0.25..<0.75).contains(f)
@@ -3770,7 +3778,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 target = .insert(parent: space.pinnedContainerID, index: p.y < pinnedFrame.minY ? 0 : store.children(of: space.pinnedContainerID).count)
             } else {
                 // The New Tab row may lead Today, so its first tab, not the section, marks the top.
-                let firstToday = items.first { $0.parent == space.todayContainerID }?.frame.minY ?? todayFrame.minY
+                let firstToday = firstItem { $0.parent == space.todayContainerID }?.frame.minY ?? todayFrame.minY
                 target = .insert(parent: space.todayContainerID, index: p.y < firstToday ? 0 : store.children(of: space.todayContainerID).count)
             }
         }
@@ -3834,23 +3842,23 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard case .insert(let parent, let index)? = target else { return drop }
         let kids = store.item(parent)?.children ?? []
         var y: CGFloat?
-        if index < kids.count, let f = items.first(where: { $0.itemID == kids[index] })?.frame {
+        if index < kids.count, let f = firstItem(where: { $0.itemID == kids[index] })?.frame {
             y = f.minY - half
-        } else if index > 0, let r = items.last(where: { $0.itemID == kids[index - 1] || ($0.itemID.map { isInside($0, kids[index - 1]) } ?? false) }) {
+        } else if index > 0, let r = lastItem(where: { $0.itemID == kids[index - 1] || ($0.itemID.map { isInside($0, kids[index - 1]) } ?? false) }) {
             y = r.frame.maxY + half
-        } else if store.item(parent)?.isFolder == true, let f = items.first(where: { $0.itemID == parent })?.frame {
+        } else if store.item(parent)?.isFolder == true, let f = firstItem(where: { $0.itemID == parent })?.frame {
             y = f.maxY + half
         }
         // An empty pinned list shows its own placeholder instead of a line.
         guard let y else { return drop }
         // A group's tabs sit at its header's depth (Arc doesn't indent them), one level in on Open folders on cards.
-        let depth = items.first { $0.itemID == parent }
+        let depth = firstItem { $0.itemID == parent }
             .map { TabGroupCards.childDepth(tabGroup: store.item(parent)?.isTabGroup == true, depth: $0.depth, cards: folderCards) } ?? 0
         // Arc: the ring's outer edge 2 pt before the favicon, the line's end 3 pt inside the row.
         drop.line = .init(y: y, minX: todayFrame.minX + CraMetrics.rowLeading - SidebarListMetrics.dropLead + CGFloat(depth) * CraMetrics.indent,
                           maxX: todayFrame.maxX - SidebarListMetrics.dropTrail)
-        drop.rowAbove = items.last { $0.frame.maxY <= y + 1 }?.itemID
-        drop.rowBelow = items.first { $0.frame.minY >= y - 1 }?.itemID
+        drop.rowAbove = lastItem { $0.frame.maxY <= y + 1 }?.itemID
+        drop.rowBelow = firstItem { $0.frame.minY >= y - 1 }?.itemID
         return drop
     }
 }

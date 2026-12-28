@@ -879,6 +879,48 @@ struct MobileTabsTests {
         #expect(document.suggestedTabs.map(\.title) == ["plain", "closed"], "but never in normal search's suggestions")
     }
 
+    @Test func aDamagedArchiveEntryLeavesTheRestOfTheSessionInOrder() throws {
+        let space = UUID()
+        let first = Self.tab("first", hoursAgo: 1), selected = Self.tab("selected", hoursAgo: 0)
+        var hidden = Self.tab("hidden", hoursAgo: 5)
+        hidden.space = space
+        let broken = Self.tab("damaged", hoursAgo: 4), kept = Self.tab("kept", hoursAgo: 2)
+        var session = MobileTabsDocument(tabs: [first, selected], selected: selected.id, archived: [hidden, broken, kept])
+        session.lockedSpaces = [space]
+        let json = String(decoding: try JSONEncoder().encode(session), as: UTF8.self)
+        let data = Data(json.replacingOccurrences(of: broken.id.uuidString, with: "broken").utf8)
+        let loaded = try JSONDecoder().decode(MobileTabsDocument.self, from: data)
+        session.archived = [hidden, kept]
+        #expect(loaded.forDisk == session)
+        #expect(loaded.selectedTab == selected)
+        let lock = MobileSpaceLock(withLock: loaded.lockedSpaces)
+        #expect(loaded.visible(with: lock).archived == [kept])
+    }
+
+    @Test func aReadableOpenTabSurvivesEvenIfNoArchivedTabDoes() throws {
+        let row = #"{"id":"00000000-0000-0000-0000-000000000001","url":"https://open.example/","lastActive":0}"#
+        let data = Data(#"{"tabs":[\#(row)],"archived":[null,{}]}"#.utf8)
+        let loaded = try JSONDecoder().decode(MobileTabsDocument.self, from: data)
+        #expect(loaded.tabs.map(\.url) == ["https://open.example/"])
+        #expect(loaded.archived.isEmpty)
+    }
+
+    @Test func theArchiveCanBeTheOnlyListWithAReadableTab() throws {
+        let row = #"{"id":"00000000-0000-0000-0000-000000000001","url":"https://closed.example/","lastActive":0}"#
+        let data = Data(#"{"archived":[null,\#(row)]}"#.utf8)
+        let loaded = try JSONDecoder().decode(MobileTabsDocument.self, from: data)
+        #expect(loaded.archived.map(\.url) == ["https://closed.example/"])
+    }
+
+    @Test func aBrokenOpenTabOrAnUnreadableSessionStillFailsToLoad() {
+        for text in [#"{"tabs":[{"id":"broken"}]}"#, #"{"selected":"broken"}"#,
+                     #"{"archived":[{"id":"broken"}]}"#, #"{"archived":{}}"#] {
+            #expect(throws: DecodingError.self) {
+                try JSONDecoder().decode(MobileTabsDocument.self, from: Data(text.utf8))
+            }
+        }
+    }
+
     @Test func aSavedDocumentLoadsBack() throws {
         var document = MobileTabsDocument()
         document.open(Self.tab("a", hoursAgo: 1))
@@ -2689,6 +2731,29 @@ struct MobileOnboardingTests {
 }
 
 struct MobileDownloadsTests {
+    @Test func missingFilesAndPendingTransfersStillReserveTheirNames() throws {
+        var list = MobileDownloads()
+        let old = MobileDownloads.Item(name: "report.pdf", source: "", date: .distantPast, bytes: 1)
+        let newer = MobileDownloads.Item(name: "report.pdf", source: "", date: .distantFuture, bytes: 2)
+        list.items = [newer, old]
+        let loaded = try JSONDecoder().decode(MobileDownloads.self, from: JSONEncoder().encode(list))
+        let name = loaded.destination(for: "report.pdf", files: ["report 2.pdf"], pending: ["Report 3.PDF"])
+        #expect(name == "report 4.pdf")
+        #expect(loaded.saved.items == [newer, old])
+        #expect(loaded.destination(for: "photo.png", files: [], pending: ["Photo.PNG"]) == "photo 2.png")
+        #expect(loaded.destination(for: "REPORT.PDF", files: [], pending: []) == "REPORT 2.PDF")
+        #expect(loaded.destination(for: "file.txt", files: ["File.TXT"], pending: []) == "file 2.txt")
+        #expect(loaded.destination(for: "report.pdf", files: [], pending: []) == "report 2.pdf")
+        #expect(loaded.destination(for: "photo.png", files: [], pending: []) == "photo.png")
+    }
+
+    @Test func numberingKeepsTheSuggestedSpellingAndAccents() {
+        #expect(MobileDownloads.freeName(for: "Straße.pdf", taken: ["STRASSE.PDF", "Straße 2.pdf"]) == "Straße 3.pdf")
+        #expect(MobileDownloads.freeName(for: "ος.pdf", taken: ["ΟΣ.pdf"]) == "ος 2.pdf")
+        #expect(MobileDownloads.freeName(for: "café.txt", taken: ["cafe\u{301}.txt"]) == "café 2.txt")
+        #expect(MobileDownloads.freeName(for: "café.txt", taken: ["cafe.txt"]) == "café.txt")
+    }
+
     /// Arc Search 1.16: downloads get sequential numbers so files aren't overwritten.
     @Test func aRepeatedDownloadIsNumberedNotOverwritten() {
         #expect(MobileDownloads.freeName(for: "report.pdf", taken: []) == "report.pdf")
@@ -3072,6 +3137,83 @@ struct MobileShareInboxTests {
         #expect(inbox.items.isEmpty && inbox.lastDestination == .tabs)
         for index in 0..<(MobileShareInbox.limit + 5) { inbox.save(url: "https://e.example/\(index)", title: "", to: .tabs, at: now) }
         #expect(inbox.items.count == MobileShareInbox.limit && inbox.items.first?.url == "https://e.example/5")
+    }
+
+    @Test func anInboxThatCannotBeReadIsLeftAlone() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(MobileShareInbox.fileName)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let result = MobileShareInbox.update(in: folder) { $0.items.count }
+        #expect(result == nil)
+    }
+
+    /// The unreadable entry goes, the other link and the new one stay, and the app can take both.
+    @Test func oneInvalidItemDoesNotDiscardAnotherLink() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(MobileShareInbox.fileName)
+        try Data(#"{"items":[{"url":"https://a.example/","title":"A","destination":"tabs","savedAt":"2026-11-20T10:00:00Z"},{"url":1}]}"#.utf8).write(to: file)
+        #expect(MobileShareInbox.hasLinks(in: folder))
+        let saved = MobileShareInbox.update(in: folder) { $0.save(url: "https://b.example/", title: "B", to: .tabs, at: Date()) }
+        #expect(saved == true)
+        let taken = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(taken?.map(\.url) == ["https://a.example/", "https://b.example/"])
+    }
+
+    @Test func aFileThatIsNoInboxDoesNotKeepLaterLinksOut() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: folder.appendingPathComponent(MobileShareInbox.fileName))
+        let saved = MobileShareInbox.update(in: folder) { $0.save(url: "https://a.example/", title: "A", to: .tabs, at: Date()) }
+        #expect(saved == true)
+        #expect(MobileShareInbox.read(in: folder)?.items.map(\.url) == ["https://a.example/"])
+    }
+
+    /// The sheet says a link wasn't saved instead of pushing out the oldest one, or pinning to a Space that is gone.
+    @Test func theSheetSavesOnlyWhatFitsAndHasAPlace() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let work = MobileShareInbox.MacSpace(id: UUID(), title: "Work", emoji: "", symbol: nil)
+        var inbox = MobileShareInbox()
+        #expect(inbox.saveFromSheet(url: "https://a.example/", title: "", to: .space(work.id), at: now) == nil)
+        inbox.macSpaces = [work]
+        #expect(inbox.saveFromSheet(url: "https://a.example/", title: "", to: .space(work.id), at: now) == true)
+        #expect(inbox.saveFromSheet(url: "file:///etc/hosts", title: "", to: .phone(.tabs), at: now) == false)
+        for i in 1..<MobileShareInbox.limit {
+            #expect(inbox.saveFromSheet(url: "https://e.example/\(i)", title: "", to: .phone(.tabs), at: now) == true)
+        }
+        let full = inbox
+        #expect(inbox.saveFromSheet(url: "https://new.example/", title: "", to: .phone(.tabs), at: now) == nil)
+        #expect(inbox == full)
+        #expect(inbox.saveFromSheet(url: "https://e.example/1", title: "", to: .phone(.tabs), at: now) == true, "waiting already")
+        #expect(inbox.items.count == MobileShareInbox.limit)
+    }
+
+    @Test func aFailedWriteNeitherAddsNorTakesALink() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID().uuidString)")
+        let files = FileManager.default
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? files.removeItem(at: folder)
+        }
+        let saved = MobileShareInbox.update(in: folder) {
+            $0.save(url: "https://example.com/", title: "", to: .tabs, at: Date(timeIntervalSince1970: 0))
+        }
+        try #require(saved == true)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        let added = MobileShareInbox.update(in: folder) {
+            $0.save(url: "https://example.com/other", title: "", to: .favorites, at: Date(timeIntervalSince1970: 0))
+        }
+        #expect(added == nil)
+        let taken = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(taken == nil)
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        let retry = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(retry?.map(\.url) == ["https://example.com/"])
+        let next = MobileShareInbox.update(in: folder) { $0.take() }
+        #expect(next?.isEmpty == true)
     }
 
     /// The extension writes, the app takes: one file in the shared folder, read back whole.

@@ -206,10 +206,11 @@ final class CommandTextField {
         /// supplies leads the list as its "Switch to Tab" row, and Enter switches to that tab, as
         /// in Arc 1.171 ("youtube" → youtube.com with a pinned YouTube). Asking again for the
         /// completed address put the typed row first and opened the site in a new tab instead
-        /// (reported on X, 1 Nov 2026).
+        /// (reported on X, 1 Nov 2026). A page on a one-word host leads the same way (CraCore TypedCompletion, #2957).
         private func acceptSelectedCompletion(_ textView: NSTextView) {
-            guard pendingCompletion != nil, textView.selectedRange.length > 0 else { return }
-            if controller.result.inlineCompletion == pendingCompletion, controller.result.items.first?.tabID != nil { return }
+            guard let completion = pendingCompletion, textView.selectedRange.length > 0 else { return }
+            if controller.result.inlineCompletion == completion, let first = controller.result.items.first,
+               TypedCompletion.returnRunsRow(completion: completion, openTab: first.tabID != nil) { return }
             lastTyped = textView.string
             controller.update(query: textView.string, allowCompletion: false)
         }
