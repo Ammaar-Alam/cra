@@ -265,6 +265,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
                                   incognito: page.isIncognito)
         if MobilePageFrame.moves(from: page.webView.frame, to: frame) { page.webView.frame = frame }
         updatePageInsets(page)
+        page.room = (sideRailFrames?.page ?? view.bounds).size
     }
 
     /// The shown page's height, its load or its site's switch changed: its view runs under the
