@@ -1,3 +1,4 @@
+# promise: #2962
 # The island media poll pauses when the sidebar is collapsed (⌘S) and resumes when docked or revealed as a floating
 # sidebar. A same-origin storage event updates the background tab's mediaSession title and currentTime so the check
 # does not depend on the card's extrapolated clock.

@@ -4809,6 +4809,7 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #2962
     @MainActor
     private static func nowPlayingIslandPausesWhileSidebarHiddenCase() async {
         let store = SidebarStore()
