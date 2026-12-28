@@ -81,6 +81,7 @@ enum SafariImporter {
         // Stack of open folders; the bottom one is the file's root.
         var stack: [(name: String, items: [ImportedItem], isBar: Bool)] = [("", [], false)]
         var barItems: [ImportedItem] = []
+        let unescape = BookmarkTextDecoder().decode
         func closeTop() {
             let done = stack.removeLast()
             if done.isBar { barItems += done.items }
@@ -117,13 +118,6 @@ enum SafariImporter {
             else { favorites.append(item) }
         }
         return (favorites, folders)
-    }
-
-    private static func unescape(_ s: String) -> String {
-        s.replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// History.json: {"history": [{"url", "title", "visit_count"}, …]}.

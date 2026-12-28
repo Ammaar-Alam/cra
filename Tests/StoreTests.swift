@@ -104,6 +104,7 @@ enum StoreTests {
             { try bookmarksFileKeepsSpacedAndSingleQuotedEntries() },
             { bookmarksFileIsAlwaysOfferedAndTakesAFile() },
             { try safariImporterUnescapesOnceAndHoistsUnclosedBar() },
+            { bookmarksDecodeNumericReferencesOnce() },
             { deletedBrowserStillImports() },
             { protectedBrowserAsksForFullDiskAccess() },
             { importListReadsNothingInsideABrowsersFolder() },
@@ -2762,6 +2763,24 @@ enum StoreTests {
         let source = ImportSource.allCases.first { $0.kind == .bookmarksFile }
         expect(source?.isAvailable == true, "a bookmarks file is always offered")
         expect(source?.needsExportedFile == true && source?.needsFullDiskAccess == false, "it is read from the file picked, without Full Disk Access")
+    }
+
+    private static func bookmarksDecodeNumericReferencesOnce() {
+        let html = """
+            <DL><p>
+            <DT><H3>Z&#252;rich</H3>
+            <DL><p>
+            <DT><A HREF="https://example.com/?x=1&#38;y=2">J&#xFC;rg</A>
+            <DT><A HREF="https://example.com/?x=1&#x26;y=2">&#38;amp; &amp;#38;</A>
+            </DL><p>
+            </DL><p>
+            """
+        let folder = SafariImporter.bookmarks(html: html).folders.first
+        expect(folder?.pageTitle == "Zürich", "folder names decode numeric references")
+        let children = folder?.children ?? []
+        expect(children.map(\.pageTitle) == ["Jürg", "&amp; &#38;"], "names decode once: \(children.map(\.pageTitle))")
+        expect(children.compactMap(\.url) == Array(repeating: "https://example.com/?x=1&y=2", count: 2),
+               "both parameters reach the page: \(children.compactMap(\.url))")
     }
 
     /// HTML entities in Safari/Netscape bookmarks decode in a single pass (`&amp;` last) so literal entity text is not
