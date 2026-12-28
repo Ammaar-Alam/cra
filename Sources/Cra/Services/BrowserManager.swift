@@ -2879,8 +2879,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1
         invalidateAskOnPageDocument(for: id)
-        // A quiet page that navigates leaves the player; a playlist moving on keeps its card.
-        if runtimes[id]?.isAudible != true { nowPlaying?.remove(id) }
+        // A quiet page that navigates leaves the player; a playlist moving on keeps its card, in the quiet between two songs
+        // too (PlayerCardSession.keepsCard, #2878).
+        if let rt = runtimes[id], !rt.playerCard.keepsCard(atNewAddressWhileAudible: rt.isAudible) { nowPlaying?.remove(id) }
         // Our own error page is a data: URL; keep the real address in the model.
         if url.hasPrefix("data:text/html;base64,") { return }
         // A new address in the tab closes its find bar, an anchor on the page included; a reload doesn't (#2149).

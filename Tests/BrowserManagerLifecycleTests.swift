@@ -658,6 +658,7 @@ enum BrowserManagerLifecycleTests {
         await nowPlayingResumeWithinHoldCase()
         musicNotesPauseWithinHoldCase()
         await nowPlayingPictureInPictureCase()
+        nowPlayingStaysBetweenSongsCase()
         nowPlayingSkipsPictureInPictureCase()
         nowPlayingSkipsUncontrollableSoundCase()
         nowPlayingFollowsMediaSessionCase()
@@ -5477,6 +5478,33 @@ enum BrowserManagerLifecycleTests {
         expect(card() == nil, "a track that ended leaves the player 2.5 s later, a ding or not")
         manager.browser(ra.browser, didChangeMediaSessionState: .inactive, controllable: false)
         expect(np.entries.isEmpty, "the ding's end makes no card")
+        manager.closeAll()
+    }
+
+    // promise: #2878
+    /// A music site changes its own address for the next song in the quiet between two: its session plays on, so the card
+    /// stays. Paused, or once its session has ended, a page that goes to a new address takes its card along.
+    @MainActor
+    private static func nowPlayingStaysBetweenSongsCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let a = store.createTab(url: "https://music.example.test/watch?v=1").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        manager.show(b, focus: false)
+        ra.browser.reportsMediaSession = true
+        manager.browser(ra.browser, didChangeMediaSessionState: .active, controllable: true)
+        manager.browser(ra.browser, didChangeAudible: true)
+        manager.browser(ra.browser, didChangeAudible: false)
+        clock.advance(by: 5)
+        manager.browser(ra.browser, didChangeURL: "https://music.example.test/watch?v=2")
+        expect(np.shown.map(\.id) == [a] && np.entries.first?.playing == true, "the next song's address in the quiet between two keeps the card")
+
+        manager.browser(ra.browser, didChangeMediaSessionState: .suspended, controllable: true)
+        manager.browser(ra.browser, didChangeURL: "https://music.example.test/library")
+        expect(np.entries.isEmpty, "a paused page that goes to a new address leaves the player")
         manager.closeAll()
     }
 
