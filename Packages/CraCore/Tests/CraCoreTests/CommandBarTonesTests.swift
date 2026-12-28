@@ -157,7 +157,7 @@ struct CommandBarGlassTests {
     }
 
     /// The text cursor in the empty field was hard to find on the dark glass (baptistechretien, 28 Dec 2026).
-    @Test(.bug("https://github.com/crabrowser/cra/issues/2433"), arguments: [true, false])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2433"), .bug("https://github.com/crabrowser/cra/issues/3004"), arguments: [true, false])
     func theTextCursorStandsOutOnTheGlassOverAnyPage(dark: Bool) throws {
         let cursor = try #require(CommandBarTones.cursor(dark: dark, glass: true), "macOS' own blue is 2:1 on the bar over a white page")
         let tint = CommandBarTones.glassPanel(dark: dark)

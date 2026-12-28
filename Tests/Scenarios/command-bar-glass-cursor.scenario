@@ -1,4 +1,5 @@
 # promise: #2433
+# promise: #3004
 # GitHub #2433 (baptistechretien, 28 Dec 2026): with Settings ▸ Design ▸ Liquid Glass command bar on, the text cursor in
 # the empty field was hard to see on the dark bar. On glass it is white on a dark bar and black on a light one, empty or
 # typed in; without glass it is macOS' own, as in Arc.
