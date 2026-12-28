@@ -1367,9 +1367,10 @@ final class PictureInPictureOverlayView: NSView {
     }
 
     /// Chromium resized the window. When that was Chromium cutting it down to its own cap (80 % of
-    /// the work area, which Cra's limits go past), the size Cra gave it comes back, in the video's
-    /// shape (`PictureInPictureLayout.undoingChromiumCap`), and outside a gesture the window comes
-    /// to rest on its display again. Returns whether it put the size back.
+    /// the work area, which Cra's limits go past) or making a small one as large as its own smallest
+    /// (#534), the size Cra gave it comes back, in the video's shape
+    /// (`PictureInPictureLayout.undoingChromiumCap`, `undoingChromiumMinimum`), and outside a gesture the
+    /// window comes to rest on its display again. Returns whether it put the size back.
     @discardableResult
     func undoChromiumCap(settling: Bool = true) -> Bool {
         guard let target else { return false }
@@ -1379,14 +1380,16 @@ final class PictureInPictureOverlayView: NSView {
             if given == nil { given = now }
             return false
         }
-        guard let screen = target.screen ?? NSScreen.main,
-              let size = PictureInPictureLayout.undoingChromiumCap(was: was, now: now, cap: chromiumCap, capChanged: cap != chromiumCap,
-                                                                    on: PictureInPictureChrome.display(screen)) else {
+        let display = (target.screen ?? NSScreen.main).map(PictureInPictureChrome.display)
+        // Tucked away, `frameChanged` puts its size and its strip back together.
+        guard let display, let size = PictureInPictureLayout.undoingChromiumCap(was: was, now: now, cap: chromiumCap,
+                                                                                capChanged: cap != chromiumCap, on: display)
+                ?? (tuck == nil ? PictureInPictureLayout.undoingChromiumMinimum(was: was, now: now, on: display) : nil) else {
             given = now   // Chromium's own size stands
             return false
         }
-        CraLog.note("pip: Chromium cut \(Self.size(NSRect(origin: .zero, size: was))) to \(Self.size(target.frame)), back to \(Int(size.width))×\(Int(size.height))")
-        // Chromium cut it from the bottom right; it grows back there.
+        CraLog.note("pip: Chromium \(now.width > was.width ? "raised" : "cut") \(Self.size(NSRect(origin: .zero, size: was))) to \(Self.size(target.frame)), back to \(Int(size.width))×\(Int(size.height))")
+        // Chromium sizes it from the bottom right; it goes back there.
         let f = target.frame
         give(NSRect(x: f.minX, y: f.maxY - size.height, width: size.width, height: size.height), to: target)
         if settling, gesture == nil, swipe == nil, pinch == nil, pinchMotion == nil, flight == nil { dropped() }
