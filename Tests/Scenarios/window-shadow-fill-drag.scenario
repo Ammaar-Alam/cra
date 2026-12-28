@@ -15,7 +15,7 @@ cra://debug?drawnShadow=held
 expect-log drawn shadow held: system=true drawn=none
 cra://debug?windowSize=1070x621
 cra://debug?powerSaving=1
-until-log cra://debug?windowShadow=saving window shadow saving: shadow=false opaque=false$
+until-log cra://debug?windowShadow=saving window shadow saving: shadow=true opaque=true$
 cra://debug?powerSaving=0
 until-log cra://debug?drawnShadow=moving drawn shadow moving: system=true drawn=none
 cra://debug?shadowResizeDrag=up

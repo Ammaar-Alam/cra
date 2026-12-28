@@ -197,9 +197,9 @@ struct SystemEnvironmentPage: View {
 
             SettingsHeader("Power").padding(.top, 20)
             SettingsFeatureCard {
-                // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
+                // GitHub #1068 and #2955, not in Arc: a see-through window's shadow and blur keep macOS redrawing it.
                 SettingsPlainRow("Power saving mode",
-                                 detail: "Windows drop their shadow to save power, like Arc’s Battery Saver.",
+                                 detail: "Windows are drawn flat, without blur, to save power.",
                                  trailing: {
                                      SettingsMenu("Power saving mode", selection: $store.settings.powerSaving, values: PowerSaving.allCases) { $0.title }
                                  })

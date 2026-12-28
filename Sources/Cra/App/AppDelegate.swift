@@ -136,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PowerSource.shared.start()
         DialogSpaceColor.over = { [unowned self] in dialogColor(over: $0) }
         ReduceTransparency.shared.start()
+        ReduceTransparency.shared.follow { [unowned self] in PowerSource.shared.saves(store.settings.powerSaving) }
         DocumentPictureInPictureSpring.shared.start()
         PictureInPictureChrome.shared.desktopActivationBlocked = { [unowned self] _ in
             let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }

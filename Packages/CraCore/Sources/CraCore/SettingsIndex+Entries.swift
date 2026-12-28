@@ -241,7 +241,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .system, page: .environment, section: "Memory", title: "Always keep these sites active", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .environment, section: "Memory", title: "Sites…", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .environment, section: "", title: "Power", detail: "", marked: true),
-        SettingsEntry(tab: .system, page: .environment, section: "Power", title: "Power saving mode", detail: "Windows drop their shadow to save power, like Arc’s Battery Saver.", marked: true),
+        SettingsEntry(tab: .system, page: .environment, section: "Power", title: "Power saving mode", detail: "Windows are drawn flat, without blur, to save power.", marked: true),
         SettingsEntry(tab: .system, page: .environment, section: "", title: "Type an Address", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .environment, section: "", title: "Scope", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .reports, section: "", title: "Record performance", detail: "Cra measures itself on this Mac: freezes, CPU and memory per process, tab timings.", marked: true),

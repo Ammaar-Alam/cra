@@ -906,8 +906,8 @@ public struct AppSettings: Codable, Equatable {
     /// Cra saved `warnBeforeQuitting` off for everyone while it was off by default (Dia's); settings without this mark
     /// turn it on once.
     public var warnBeforeQuittingDefaultMigrated: Bool = true
-    /// GitHub #1068, not in Arc: Advanced ▸ Power saving mode. A see-through window drops the system shadow, which kept
-    /// macOS redrawing an idle window every frame on some Macs (WindowShadow). Off by default: the shadow is Arc's.
+    /// GitHub #1068, not in Arc: Advanced ▸ Power saving mode. Windows are drawn flat and opaque (FlatLook, #2955): a
+    /// see-through one's blur and shadow kept macOS redrawing it (WindowShadow). Off by default: the look is Arc's.
     public var powerSavingMode: Bool = false
     /// With `powerSavingMode` on: only while the Mac runs on its battery (Power saving mode "On battery", #1068).
     public var powerSavingOnBatteryOnly: Bool = false
