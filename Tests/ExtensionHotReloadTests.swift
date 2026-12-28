@@ -165,6 +165,7 @@ enum ExtensionHotReloadTests {
         try testRemovedMidReloadStaysRemoved()
         try testCatchesUpWithEarlierEdits()
         try testEventWithoutEditReloadsNothing()
+        try testMovedSourceFolderSaysSo()
 
         print("ExtensionHotReloadTests: \(checks) checks, \(failures.count) failures")
         if !failures.isEmpty { exit(1) }
@@ -758,5 +759,33 @@ enum ExtensionHotReloadTests {
         let first = service.status(for: still)
         watcher.emitChange(at: src.path); scheduler.advance(by: 0.3)
         check(first.errorMessage != nil && service.status(for: still) == first, "a link out of the folder: said once")
+    }
+
+    /// The source folder moved away: the row says the folder is gone, not that its manifest.json is (seen by shiroemons on
+    /// #2983). It stays watched, as a build that deletes its output folder first looks the same, and reloads once back.
+    static func testMovedSourceFolderSaysSo() throws {
+        let (root, watcher, engine, scheduler, store, service) = try freshEnv("moved-source")
+        let copied = root.appendingPathComponent("copied", isDirectory: true)
+        try writeManifest(in: copied, name: "Copied", version: "1.0")
+        try store.add(folder: copied)
+        let inPlace = root.appendingPathComponent("in-place", isDirectory: true)
+        try writeManifest(in: inPlace, name: "In Place", version: "1.0")
+        try setLiveSettings(["abcdabcdabcdabcdabcdabcdabcdabcd": ["location": 4, "path": inPlace.path]])
+        store.reload()
+        let away = root.appendingPathComponent("away", isDirectory: true)
+        for (name, folder) in [("Copied", copied), ("In Place", inPlace)] {
+            let entry = store.entries.first { $0.name == name }!
+            service.setEnabled(true, for: entry)
+            let before = engine.calls.count
+            try FileManager.default.moveItem(at: folder, to: away)
+            watcher.emitChange(at: folder.path); scheduler.advance(by: 0.3)
+            check(service.status(for: entry) == .failed(HotReloadSyncLimits.Failure.sourceMissing.message),
+                  "\(name): a moved folder is named as gone (\(service.status(for: entry)))")
+            check(engine.calls.count == before, "\(name): nothing is reloaded from it")
+            try FileManager.default.moveItem(at: away, to: folder)
+            try writeManifest(in: folder, name: name, version: "1.0.1")
+            watcher.emitChange(at: folder.path); scheduler.advance(by: 0.3)
+            check(engine.calls.count == before + 1 && service.status(for: entry) == .reloaded, "\(name): back in its place, it reloads")
+        }
     }
 }
