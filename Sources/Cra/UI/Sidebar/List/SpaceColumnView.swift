@@ -2720,7 +2720,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     fileprivate func refreshGlassPreparation() {
         let oldOpacity = glassStyle?.opacity
         refreshGlass()
-        if model?.selected == true, oldOpacity != glassStyle?.opacity || model?.monochromeGlass == true { refresh() }
+        // Clear glass changes every tile's fill and shadow, Tinted only the open one's.
+        guard let model, model.selected || model.clearGlass else { return }
+        if oldOpacity != glassStyle?.opacity || model.monochromeGlass { refresh() }
     }
 
     private struct GlassStyle: Equatable {
