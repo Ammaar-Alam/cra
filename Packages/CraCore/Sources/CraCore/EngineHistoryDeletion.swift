@@ -42,7 +42,7 @@ public enum EngineHistoryDeletion: Equatable {
         case .cleared: return []
         case .pages(let urls): return urls
         case .between(let from, let to, let urls):
-            let inside = history.values.filter { $0.lastVisit >= from && $0.lastVisit < to && CommandBarProfileScope.suggests($0, on: profile) }
+            let inside = history.values.filter { $0.lastVisit.isAtOrAfter(from) && $0.lastVisit < to && CommandBarProfileScope.suggests($0, on: profile) }
             return Set(urls).union(inside.map(\.url)).sorted()
         }
     }

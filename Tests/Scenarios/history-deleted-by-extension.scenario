@@ -19,7 +19,7 @@ until-log cra://debug?chromiumHistory=zqkept chromium history zqkept: \S*zqkept 
 until-log cra://debug?historyHas=zqkept history has zqkept: 1$
 
 cra://open?url=chrome-extension://${HISTORY_EXTENSION_ID}/cleaner.html
-until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'cleaner-'+document.readyState+'-'+typeof chrome.history"} "value":"cleaner-complete-object"
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'cleaner-'+document.readyState+'-'+!!chrome.history"} "value":"cleaner-complete-true"
 
 cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.history.deleteUrl({url:'${PAGE}?n=zqone'}).then(()=>'deleted one')","awaitPromise":true}
 expect-log "value":"deleted one"

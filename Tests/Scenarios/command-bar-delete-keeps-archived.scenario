@@ -21,6 +21,9 @@ until-log cra://debug?commandBarRows=after Cra command bar rows after: open=1 .*
 cra://dismiss
 relaunch
 cra://commandbar?query=zqshelf
-until-log cra://debug?commandBarRows=relaunched Cra command bar rows relaunched: open=1 .*archived:\S*n=zqshelf
+# The relaunched Cra's own log: the row is there and the history has no such page, so it is the archived tab's.
+until-log cra://debug?commandBarIcon=n=zqshelf command bar icon n=zqshelf: row=
+cra://debug?historyHas=?n=zqshelf
+expect-log history has \?n=zqshelf: 0$
 cra://dismiss
 reject-log fault:
