@@ -135,6 +135,7 @@ final class PaneToolbarView: NSView {
         stripes.isHidden = true
         addSubview(stripes)
         placeholderLabel.stringValue = ToolbarComposition.placeholder
+        urlButton.actions = actions
         urlButton.action = { [weak self] in self?.editURL() }
         urlButton.onCopy = { [weak self] in self?.copyURL() }
         urlButton.onSiteControls = { [weak self] in
@@ -1576,6 +1577,7 @@ final class ToolbarGlyphButton: NSView {
 /// The URL in the middle of the bar: Arc's Copy Current URL glyph and the host (the dimmer path
 /// after it with Show Full URL; the full URL in monospace after a lock in developer mode).
 final class ToolbarURLButton: NSView, NSTextFieldDelegate {
+    weak var actions: SidebarActions?
     var action: () -> Void = {}
     /// The link glyph's own click (Copy Current URL) and the address's right-click menu.
     var onCopy: () -> Void = {}
@@ -1995,7 +1997,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         // Edited as read: a Cyrillic host in Cyrillic (#1148); in developer mode what an edit left on the bar (#1736).
         let start = developer ? draft?.text ?? IDNDisplay.url(url) : IDNDisplay.url(url)
         editStart = start
-        let f = NSTextField(string: start)
+        let f = AddressInputField(string: start)
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
@@ -2164,6 +2166,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
             clickInWindow = event.locationInWindow
             action()
             clickInWindow = nil
+            if event.clickCount == 2, let editor = field?.currentEditor() as? NSTextView ?? actions?.addressEditor() {
+                editor.selectAddressWord(shownBy: label, at: event)
+            }
         case .site: onSiteControls()
         case .none: break
         }
