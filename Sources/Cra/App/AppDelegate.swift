@@ -1637,6 +1637,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillShutdown() {
         memoryPressureSource?.cancel()
         memoryPressureSource = nil
+        commandFileWatcher?.stop()
+        commandFileWatcher = nil
         MCPServer.shared.stop()
         MCPServer.shared.flushSaves()
         store.saveAll(after: quitSave)
@@ -3056,29 +3058,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Testing aid: with CRA_COMMAND_FILE set, every line appended to that file
     /// is handled like a cra:// URL (a second instance run with CRA_DATA_DIR
     /// cannot receive cra:// URLs, which LaunchServices routes to the installed app).
-    private var commandFileOffset: UInt64 = 0
-    private var commandFilePoll: ScheduledWork?
+    private var commandFileWatcher: CommandFileWatcher?
     private func installCommandFileWatcher() {
         guard let path = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"], !path.isEmpty else { return }
-        FileManager.default.createFile(atPath: path, contents: nil)
-        commandFileOffset = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0
         // Emptied now, not when first read: that came after a Copy that writes to the board itself (SelectionTranslator).
         if ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil { _ = Self.pasteboard }
-        // A script writes only after this line: the file above starts empty.
-        CraLog.note("pid \(getpid()) reads commands from CRA_COMMAND_FILE")
-        commandFilePoll = composition.clock.every(0.15) { [weak self] in
-            guard let self, let h = FileHandle(forReadingAtPath: path) else { return }
-            defer { try? h.close() }
-            let size = (try? h.seekToEnd()) ?? 0
-            guard size > self.commandFileOffset else { return }
-            try? h.seek(toOffset: self.commandFileOffset)
-            let data = h.readDataToEndOfFile()
-            self.commandFileOffset = size
-            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
-                HitchMonitor.mark(String(line))
-                if let u = URL(string: line.trimmingCharacters(in: .whitespaces)) { self.handleInternalURL(u) }
-            }
+        let watcher = CommandFileWatcher(path: path) { [weak self] line in
+            HitchMonitor.mark(line)
+            if let u = URL(string: line.trimmingCharacters(in: .whitespaces)) { self?.handleInternalURL(u) }
         }
+        watcher.start()
+        commandFileWatcher = watcher
+        // A script writes only after this line: the file above starts empty and the vnode source is armed.
+        CraLog.note("pid \(getpid()) reads commands from CRA_COMMAND_FILE")
     }
 
     /// Menu key equivalents match characters, so ⌃⇧= and friends fail on
