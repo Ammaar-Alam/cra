@@ -262,6 +262,31 @@ enum ExtensionStoreMigrationTests {
         }
     }
 
+    /// chrome://newtab opens Cra's home page only where no extension that's turned on has a new tab page of its own
+    /// (Discussion #1653, #2008): not one turned off, and not one of another profile.
+    // promise: #1653
+    static func newTabPageReplacedPerProfile() throws {
+        try run("new-tab-page-replaced") { install in
+            let file = install.copy.appendingPathComponent("manifest.json")
+            let on: [String: Any] = [install.id: ["location": 8, "path": install.copy.path, "state": 1]]
+            try install.liveSettings(on)
+            let store = ExtensionStore()
+            store.reload()
+            check(!store.entries.isEmpty && !store.replacesNewTab(inProfile: "Default"), "an extension without a new tab page leaves chrome://newtab to Cra")
+
+            var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+            manifest["chrome_url_overrides"] = ["newtab": "newtab.html"]
+            try JSONSerialization.data(withJSONObject: manifest).write(to: file)
+            store.reload()
+            check(store.replacesNewTab(inProfile: "Default"), "an extension's own new tab page shows at chrome://newtab")
+
+            try install.liveSettings([install.id: ["location": 8, "path": install.copy.path, "disable_reasons": [1]]])
+            store.reload()
+            check(store.entries.first?.isEnabled(inProfile: "Default") == false && !store.replacesNewTab(inProfile: "Default"),
+                  "turned off, it no longer has chrome://newtab")
+        }
+    }
+
     /// An incognito window lists, pins and runs only the extensions its profile allows in incognito
     /// (chrome://extensions ▸ Allow in Incognito, `incognito` in extensions.settings), as Chrome's toolbar
     /// does for an off-the-record profile. Cra listed every turned-on one there, and those did nothing.
@@ -727,6 +752,7 @@ enum ExtensionStoreMigrationTests {
         try containerExtensions()
         try removedCopiesStayRemoved()
         try removedCopyWithEmptyEntry()
+        try newTabPageReplacedPerProfile()
         try pinnedComeOnlyFromAnImportedBrowser()
 
         try run("live-reload") { install in

@@ -21,8 +21,7 @@ final class SidebarStore {
     /// Profiles besides Default, in the order they were made.
     private(set) var profiles: [BrowserProfile] = []
 
-    /// Tab containers (#1535), in the order menus list them: each keeps its tabs' cookies and storage apart.
-    /// The tab containers (#1535): Firefox's four until the person changes the list (on by default, Victor 14 Dec 2026).
+    /// Tab containers (#1535) in menu order, each with its own cookies: Firefox's four until changed (on by default, Victor 14 Dec 2026).
     var tabContainers: [TabContainer] = TabContainer.starters()
     /// Whether the list is the person's own (changed, or a tab put in one), and so saved in sidebar.json.
     var tabContainersChanged = false
@@ -234,7 +233,8 @@ final class SidebarStore {
     var favoritesClosedWithCmdW: Set<UUID> = []
     /// The Today copies made this session of each pinned tab or favorite for a split, oldest first (`paneID(for:in:)`).
     @ObservationIgnored private var splitCopies: [UUID: [UUID]] = [:]
-
+    /// The New Tabs chrome://newtab was typed for (Discussion #1653). Left out of `document`, so never saved.
+    var homeAddressTabs: Set<UUID> = []
     /// Link groups that lost a row since the last change.
     private var linkGroupsToCheck: Set<UUID> = []
 
@@ -2054,8 +2054,8 @@ extension SidebarStore {
         NotificationCenter.default.post(name: Self.documentReplaced, object: self)
     }
 
-    /// What goes to disk: everything but incognito windows' spaces and tabs. Blank Windows'
-    /// spaces go too, outside `spaceOrder`.
+    /// What goes to disk: everything but incognito windows' spaces and tabs, and the empty New Tabs chrome://newtab was
+    /// typed for (`homeAddressTabs`). Blank Windows' spaces go too, outside `spaceOrder`.
     var document: SidebarDocument { document(withItems: true) }
 
     /// What `document` is made of: the same key, the same document, without building its items
@@ -2065,10 +2065,12 @@ extension SidebarStore {
         var itemChanges: Int
         var rest: SidebarDocument
         var incognito: Set<UUID>
+        var homeAddressTabs: Set<UUID>
     }
 
     var documentKey: DocumentKey {
-        DocumentKey(itemChanges: items.changeCount, rest: document(withItems: false), incognito: incognitoSpaceIDs)
+        DocumentKey(itemChanges: items.changeCount, rest: document(withItems: false), incognito: incognitoSpaceIDs,
+                    homeAddressTabs: homeAddressTabs)
     }
 
     private func document(withItems: Bool) -> SidebarDocument {
@@ -2083,7 +2085,13 @@ extension SidebarStore {
             return s
         }
         let blank = blankSpaceIDs.compactMap { spaces[$0] }.sorted { $0.createdAt < $1.createdAt }
-        let kept: [SidebarItem] = !withItems ? [] : hidden.isEmpty ? Array(items.values) : items.values.filter { !hidden.contains($0.id) }
+        var kept: [SidebarItem] = !withItems ? [] : hidden.isEmpty ? Array(items.values) : items.values.filter { !hidden.contains($0.id) }
+        // Saved, one came back as a blank tab when Cra ended without its quit's last step (Chromium's shutdown watchdog, a crash).
+        let homeTabs = withItems ? homeAddressTabs.filter { items[$0]?.isEmptyTab == true } : []
+        if !homeTabs.isEmpty {
+            kept.removeAll { homeTabs.contains($0.id) }
+            for i in kept.indices where kept[i].children.contains(where: homeTabs.contains) { kept[i].children.removeAll(where: homeTabs.contains) }
+        }
         var doc = SidebarDocument(version: 1, spaceOrder: spaceOrder, spaces: saved + blank, items: kept,
                                   profiles: profiles, profileFavorites: profileFavorites.isEmpty ? nil : profileFavorites,
                                   defaultProfileName: defaultProfileName)
@@ -3939,6 +3947,13 @@ extension SidebarStore {
             touch()
         }
         if let going, archive.first?.id == id { closedGroups.keep(going) }
+    }
+
+    /// At quit: a New Tab opened by typing chrome://newtab and still empty closes, so Cra opens on the tab before it.
+    func closeHomeAddressTabs() {
+        let empty = homeAddressTabs.filter { items[$0]?.isEmptyTab == true }
+        homeAddressTabs = []
+        archiveTabs(empty, reason: .manual)
     }
 
     /// ⌘W on a Today tab, or Archive Tab in its menu on cards, which shows ⌘W's key (MainWindowController.closeTab): the

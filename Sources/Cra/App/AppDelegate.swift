@@ -1643,6 +1643,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         commandFileWatcher = nil
         MCPServer.shared.stop()
         MCPServer.shared.flushSaves()
+        store.closeHomeAddressTabs()
         store.saveAll(after: quitSave)
         PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()

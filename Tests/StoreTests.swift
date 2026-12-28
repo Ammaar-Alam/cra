@@ -43,6 +43,7 @@ enum StoreTests {
             { pinnedClicksOpenFreshTodayTabs() },
             { pinnedFoldersOpenSavedPagesInOrder() },
             { pinnedCopiesKeepTheWindowAndContainer() },
+            { typedNewTabGoesAtQuit() },
             { reuseTabsWithinTheirSpaceAndContainer() },
             { try arcImport() },
             { try arcImportBringsArcsSwitches() },
@@ -467,6 +468,35 @@ enum StoreTests {
             expect(store.tabs(under: space.todayContainerID).count == 4, "empty and non-pinned folders open nothing")
             expect(store.integrityProblems().isEmpty, "batch opening preserves sidebar integrity")
         }
+    }
+
+    /// A New Tab opened by typing chrome://newtab goes at quit while it's empty, and is never saved: it came back as a blank
+    /// tab. One a page loaded in stays, and so does any other empty tab (Discussion #1653).
+    // promise: #1653
+    @MainActor
+    private static func typedNewTabGoesAtQuit() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Typed New Tab", emoji: "", focus: true)
+        let page = store.createTab(url: "https://example.com/", in: space.id)
+        let other = store.createTab(url: "", in: space.id)
+        let filled = store.createTab(url: "", in: space.id)
+        let typed = store.createTab(url: "", in: space.id)
+        store.homeAddressTabs = [filled.id, typed.id]
+        store.updateTab(filled.id, url: "https://example.com/filled")
+        // Never in the saved sidebar, whatever ends Cra: Chromium's shutdown watchdog, a crash, a logout.
+        let saved = store.document
+        expect(!saved.items.contains { $0.id == typed.id || $0.children.contains(typed.id) }, "the empty New Tab isn't saved")
+        expect([page.id, other.id, filled.id].allSatisfy { id in saved.items.contains { $0.id == id } && saved.items.contains { $0.children.contains(id) } },
+               "the other tabs are, in their list")
+        expect(store.item(typed.id) != nil, "saving leaves it open")
+        let archived = store.archive.count
+        store.closeHomeAddressTabs()
+        expect(store.item(typed.id) == nil, "the empty New Tab is gone")
+        expect(store.archive.count == archived, "an empty tab isn't kept in the archive")
+        expect(store.item(filled.id)?.tab?.url == "https://example.com/filled", "the one with a page stays")
+        expect(store.item(page.id) != nil && store.item(other.id) != nil, "other tabs stay")
+        expect(store.homeAddressTabs.isEmpty, "nothing is marked after quitting")
+        expect(store.integrityProblems().isEmpty, "the sidebar is sound")
     }
 
     // promise: #2420

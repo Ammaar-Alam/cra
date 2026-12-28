@@ -1071,7 +1071,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return }
-            self.loadInSelectedTab(self.isAddress(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t))
+            let url = self.isAddress(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t)
+            if !self.opensTypedNewTab(url, fillsSelected: true) { self.loadInSelectedTab(url) }
         }
         sidebarActions.commitAddress = { [weak self] typed in
             guard let self else { return }
