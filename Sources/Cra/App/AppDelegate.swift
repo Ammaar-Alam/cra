@@ -3524,7 +3524,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             CraLog.note("shortcut \(action.id): the page kept it, Use Both offers the next press")
             let keys = bindings.action(action.id)?.primary?.display ?? ""
             let edit = ShinyToast.Action(title: ExitShortcut.editTitle) { [weak self] in self?.showShortcutSettings(action.id) }
-            let cap = (keys: keys, after: UseBothPresses.againText(L10n.lookup(action.name)))
+            let cap = (keys: keys, after: UseBothPresses.againText(action.name))
             // The page is a child window of the browser window or Little Window it shows in.
             var w = window
             while let x = w {
