@@ -789,6 +789,8 @@
 "Site searches, like YouTube’s, take the site’s color." = "YouTubeなどのサイト内検索で、サイトの色を使います。";
 "Past searches in site search" = "サイト内検索に過去の検索を表示";
 "List what you searched for on the site before." = "そのサイトで以前に検索した言葉を表示します。";
+"Dialogs in the space’s color" = "ダイアログをスペースの色にする";
+"Dialogs and permission cards take your space’s color." = "ダイアログと、許可を求めるカードがスペースの色になります。";
 "Liquid Glass command bar" = "コマンドバーをLiquid Glassで表示";
 "The command bar is drawn in Liquid Glass. macOS 26 or later." = "コマンドバーがガラス風になります。macOS 26以降。";
 "Recent tabs" = "最近使ったタブ";
@@ -1797,8 +1799,8 @@
 "CleanBrowsing (Family Filter)" = "CleanBrowsing（ファミリーフィルター）";
 "DNS4EU (Protective)" = "DNS4EU（保護）";
 
-/* Settings ▸ Privacy: passkeys, translation and data */
-"Passkeys" = "パスキー";
+/* Settings ▸ Privacy: passkeys, verification codes, translation and data */
+"Passkeys and verification codes" = "パスキーと確認コード";
 "Passkeys saved on this Mac" = "このMacに保存されたパスキー";
 "Allow Cra to Use Passkeys…" = "Craにパスキーの使用を許可…";
 "Open System Settings" = "システム設定を開く";
@@ -1807,6 +1809,8 @@
 "Let websites use the passkeys saved on this Mac." = "このMacに保存されたパスキーを、ウェブサイトで使えるようにします。";
 "Websites can use the passkeys saved on this Mac." = "このMacに保存されたパスキーを、ウェブサイトで使えます。";
 "Allow Cra in Privacy & Security ▸ Passkeys Access for Web Browsers." = "“プライバシーとセキュリティ” ▸ “ウェブブラウザのパスキーへのアクセス”で、Craを許可してください。";
+"Show the verification code bar" = "確認コードのバーを表示";
+"Offers to fill a code when you click into a code field." = "確認コードの入力欄をクリックしたときに、自動入力を提案します。";
 "Translation" = "翻訳";
 "Translate with Google" = "Googleで翻訳";
 "Faster, but sends the page’s text to Google." = "翻訳が速くなりますが、ページの文章がGoogleに送信されます。";
