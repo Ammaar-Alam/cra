@@ -248,9 +248,12 @@ final class PictureInPictureChrome {
                     let view = overlay.contentView as? PictureInPictureOverlayView
                     if view?.undoChromiumCap() == true { return }
                     PictureInPictureChrome.keepFromKey(window)
-                    if let view, view.tuck != nil { return view.sizeChanged() }
+                    if let view, view.tuck != nil { return view.frameChanged() }
                     if view?.hasPinchMotion != true, view?.isResizing != true { PictureInPictureChrome.shared.remember(window.frame) }
                 }
+            },
+            center.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main) { [weak overlay] _ in
+                Task { @MainActor in (overlay?.contentView as? PictureInPictureOverlayView)?.frameChanged() }
             },
             center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak window] _ in
                 Task { @MainActor in if let window { PictureInPictureChrome.shared.tookKey(window) } }
@@ -457,8 +460,13 @@ final class PictureInPictureChrome {
         let shown = overlays.values.compactMap { o in o.parent.map { (o, $0) } }
         guard !shown.isEmpty else { return "windows=0" }
         return "windows=\(shown.count) " + shown.map { o, w in
-            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) tucked=\((o.contentView as? PictureInPictureOverlayView)?.tuck?.side.rawValue ?? "-") overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0) cycle=\(w.collectionBehavior.intersection([.ignoresCycle, .participatesInCycle]) == .ignoresCycle ? 0 : 1)"
+            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) tucked=\((o.contentView as? PictureInPictureOverlayView)?.tuck?.side.rawValue ?? "-") overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0) cycle=\(w.collectionBehavior.intersection([.ignoresCycle, .participatesInCycle]) == .ignoresCycle ? 0 : 1) inSight=\(Self.inSight(w))"
         }.joined(separator: " | ")
+    }
+
+    /// How much of the window's width a display's visible frame shows: the strip's 24 pt while it's tucked away (#534).
+    private static func inSight(_ w: NSWindow) -> Int {
+        Int((NSScreen.screens.map { $0.visibleFrame.intersection(w.frame).width }.max() ?? 0).rounded())
     }
 
     /// How many of Chrome's own PiP buttons (Back to Tab, ±10 s, play/pause, close…) show in its
@@ -1267,7 +1275,7 @@ final class PictureInPictureOverlayView: NSView {
         guard let target else { return false }
         let displays = NSScreen.screens.map(PictureInPictureChrome.display)
         if let away = tuck {
-            switch start == nil ? away.settled(size: target.frame.size, displays: displays)
+            switch start == nil ? away.resized(to: target.frame.size, displays: displays)
                 : away.dropped(at: target.frame, pointer: pointer, displays: displays) {
             // macOS can say the displays changed on every refresh for seconds on end: it's there, or on its way, already.
             case .tucked(let t) where t == away && start == nil && target.frame.size == t.frame.size && (flight != nil || target.frame == t.frame): break
@@ -1316,10 +1324,25 @@ final class PictureInPictureOverlayView: NSView {
         startLink()
     }
 
-    /// Chromium gave the window another size while it's tucked away (the video's shape changed): the strip stays as wide.
-    func sizeChanged() {
-        guard let target, let tuck, gesture == nil, target.frame.size != tuck.frame.size else { return }
-        dropped()
+    /// Chromium sized or placed the window while it's tucked away: for a video whose size changed, it makes the window no
+    /// smaller than its own smallest and puts it inside the screen (#534). It goes straight back onto the strip, as wide,
+    /// or flies on there when it was on its way. A point off is on it: Cra's own moves land within that.
+    func frameChanged() {
+        guard let target, let tuck, gesture == nil else { return }
+        let f = target.frame
+        let moved = abs(f.minX - tuck.frame.minX) > 1 || abs(f.minY - tuck.frame.minY) > 1
+        guard f.size != tuck.frame.size || (flight == nil && moved) else { return }
+        guard flight == nil else { return dropped() }
+        undoChromiumCap(settling: false)
+        switch tuck.resized(to: target.frame.size, displays: NSScreen.screens.map(PictureInPictureChrome.display)) {
+        case .tucked(let t):
+            CraLog.note("pip: moved to \(Int(f.minX)),\(Int(f.minY)) \(Self.size(f)) while tucked away, back on the strip at \(Self.size(t.frame))")
+            self.tuck = t
+            give(t.frame, to: target)
+            PictureInPictureChrome.shared.remember(t.home)
+        case .back(let frame): comeBack(to: frame)
+        case .free: break
+        }
     }
 
     /// Sets the window's frame and remembers its size as the one Cra gave it.
