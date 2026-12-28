@@ -65,3 +65,4 @@
 ^(Packages/CraCore/Sources/CraCore/SpaceIconTint|Sources/Cra/UI/SpaceIconImage)\.swift	space-picture-tint
 ^(Packages/CraCore/Sources/CraCore/LittleWindow(Raise|Activation)|Sources/Cra/UI/Windows/LittleShellView)\.swift	little-window-leaves-browser,little-window-no-browser-flash,link-that-never-comes,little-window-activates-on-desktop,little-window-stage-manager,little-window-stage-manager-click
 ^(Sources/Cra/Services/SoftwareUpdater|Packages/CraCore/Sources/CraCore/UpdateRestartHold)\.swift	update-restart-asks-pages,updater-relaunch-downloads
+^(Sources/Cra/Services/Import/(SafariImporter|BookmarksFileImporter)|Packages/CraCore/Sources/CraCore/Bookmark(HTML|TextDecoder))\.swift	bookmarks-file-import
