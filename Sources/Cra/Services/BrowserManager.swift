@@ -181,6 +181,8 @@ final class TabRuntime {
     var chromiumTranslation: PageTranslation?
     /// A translation Cra made on the Mac (#1201), while the page shows it.
     var onDeviceTranslation: OnDeviceTranslation.Page?
+    /// Which translation on the Mac is the live one: an older one's answers are dropped.
+    var onDeviceTranslationRun: UInt = 0
     /// What Arc's translate button and popover draw: Chromium's state, with Cra's own translation on top.
     var translation: PageTranslation? {
         chromiumTranslation.map { OnDeviceTranslation.state($0, page: onDeviceTranslation) }
