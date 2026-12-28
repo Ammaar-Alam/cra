@@ -441,9 +441,10 @@ extension AppDelegate {
             return true
         }
         // documentStartScript=<js>|none: replaces Chromium's raw document-start script for a scenario (#2995).
+        // isolated=<js> runs after Cra's own script in the isolated world.
         if let script = dict["documentStartScript"], ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"] != nil {
             CraEngineRuntime.setDocumentStartScript(script == "none" ? PageScript.mainWorld : script,
-                                                    isolatedScript: PageScript.isolatedWorld,
+                                                    isolatedScript: PageScript.isolatedWorld + "\n" + (dict["isolated"] ?? ""),
                                                     world: PageScript.world)
             CraLog.note("document start script: \(script == "none" ? 0 : script.utf8.count) bytes")
             return true

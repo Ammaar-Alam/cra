@@ -323,7 +323,7 @@ index 0cd3d2a..5daf282 100644
  
  #if BUILDFLAG(IS_ANDROID)
  std::string ChromeRenderFrameObserver::GetCCTClientHeader(
-@@ -370,6 +431,14 @@ void ChromeRenderFrameObserver::DidCommitProvisionalLoad(
+@@ -370,6 +431,22 @@ void ChromeRenderFrameObserver::DidCommitProvisionalLoad(
    UpdateLoadedOriginCrashKeys();
  
    WebLocalFrame* frame = render_frame()->GetWebFrame();
@@ -335,10 +335,18 @@ index 0cd3d2a..5daf282 100644
 +      cra_committed_document_ = doc.Token();
 +    }
 +  }
++  // Here too, not only in DidClearWindowObject(): that one never comes for a
++  // frame whose scripts are off, and Cra's isolated world runs there as well.
++  base::WeakPtr<ChromeRenderFrameObserver> weak_this =
++      weak_factory_.GetWeakPtr();
++  MaybeInjectCraDocumentStartScripts();
++  if (!weak_this) {
++    return;
++  }
  
    // Don't do anything for subframes.
    if (frame->Parent())
-@@ -408,6 +477,115 @@ void ChromeRenderFrameObserver::DidClearWindowObject() {
+@@ -408,6 +485,115 @@ void ChromeRenderFrameObserver::DidClearWindowObject() {
  #if BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    guest_view::SlimWebViewBindings::MaybeInstall(*render_frame());
  #endif  // BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)

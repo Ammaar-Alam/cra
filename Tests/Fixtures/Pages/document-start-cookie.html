@@ -11,6 +11,7 @@ window.__main = { order: document.__order.slice(), cookie: document.cookie };
 <body>
 <p>Document-start cookie</p>
 <iframe id="sub" src="/document-start-subframe.html"></iframe>
+<iframe id="noscript" sandbox="allow-same-origin" src="/document-start-noscript.html"></iframe>
 <script>
 (function () {
   const probe = '<script>(document.__order = document.__order || []).push("page"); window.__result = { order: document.__order.slice(), cookie: document.cookie };<\/script>';
@@ -44,6 +45,11 @@ window.__main = { order: document.__order.slice(), cookie: document.cookie };
     'srcdoc=' + fmt(srcdoc.contentWindow?.__result),
     'open=' + fmt(docOpen.contentWindow?.__result),
   ].join(' ');
+  // Only Cra's isolated world runs in a frame whose own scripts are off; it marks the body.
+  window.__noscript = () => {
+    const body = document.getElementById('noscript').contentDocument?.body;
+    return 'page:' + (body?.dataset.page ?? 'off') + ' isolated:' + (body?.dataset.isolated ?? 'off');
+  };
 })();
 </script>
 </body>
