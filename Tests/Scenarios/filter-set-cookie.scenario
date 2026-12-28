@@ -1,4 +1,4 @@
-# promise: crash-set-cookie-network-service
+# promise: #2995
 # Filter lists' set-cookie and storage scriptlets ran synchronously inside DidCreateNewDocument(), before Chromium
 # reset the frame's BrowserInterfaceBroker on commit, crashing NetworkService (CHECK in RestrictedCookieManager) and
 # stalling page loads (e.g. chatgpt.com's 3 set-cookie rules). Deferring writes until after commit keeps NetworkService
