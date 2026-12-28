@@ -653,6 +653,8 @@
 "The sidebar and window turn to glass." = "サイドバーとウインドウがガラスのように透けます。";
 "Liquid Glass sidebar controls" = "サイドバーの項目をLiquid Glassで表示";
 "Tinted or Clear glass on Favorites, the address field and the player; Tinted also on the open tab. macOS 26+." = "お気に入り、アドレス欄、プレーヤーをガラス風に表示します。“色合い調整”では、選択中のタブもガラス風になります。macOS 26以降。";
+"Liquid Glass sidebar buttons" = "サイドバーのボタンをLiquid Glassで表示";
+"The same glass on back, forward, reload, Library, the row of spaces and +." = "戻る、進む、再読み込み、ライブラリ、+のボタンと、スペースのアイコンの並びも、同じようにガラス風に表示します。";
 "Tinted" = "色合い調整";
 "Clear glass" = "クリア";
 "Glass on active items only" = "選択中の項目だけをガラス風にする";
@@ -800,6 +802,14 @@
 "Results listed as you type." = "入力中に表示する候補の数です。";
 "Only this space’s tabs" = "このスペースのタブだけ";
 "Find open tabs in this space only." = "このスペースで開いているタブだけを探します。";
+"Excluded sites" = "候補から除外するサイト";
+"Hide sites from command bar suggestions without removing history." = "履歴を残したまま、サイトをコマンドバーの候補に表示しないようにします。";
+"Manage…" = "管理…";
+"Sites and their subdomains stay in your history and can still be opened." = "除外したサイトとそのサブドメインも履歴に残り、これまでどおり開けます。";
+"Domain or URL" = "ドメインまたはURL";
+"No excluded sites." = "除外したサイトはありません。";
+"Enter a valid website domain." = "ウェブサイトの有効なドメインを入力してください。";
+"This site is already excluded." = "このサイトはすでに除外されています。";
 "Quick Actions" = "クイックアクション";
 "Edit…" = "編集…";
 "Aliases that open URLs or run JavaScript from the command bar." = "コマンドバーにエイリアスを入力すると、URLを開いたりJavaScriptを実行したりできます。";
@@ -2677,6 +2687,7 @@
 "Clear Cache" = "キャッシュを消去";
 "Clear Site Data" = "サイトデータを消去";
 "All Site Settings" = "サイトの設定をすべて表示";
+"Never Suggest" = "候補に表示しない";
 "New Boost…" = "新規Boost…";
 "Manage Boosts…" = "Boostを管理…";
 "Secure" = "保護された接続";
@@ -2793,6 +2804,7 @@
 "NOT FOUND" = "見つかりません";
 "%@/%@" = "%@/%@";
 "To exit full screen, press ⎋." = "フルスクリーンを解除するには、⎋を押してください。";
+"again to exit fullscreen" = "をもう一度押すとフルスクリーンを解除";
 "Your cursor is hidden. Press 'esc' to show cursor." = "ポインターが非表示になっています。表示するには、escキーを押してください。";
 
 /* The page's menu */
