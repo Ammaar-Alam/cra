@@ -472,8 +472,19 @@ final class LittleWindow: NSPanel {
     override var occlusionState: NSWindow.OcclusionState { host == nil ? super.occlusionState : browserWindow?.occlusionState ?? [] }
     override var isKeyWindow: Bool { host == nil ? super.isKeyWindow : browserWindow?.isKeyWindow == true && holdsFirstResponder }
     override var firstResponder: NSResponder? { host == nil ? super.firstResponder : holdsFirstResponder ? browserWindow?.firstResponder : nil }
+    override func becomeKey() {
+        if host == nil {
+            HiddenPageFocusMemory.shared.duringBecomeKey(in: self) { super.becomeKey() }
+        } else {
+            super.becomeKey()
+        }
+    }
+
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
-        guard let host else { return super.makeFirstResponder(responder) }
+        guard let host else {
+            HiddenPageFocusMemory.shared.noteFocusMutation(in: self)
+            return super.makeFirstResponder(responder)
+        }
         return browserWindow?.makeFirstResponder(responder ?? host) ?? false
     }
     override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
@@ -544,6 +555,9 @@ final class LittleWindow: NSPanel {
     /// panel on a desktop (#581): a click comes the same way as before then (#641).
     override func sendEvent(_ event: NSEvent) {
         tellKeyIfMismatched(before: event)
+        if host == nil, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            HiddenPageFocusMemory.shared.noteFocusMutation(in: self)
+        }
         if event.type == .keyDown, AgentPill.isTakeOverKey(event),
            (windowController as? LittleWindowController)?.takeOverHandoff() == true { return }
         if styleMask.contains(.nonactivatingPanel) || styleMask.contains(.titled), !NSApp.isActive,

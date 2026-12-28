@@ -195,6 +195,8 @@ final class TabRuntime {
     var readerScore: Double?
     /// The page finished loading while hidden, so Reader article probing waits until the tab comes on screen.
     var readerProbePending = false
+    /// A popup created by `window.open` while Cra was hidden or displays slept needs one hide pulse so Chromium marks it hidden.
+    var needsPopupHiddenPulse = false
     /// Chrome-style hosting: the page's own window (nil until created, or for an embedded page).
     var hostWindow: NSWindow? { browser.hostWindow }
     /// The window the page shows in: its Chrome window over the card (Chrome-style hosting) or the Cra window
@@ -425,15 +427,24 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         // Cra hidden (⌘H): the shown pages stop drawing, as Chrome's do, and draw again as Cra comes back, before its
         // windows are on screen (#1912).
+        pagesHiddenWithApp = NSApp?.isHidden == true
         appHideObservers = [(NSApplication.didHideNotification, true), (NSApplication.willUnhideNotification, false)].map { name, hidden in
             NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: nil) { [weak self] _ in
                 MainActor.assumeIsolated { self?.appHiddenChanged(hidden) }
             }
         }
+        // Displays asleep: macOS 27+ runs Chromium with MacOcclusionForceShutoff, and launching while displays are
+        // already asleep emits no transition either, so shown pages kept drawing until hidden.
+        displaySleepObserver = NotificationCenter.default.addObserver(
+            forName: DisplaySleepMonitor.didChangeNotification, object: DisplaySleepMonitor.shared, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.displaySleepChanged(DisplaySleepMonitor.shared.isAsleep) }
+        }
+        pagesHiddenForDisplaySleep = DisplaySleepMonitor.shared.isAsleep
     }
 
     deinit {
-        for observer in ([documentObserver, pictureInPictureObserver] + appHideObservers).compactMap({ $0 }) {
+        for observer in ([documentObserver, pictureInPictureObserver, displaySleepObserver] + appHideObservers).compactMap({ $0 }) {
             NotificationCenter.default.removeObserver(observer)
         }
     }
@@ -441,12 +452,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var documentObserver: NSObjectProtocol?
     private var pictureInPictureObserver: NSObjectProtocol?
     private var appHideObservers: [NSObjectProtocol?] = []
+    private var displaySleepObserver: NSObjectProtocol?
     /// Cra is hidden (⌘H) and the shown pages' views with it (AppHiddenPages, #1912).
     private(set) var pagesHiddenWithApp = false
+    /// Every online display is asleep and the shown pages' views are hidden until one wakes (AppHiddenPages).
+    private(set) var pagesHiddenForDisplaySleep = false
     private var windowOccluded = false
 
     private var mediaPollPaused: Bool {
-        pagesHiddenWithApp || NSApp?.isHidden == true || windowOccluded
+        pagesHiddenWithApp || pagesHiddenForDisplaySleep || NSApp?.isHidden == true || windowOccluded
     }
 
     /// Hides the shown pages' views as Cra hides, as a background tab's are, so they stop drawing and their documents are
@@ -454,17 +468,40 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func appHiddenChanged(_ hidden: Bool) {
         guard hidden != pagesHiddenWithApp else { return }
         pagesHiddenWithApp = hidden
-        var changed = 0
-        for id in visibleTabIDs {
-            guard let v = runtimes[id]?.browser.containerView else { continue }
-            let hide = AppHiddenPages.viewHidden(appHidden: hidden, inOwnSpace: videoSpaces.contains(id))
-            if v.isHidden != hide { v.isHidden = hide; changed += 1 }
-        }
-        syncMediaPollVisibility()
+        let changed = syncShownPageViewsVisibility()
         CraLog.note("pages \(hidden ? "hidden with Cra" : "shown as Cra unhides"): \(changed) of \(visibleTabIDs.count) shown")
     }
 
+    private func displaySleepChanged(_ asleep: Bool) {
+        guard asleep != pagesHiddenForDisplaySleep else { return }
+        pagesHiddenForDisplaySleep = asleep
+        let changed = syncShownPageViewsVisibility()
+        CraLog.note("pages \(asleep ? "hidden as displays sleep" : "shown as displays wake"): \(changed) of \(onScreenTabIDs.count) on screen")
+    }
+
+    private func syncShownPageViewsVisibility() -> Int {
+        var changed = 0
+        for id in onScreenTabIDs {
+            guard let v = runtimes[id]?.browser.containerView else { continue }
+            let hide = AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp,
+                                                 displaysAsleep: pagesHiddenForDisplaySleep,
+                                                 inOwnSpace: videoSpaces.contains(id))
+            if v.isHidden != hide {
+                if hide {
+                    HiddenPageFocusMemory.shared.hidePageView(v)
+                } else {
+                    runtimes[id]?.needsPopupHiddenPulse = false
+                    HiddenPageFocusMemory.shared.showPageView(v)
+                }
+                if visibleTabIDs.contains(id) { changed += 1 }
+            }
+        }
+        syncMediaPollVisibility()
+        return changed
+    }
+
     func windowOcclusionChanged(occluded: Bool) {
+        if !occluded { DisplaySleepMonitor.shared.recheckWakeIfAsleep() }
         guard occluded != windowOccluded else { return }
         windowOccluded = occluded
         syncMediaPollVisibility()
@@ -679,6 +716,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                               profilePath: store.profilePath(item: tabID), opener: opener)
         let page = register(browser: browser, tabID: tabID)
         if let opener, let source = self.tabID(of: opener) { page.opener = runtimes[source] }
+        if opener != nil, pagesHiddenWithApp || pagesHiddenForDisplaySleep { page.needsPopupHiddenPulse = true }
         return browser
     }
 
@@ -761,6 +799,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         devToolsDockedState[tabID] = nil
         if visibleTabID == tabID { visibleTabID = nil; askOnPageFocusRevision &+= 1 }
         visibleTabIDs.removeAll { $0 == tabID }
+        HiddenPageFocusMemory.shared.invalidate(pageRoot: rt.browser.containerView)
         SelectionTranslator.shared.dismiss(ifOwnedBy: rt.browser.containerView)
         handOffPermissions(of: tabID, browser: rt.browser)
         if let host = rt.hostWindow {
@@ -842,7 +881,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         var creating = 0.0
         for id in tabIDs {
             let made = runtimes[id] == nil ? Perf.now() : nil
-            guard let rt = ensureRuntime(for: id) else { shown.append(id); continue }
+            let previousMakingShown = makingShown
+            makingShown = id
+            let rt = ensureRuntime(for: id)
+            makingShown = previousMakingShown
+            guard let rt else { shown.append(id); continue }
             if let made { creating += Perf.ms(since: made) }
             rt.lastShownSpaceID = currentSpace
             if !wasVisible.contains(id) {
@@ -874,12 +917,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             v.frame = v.superview?.bounds ?? container.bounds
             fitPageView(rt)
             if rt.browser.hostWindow == nil { pageViewShown?(v) }
-            // Shown while Cra is hidden (a link from another app, an agent), it waits for Cra to show too (#1912).
-            v.isHidden = AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp, inOwnSpace: false)
+            // Shown while Cra is hidden (a link from another app, an agent) or displays sleep, it waits to show (#1912).
+            v.isHidden = AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp,
+                                                   displaysAsleep: pagesHiddenForDisplaySleep,
+                                                   inOwnSpace: false)
             shown.append(id)
         }
         for (id, other) in runtimes where !newSet.contains(id) && !videoSpaces.contains(id) {
             other.browser.endCaptureFreeze()
+            HiddenPageFocusMemory.shared.invalidate(pageRoot: other.browser.containerView)
             other.browser.containerView.isHidden = true
             if other.browser.hostWindow == nil, other.browser.containerView.superview !== container {
                 other.browser.containerView.removeFromSuperview()
@@ -1228,6 +1274,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The tab whose page `loadBehind` is making, while it makes it.
     private var makingBehind: UUID?
+    /// The tab whose page `show` is materializing, while it makes it.
+    private var makingShown: UUID?
 
     /// Makes the page of `tabID`, a tab opened behind the page in front, hidden until its tab is shown, so a
     /// video on it waits (#552; Arc 1.173.1, and Chromium's own ⌘-click tabs).
@@ -1244,10 +1292,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func duplicatePage(_ source: CraBrowser, into copy: UUID) { loadBehind(copy, duplicating: source) }
 
-    /// Only a page `loadBehind` makes starts hidden. Every other page starts shown, as Chromium makes it:
-    /// a tab in front or selected later, an agent's tab that is never shown, a spare (the tab that takes it
-    /// asks again, as it takes it).
-    func browserStartsHidden(_ browser: CraBrowser) -> Bool { makingBehind != nil }
+    /// Pages opened behind the tab in front (`makingBehind`), or foreground tabs created/materialized while Cra is
+    /// hidden or displays sleep, start hidden in Chromium; agent and non-shown tabs start shown (#552).
+    /// Also checks `visibleTabIDs` so an asynchronous `CreateProfileAsync` completion after `show` returned still sees
+    /// the foreground intent.
+    func browserStartsHidden(_ browser: CraBrowser) -> Bool {
+        if makingBehind != nil { return true }
+        guard pagesHiddenWithApp || pagesHiddenForDisplaySleep else { return false }
+        if let id = tabID(of: browser) {
+            return id == makingShown || visibleTabIDs.contains(id)
+        }
+        return makingShown != nil
+    }
 
     func unload(_ tabID: UUID) {
         // A page closes asynchronously. Retire ownership first so reopening the tab
@@ -3051,6 +3107,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if let rt = runtimes[id] {
             rt.videoDocumentReady = true
             watchVideoPlayback(rt)
+            if rt.needsPopupHiddenPulse,
+               AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp,
+                                         displaysAsleep: pagesHiddenForDisplaySleep,
+                                         inOwnSpace: videoSpaces.contains(id)),
+               rt.browser.containerView.isHidden,
+               !rt.browser.containerView.subviews.isEmpty {
+                rt.needsPopupHiddenPulse = false
+                HiddenPageFocusMemory.shared.pulseHiddenView(rt.browser.containerView)
+            }
         }
         watchProtectedVideo(id, browser)
         watchWidevineFailure(id, browser)
@@ -3398,7 +3463,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             v.frame = host.bounds
             fitPageView(rt)
             pageViewShown?(v)
-            v.isHidden = AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp, inOwnSpace: false)
+            v.isHidden = AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp,
+                                                   displaysAsleep: pagesHiddenForDisplaySleep,
+                                                   inOwnSpace: false)
             log(id, "page back in its tab from its own Space")
         } else {
             container.addSubview(v)
