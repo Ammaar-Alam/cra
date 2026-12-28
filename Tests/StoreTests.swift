@@ -6454,7 +6454,9 @@ enum StoreTests {
     }
 
     /// Tidy Tabs (Arc's tab groups in Today): the model's plan applied, undone, and the header's
-    /// actions, on the production store.
+    /// actions, on the production store. The button goes after a run, as Arc's did, and comes back with ⌘Z or a new tab
+    /// (reported as a bug in #2974).
+    // promise: #2974
     @MainActor
     private static func tidyTabs() {
         let store = AppComposition(clock: ManualScheduler()).store
