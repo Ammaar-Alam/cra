@@ -12,6 +12,7 @@ enum CommandFileWatcherTests {
 
         deliversAppendedLinesWithoutPolling(in: dir)
         handlesTruncationAndAtomicReplace(in: dir)
+        aCommandsOwnLoopKeepsTheMainQueueRunning(in: dir)
         ignoresDevNullCleanly()
 
         print("Command file watcher: \(checks) checks passed")
@@ -57,6 +58,25 @@ enum CommandFileWatcherTests {
 
         append("cra://after-replace\n", to: file)
         expect(waitUntil { received.contains("cra://after-replace") }, "subsequent append after replace delivered (\(received))")
+    }
+
+    /// A command that opens a dialog waits in a modal loop inside the handler. What the dialog's own code puts on the main
+    /// queue runs meanwhile, or a scenario that answers it that way hangs.
+    @MainActor
+    private static func aCommandsOwnLoopKeepsTheMainQueueRunning(in dir: URL) {
+        let file = dir.appendingPathComponent("modal.txt")
+        var ranInside = false, seenInside: Bool?
+        let watcher = CommandFileWatcher(path: file.path) { _ in
+            DispatchQueue.main.async { ranInside = true }
+            let limit = Date().addingTimeInterval(1)
+            while !ranInside, Date() < limit { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+            seenInside = ranInside
+        }
+        watcher.start()
+        defer { watcher.stop() }
+        append("cra://action/quit\n", to: file)
+        expect(waitUntil(5) { seenInside != nil }, "the command that opens a loop is handled")
+        expect(seenInside == true, "the main queue runs while a command waits in a loop of its own")
     }
 
     @MainActor

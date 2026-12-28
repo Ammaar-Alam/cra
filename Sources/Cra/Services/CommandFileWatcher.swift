@@ -3,6 +3,9 @@ import Foundation
 
 /// Watches `CRA_COMMAND_FILE` with a kernel vnode source instead of a repeating timer, so scripted runs and benchmarks
 /// pay zero idle wakeups while still delivering appended lines immediately.
+///
+/// The lines are handled from the main run loop in its default mode, as a timer's are, never from a main queue block: a
+/// command that opens a dialog runs a loop of its own inside the handler, and the main queue would stand still in it.
 @MainActor
 final class CommandFileWatcher {
     private let path: String
@@ -11,6 +14,7 @@ final class CommandFileWatcher {
     private var source: DispatchSourceFileSystemObject?
     private var rearmWork: DispatchWorkItem?
     private var stopped = false
+    private let queue = DispatchQueue(label: "dk.kildahl.cra.command-file")
 
     init(path: String, onLine: @escaping @MainActor (String) -> Void) {
         self.path = path
@@ -33,6 +37,11 @@ final class CommandFileWatcher {
         source = nil
     }
 
+    nonisolated private static func onMainLoop(_ work: @escaping @MainActor () -> Void) {
+        RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated { work() } }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
+
     private func arm() {
         source?.cancel()
         source = nil
@@ -47,16 +56,16 @@ final class CommandFileWatcher {
         let s = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
             eventMask: [.write, .extend, .delete, .rename, .revoke],
-            queue: .main
+            queue: queue
         )
         s.setEventHandler { [weak self, weak s] in
-            MainActor.assumeIsolated {
-                guard let self, let s, !self.stopped else { return }
-                let flags = s.data
+            guard let s else { return }
+            let replaced = !s.data.isDisjoint(with: [.delete, .rename, .revoke])
+            Self.onMainLoop {
+                // A file replaced twice: only the source in use says so.
+                guard let self, !self.stopped, self.source === s else { return }
                 self.drain()
-                if !flags.isDisjoint(with: [.delete, .rename, .revoke]) {
-                    self.rearmAfterReplacement()
-                }
+                if replaced { self.rearmAfterReplacement() }
             }
         }
         s.setCancelHandler { close(fd) }
@@ -76,14 +85,14 @@ final class CommandFileWatcher {
         guard !stopped, attemptsLeft > 0 else { return }
         rearmWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
+            Self.onMainLoop {
                 guard let self, !self.stopped else { return }
                 self.rearmWork = nil
                 self.rearmAfterReplacement(attemptsLeft: attemptsLeft - 1)
             }
         }
         rearmWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: work)
+        queue.asyncAfter(deadline: .now() + 0.05, execute: work)
     }
 
     private func drain() {
