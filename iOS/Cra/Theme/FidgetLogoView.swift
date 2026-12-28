@@ -8,7 +8,10 @@ final class FidgetLogoView: UIImageView {
     private var speed = 0.0
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
-    private var lastTouchAngle = 0.0
+    /// The upright angle it is settling on, once it has slowed down.
+    private var rest: Double?
+    /// Nil while the finger is at the centre, where it has no angle.
+    private var lastTouchAngle: Double?
     private var lastTouchTime: CFTimeInterval = 0
     private var fingerSpeed = 0.0
     private let tick = UISelectionFeedbackGenerator()
@@ -48,17 +51,20 @@ final class FidgetLogoView: UIImageView {
         if abs(moved) > 1e-4 { drawn?.append(last + moved) }
     }
 
-    private func touchAngle(_ pan: UIPanGestureRecognizer) -> Double {
-        guard let superview else { return 0 }
+    private func touchAngle(_ pan: UIPanGestureRecognizer) -> Double? {
+        guard let superview else { return nil }
         let point = pan.location(in: superview)
-        return Double(atan2(point.y - center.y, point.x - center.x))
+        return MobileFidget.fingerAngle(x: point.x - center.x, y: point.y - center.y)
     }
 
     private func turn(to newAngle: Double) {
         let quarters = MobileFidget.quarterTurns(from: angle, to: newAngle)
         if quarters > 0 { tick.selectionChanged() }
         angle = newAngle
-        layer.removeAnimation(forKey: "settle")
+        draw()
+    }
+
+    private func draw() {
         layer.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(angle)))
     }
 
@@ -68,13 +74,18 @@ final class FidgetLogoView: UIImageView {
         case .began:
             link?.invalidate()
             link = nil
+            rest = nil
             lastTouchAngle = touchAngle(pan)
             lastTouchTime = now
             fingerSpeed = 0
         case .changed:
-            let current = touchAngle(pan)
+            guard let current = touchAngle(pan) else {
+                lastTouchAngle = nil
+                fingerSpeed = 0
+                return
+            }
             // The short way round between two readings of the finger's angle.
-            var delta = current - lastTouchAngle
+            var delta = current - (lastTouchAngle ?? current)
             if delta > .pi { delta -= 2 * .pi } else if delta < -.pi { delta += 2 * .pi }
             let elapsed = max(0.001, now - lastTouchTime)
             fingerSpeed = fingerSpeed * 0.5 + (delta / elapsed) * 0.5
@@ -94,29 +105,28 @@ final class FidgetLogoView: UIImageView {
     @objc private func spin(_ link: CADisplayLink) {
         let elapsed = min(0.05, link.timestamp - lastTick)
         lastTick = link.timestamp
-        guard MobileFidget.isSpinning(speed: speed) else { return settle() }
+        if let rest { return settle(on: rest, elapsed: elapsed) }
+        guard MobileFidget.isSpinning(speed: speed) else {
+            let rest = MobileFidget.restAngle(from: angle, speed: speed)
+            self.rest = rest
+            return settle(on: rest, elapsed: elapsed)
+        }
         let next = MobileFidget.step(angle: angle, speed: speed, elapsed: elapsed)
         speed = next.speed
         turn(to: next.angle)
     }
 
-    /// Slow enough: come upright with a small bounce.
-    private func settle() {
-        link?.invalidate()
-        link = nil
-        let rest = MobileFidget.restAngle(from: angle, speed: speed)
-        let spring = CASpringAnimation(keyPath: "transform.rotation.z")
-        spring.fromValue = angle
-        spring.toValue = rest
-        spring.initialVelocity = CGFloat(speed)
-        spring.damping = 9
-        spring.stiffness = 120
-        spring.mass = 1
-        spring.duration = spring.settlingDuration
-        layer.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(rest)))
-        layer.add(spring, forKey: "settle")
-        angle = rest
-        speed = 0
+    /// Slow enough: come upright with a small bounce. Not a Core Animation spring: a finger catching the logo needs the
+    /// angle it is drawn at, and in the first frame the layer could give the one it rests at (#3015).
+    private func settle(on rest: Double, elapsed: Double) {
+        (angle, speed) = MobileFidget.settle(angle: angle, speed: speed, rest: rest, elapsed: elapsed)
+        if MobileFidget.isSettled(angle: angle, speed: speed, rest: rest) {
+            (angle, speed) = (rest, 0)
+            self.rest = nil
+            link?.invalidate()
+            link = nil
+        }
+        draw()
     }
 }
 
