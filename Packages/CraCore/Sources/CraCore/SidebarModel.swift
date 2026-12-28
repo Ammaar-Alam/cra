@@ -1037,6 +1037,8 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #1333, not in Arc: rows the ⌘T bar holds with nothing typed, its recent tabs (Arc's five, all in
     /// view) and, past five, a scroll away (CommandBarRowWindow.recentRows).
     public var commandBarRecentRows: Int = CommandBarRowWindow.visibleRows
+    /// Sites explicitly hidden from the Command Bar. Empty by default; history is untouched.
+    public var commandBarExcludedSites: [String] = []
     /// GitHub #1333, not in Arc: rows it holds once something is typed, Arc's fifteen (#805) by default
     /// (CommandBarRowWindow.rows).
     public var commandBarRows: Int = CommandBarRowWindow.maxSuggestions
@@ -1707,6 +1709,7 @@ extension AppSettings {
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
         reuseExistingTabs = try c.decodeIfPresent(Bool.self, forKey: .reuseExistingTabs) ?? false
         commandBarRecentRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRecentRows)) ?? CommandBarRowWindow.visibleRows
+        commandBarExcludedSites = (try? c.decodeIfPresent([String].self, forKey: .commandBarExcludedSites)) ?? []
         commandBarRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRows)) ?? CommandBarRowWindow.maxSuggestions
         reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
         fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false

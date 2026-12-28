@@ -26,6 +26,10 @@ struct SiteControlCenterActions {
     /// Cra's "Clear Site Data" (#853): everything the page's origin keeps, then a reload past the cache.
     var clearSiteData: () -> Void = {}
     var siteSettings: () -> Void = {}
+    /// Never Suggest (Discussion #1550): hides the page's site from the command bar's suggestions. nil where there is
+    /// nothing to hide; `neverSuggested` then says whether that's because the site is hidden already.
+    var neverSuggest: (() -> Void)?
+    var neverSuggested = false
     /// The lock: the page's certificate. nil without one (http, Chromium's pages).
     var showCertificate: (() -> Void)?
     /// A WebKit page's "Learn more" (docs/protected-media.md).
@@ -1370,7 +1374,7 @@ private final class SiteMoreButton: SiteFooterButton {
     static func menu(_ actions: SiteControlCenterActions) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for group in SiteMoreMenu.groups {
+        for group in SiteMoreMenu.groups(offersNeverSuggest: actions.neverSuggest != nil || actions.neverSuggested) {
             if menu.numberOfItems > 0 { menu.addItem(.separator()) }
             for row in group {
                 let run: () -> Void
@@ -1382,10 +1386,17 @@ private final class SiteMoreButton: SiteFooterButton {
                 case .newBoost: run = { actions.newBoost?() }
                 case .manageExtensions: run = actions.manageExtensions
                 case .addExtension: run = actions.addExtension
+                case .neverSuggest: run = { actions.neverSuggest?() }
                 case .allSiteSettings: run = actions.siteSettings
                 }
                 let item = BlockMenuItem(title: row.title, action: run)
                 if row == .newBoost { item.isEnabled = actions.newBoost != nil }
+                // Hidden already: ticked and off. Settings ▸ Design ▸ Command Bar ▸ Excluded sites brings it back.
+                if row == .neverSuggest {
+                    item.isEnabled = actions.neverSuggest != nil
+                    item.state = actions.neverSuggested ? .on : .off
+                    item.toolTip = L10n.tr("Hide sites from command bar suggestions without removing history.")
+                }
                 menu.addItem(item)
             }
         }
@@ -1395,8 +1406,8 @@ private final class SiteMoreButton: SiteFooterButton {
     /// cra://debug?siteControlsPress=More:<row>: the "…" menu's row run as a pick would, or its rows listed.
     func debugPick(_ title: String) -> String {
         let menu = Self.menu(actions)
-        let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }.joined(separator: "|")
-        guard let item = menu.items.first(where: { $0.title == title }) as? BlockMenuItem else { return "more menu: \(titles)" }
+        let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title + ($0.state == .on ? " (on)" : "") }.joined(separator: "|")
+        guard let item = menu.items.first(where: { $0.title == title && $0.isEnabled }) as? BlockMenuItem else { return "more menu: \(titles)" }
         item.perform()
         return "more menu picked \(title): \(titles)"
     }
@@ -1472,6 +1483,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         acts.clearCache = closing(actions.clearCache)
         acts.clearCookies = closing(actions.clearCookies)
         acts.clearSiteData = closing(actions.clearSiteData)
+        acts.neverSuggest = actions.neverSuggest.map(closing)
         acts.showCertificate = actions.showCertificate.map(closing)
         acts.learnAboutProtectedMedia = closing(actions.learnAboutProtectedMedia)
         // The page opens again in the other engine: the popover's content would be the old page's.
