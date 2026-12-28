@@ -548,6 +548,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         ContentBlocker.shared.prepare()
         BlockLists.shared.set(addresses: settings.value.customBlocklists)
+        PopupLists.shared.follow(settings.value)
         DownloadManager.shared.load(from: LaunchOptions.dataDirectory)
         DownloadManager.shared.onFinish = { [weak self] item, webView in self?.downloadFinished(item, from: webView) }
         store.archiveStale(after: settings.value.archiveAfter)
@@ -1307,6 +1308,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         BrowseForMe.model.refresh()
         takeSharedLinks()
         BlockLists.shared.refreshDue()
+        PopupLists.shared.refreshDue()
     }
 
     @objc func appWillResignActive() {
@@ -2432,6 +2434,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             // Duo Layout moves the time between the rail and the page's top (#1734).
             self?.setNeedsStatusBarAppearanceUpdate()
             self?.applyDarkWebsites()
+            if let self { PopupLists.shared.follow(self.settings.value) }
             if let self, let switcher = self.switcher { self.showFavorites(in: switcher) }
         }
         model.showArchive = { [weak self] in self?.showArchive() }

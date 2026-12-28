@@ -64,6 +64,9 @@ final class WebPage {
     // PRODUCTION_OPENER
     let webView = WKWebView()
     weak var delegate: WebPageDelegate?
+    /// The address a list's pop-up rule names (CraCore's MobilePopups decides in the app).
+    var stoppedPopup: URL?
+    func stopsPopup(at url: URL?) -> Bool { url != nil && url == stoppedPopup }
     init(tab: MobileTab = MobileTab(url: "about:blank", lastActive: .distantPast),
          configuration: WKWebViewConfiguration? = nil, opener: WebPage? = nil) {
         tabID = tab.id
@@ -96,6 +99,12 @@ final class PopupOwner: WebPageDelegate {
         check(owner.configuration === configuration, "a popup keeps WebKit's supplied related configuration")
         check(owner.request?.httpMethod == "POST" && owner.request?.httpBody == request.httpBody,
               "the popup ownership path keeps the complete POST request")
+        owner.request = nil
+        page.stoppedPopup = request.url
+        check(page.webView(WKWebView(), createWebViewWith: configuration,
+                           for: WKNavigationAction(request: request), windowFeatures: WKWindowFeatures()) == nil && owner.request == nil,
+              "a tab a pop-up rule names is refused before any tab is made (#2989)")
+        page.stoppedPopup = nil
         page.delegate = nil
         check(page.webView(WKWebView(), createWebViewWith: configuration,
                            for: WKNavigationAction(request: request), windowFeatures: WKWindowFeatures()) == nil,

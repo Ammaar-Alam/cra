@@ -67,6 +67,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// sidebar syncs into (`demo` for a made-up sidebar with two Spaces), `-CraFakeVoice <text>` for
 /// what voice search hears instead of the microphone (`-CraShowVoice YES` holds the voice overlay
 /// up with it, for a screenshot), `-CraOnboarding YES` to show onboarding on a test's data folder,
+/// `-CraPopupList <address>` for the list a test's pop-up rules come from instead of EasyList (PopupLists),
 /// `-CraCountHaptics YES` to count every tick: the bar's buttons and the page menu's controls in
 /// their accessibility value, and pull to refresh's in the hidden total (PressHaptics). `-CraHoldPill YES`
 /// for the New Tab pill to stay pressed in, as under a finger.

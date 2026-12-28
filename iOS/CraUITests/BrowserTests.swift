@@ -1053,6 +1053,98 @@ final class BlockingTests: BrowserTestCase {
         XCTAssertTrue(app.webViews.staticTexts["Weather today"].exists, "another notice stays, \(when)")
     }
 
+    // promise: #2989
+    /// An added list's `$popup` rules stop the ad tabs a page opens (#2989), however it opens them: straight at the ad,
+    /// blank and then sent there, through a redirect or from a link. A tab of the page's own still opens, and "Reload
+    /// without ad blockers" lets the ad through.
+    func testAnAddedListsPopupRulesStopTheTabsAPageOpens() throws {
+        let data = try popupData(lists: [popupBase + "/cra-2989/list.txt"])
+        launchPopupPage(data)
+        app.buttons["bar-tabs"].tap()
+        app.buttons["bar-settings"].tap()
+        XCTAssertTrue(app.buttons["setting-global-site-settings"].waitForExistence(timeout: 5))
+        app.buttons["setting-global-site-settings"].tap()
+        XCTAssertTrue(app.buttons["setting-block-lists"].waitForExistence(timeout: 5))
+        app.buttons["setting-block-lists"].tap()
+        XCTAssertTrue(app.staticTexts["Cra test list 2989"].waitForExistence(timeout: 30), "the list was fetched")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
+        app.buttons["tab-card-0"].tap()
+        waitForPage("Stream")
+        assertAdTabsAreStopped()
+        keep("popup-ads-stopped")
+
+        app.webViews.buttons["Own tab"].tap()
+        waitForPage("Plain HTTP Fixture")
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tab-card-2"].exists, "no ad tab was left in the row")
+        app.buttons["tab-card-0"].tap()
+        waitForPage("Stream")
+
+        app.buttons["bar-menu"].tap()
+        let footer = app.buttons["menu-reload-without-blockers"]
+        XCTAssertTrue(footer.waitForExistence(timeout: 10))
+        footer.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Asked nothing"].waitForExistence(timeout: 10), "the page loaded again")
+        // WebKit sometimes reports a visible button as not hittable to XCTest.
+        app.webViews.buttons["Direct ad"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.webViews.staticTexts["Ad tab"].waitForExistence(timeout: 10), "without blockers the page opens what it asks for")
+    }
+
+    // promise: #2989
+    /// With no list added, the pop-up rules Cra fetches for itself stop the same tabs (#2989), here from the kept copy
+    /// after a relaunch. `-CraPopupList` stands in for EasyList.
+    func testCrasOwnPopupRulesStopTheTabsAPageOpens() throws {
+        let data = try popupData(lists: [])
+        let own = ["-CraPopupList", popupBase + "/cra-2989/list.txt"]
+        launchPopupPage(data, own)
+        sleep(3)
+        app.terminate()
+        launchPopupPage(data, own)
+        assertAdTabsAreStopped()
+    }
+
+    // promise: #2989
+    /// A page can't open a tab without a tap, list or not (#2989): WebKit's own rule, which Cra leaves on.
+    func testAPageCantOpenATabWithoutATap() throws {
+        launchPopupPage(try popupData(lists: []), query: "?untapped")
+        XCTAssertTrue(app.webViews.staticTexts["Asked untapped"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.webViews.staticTexts["Ad tab"].waitForExistence(timeout: 4))
+    }
+
+    private var popupBase: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
+
+    private func popupData(lists: [String]) throws -> URL {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let quoted = lists.map { "\"\($0)\"" }.joined(separator: ", ")
+        try #"{"hasSeenOnboarding": true, "hasSeenBlockTip": true, "customBlocklists": [\#(quoted)]}"#
+            .write(to: data.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8)
+        return data
+    }
+
+    private func launchPopupPage(_ data: URL, _ more: [String] = [], query: String = "") {
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", popupBase + "/cra-2989/page" + query, "-CraSearch", "NO"] + more
+        app.launch()
+        waitForPage("Stream")
+    }
+
+    /// Asks for the ad in each way; one that opens is named and closed, so the rest are tried too.
+    private func assertAdTabsAreStopped() {
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
+        for how in ["direct", "blank", "redirect", "link"] {
+            let name = how.capitalized + " ad"
+            (how == "link" ? app.webViews.links[name] : app.webViews.buttons[name]).tap()
+            if app.webViews.staticTexts["Ad tab"].waitForExistence(timeout: 4) {
+                XCTFail("the \(how) ad opened a tab")
+                app.webViews.buttons["Close ad"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            XCTAssertTrue(app.webViews.staticTexts["Asked \(how)"].waitForExistence(timeout: 10), "back on the page that asked")
+        }
+    }
+
     // promise: #507
     /// An added list blocks from the first page after launch (#507): its kept copy in the data
     /// folder is compiled before that page loads, even when the list can't be fetched again

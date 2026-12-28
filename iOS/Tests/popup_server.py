@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Local synthetic fixtures for CraUITests: POST/opener pages (PopupTests), a passkey page
-(PasskeyTests), a block list and the script it stops (BlockingTests), a plain-http page and one
+(PasskeyTests), a block list and the script it stops, a page that opens ad tabs (BlockingTests), a plain-http page and one
 to come back to from a refused address (PlainHTTPTests), two pages to swipe Back between
 (PageGestureTests), links and a script redirect to other
 apps' addresses (ExternalLinkTests), a page naming two icons (TabSwitcherIconTests), a long page
@@ -377,6 +377,30 @@ function play() { sound.play(); }
                       ' p.textContent = "Subscribe later"; document.body.append(p);'
                       ' const q = document.createElement("p"); q.textContent = "All added"; document.body.append(q); }, 700);'
                       '</script>')
+        elif url.path == '/cra-2989/list.txt':
+            # A block list with one pop-up rule (BlockingTests, #2989): no tab may open at cra.localhost, the
+            # loopback by another name.
+            self.text('! Title: Cra test list 2989\n||cra.localhost^$popup\n')
+        elif url.path == '/cra-2989/page':
+            # A page that opens an ad in a new tab in each way such pages do, once without a tap, and a tab of its own.
+            ad = f'http://cra.localhost:{self.server.server_port}/cra-2989/ad'
+            self.page(f'''<title>Stream</title><h1>Stream</h1><p id="asked">Asked nothing</p>
+<button onclick="ask('direct'); window.open('{ad}')">Direct ad</button>
+<button onclick="ask('blank'); const w = window.open('about:blank'); if (w) setTimeout(() => w.location = '{ad}', 300)">Blank ad</button>
+<button onclick="ask('redirect'); window.open('/cra-2989/go')">Redirect ad</button>
+<p><a href="{ad}" target="_blank" onclick="ask('link')">Link ad</a></p>
+<button onclick="window.open('/plain')">Own tab</button>
+<script>
+function ask(how) {{ document.getElementById('asked').textContent = 'Asked ' + how; }}
+if (location.search === '?untapped') {{ ask('untapped'); window.open('{ad}'); }}
+</script>''')
+        elif url.path == '/cra-2989/go':
+            self.send_response(302)
+            self.send_header('Location', f'http://cra.localhost:{self.server.server_port}/cra-2989/ad')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+        elif url.path == '/cra-2989/ad':
+            self.page('<title>Ad tab</title><h1>Ad tab</h1><button onclick="window.close()">Close ad</button>')
         elif url.path == '/untrusted':
             self.page('<title>Untrusted Fixture</title><h1>Untrusted Fixture</h1>')
         elif url.path == '/checkout':

@@ -1029,6 +1029,11 @@ built release app with a test profile. Note anything that fails in the release's
   `AddedListRulesTests` compile a list of EasyList's shape on the Mac, and
   `testAnAddedListsPathRuleStopsAScriptFromAnUnlistedDomain` pins a served list in the simulator.
 
+- **#2989, ad tabs:** on a real iPhone with no list added, open a streaming or manga site that opens an ad on a tap
+  anywhere, a minute after the first launch, and tap about. No ad tab stays open, and the site's own links in a new tab
+  and a "Sign in with Google" window still open. Needs EasyList itself and real sites, whose ad hosts change every few
+  days: `MobilePopupsTests` and the UI test `testCrasOwnPopupRulesStopTheTabsAPageOpens` pin the rules on made-up ones.
+
 - **#2641, a paywall list:** on a real iPhone, add the Bypass Paywalls Clean filter under Default Site
   Settings ▸ Block Lists. Its row counts most of its rules as rules in use, and a site it names shows the
   article after a reload. Needs the real list and sites: `ListPageRulesTests` and the UI test
