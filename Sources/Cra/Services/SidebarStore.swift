@@ -752,18 +752,30 @@ extension SidebarStore {
         }
     }
 
-    func saveAll() {
+    /// Held only while quitting. The large collections already have revisions for sync and search.
+    struct QuitSave {
+        let sidebar: SavedFile<DocumentKey>?
+        let archive: SavedFile<Int>?
+        let windows: SavedFile<WindowPrefs>?
+        let settings: SavedFile<AppSettings>?
+        let history: SavedFile<Int>?
+        let ranking: SavedFile<RankingData>?
+    }
+
+    @discardableResult
+    func saveAll(after previous: QuitSave? = nil) -> QuitSave {
         waitForSecondaryLoad()
         archiveChanged = false
         let cleanPrefs = prefs.withoutIncognito
         lastSavedPrefs = cleanPrefs
-        sidebarFile.saveNow(document)
-        archiveFile.saveNow(archive)
+        let sidebar = sidebarFile.saveNow(document, key: documentKey, after: previous?.sidebar)
+        let savedArchive = archiveFile.saveNow(archive, version: archiveVersion, after: previous?.archive)
         archiveGrowth = ArchiveGrowth(added: 0)
-        if !keepsSavedWindows { prefsStore.saveNow(cleanPrefs) }
-        settingsStore.saveNow(settings)
-        historyFile.saveNow(Array(history.values))
-        rankingFile.saveNow(ranking)
+        let windows = keepsSavedWindows ? nil : prefsStore.saveNow(cleanPrefs, key: cleanPrefs, after: previous?.windows)
+        return QuitSave(sidebar: sidebar, archive: savedArchive, windows: windows,
+                        settings: settingsStore.saveNow(settings, key: settings, after: previous?.settings),
+                        history: historyFile.saveNow(Array(history.values), key: historyVersion, after: previous?.history),
+                        ranking: rankingFile.saveNow(ranking, key: ranking, after: previous?.ranking))
     }
 
     /// Writes every save still waiting out its delay now, as the delay would have: a test that reads the files next,
@@ -5832,9 +5844,15 @@ final class ArchiveFile: @unchecked Sendable {
     }
 
     /// Writes archive.json whole before returning (quit, cleared history).
-    func saveNow(_ archive: [ArchivedItem]) {
+    @discardableResult
+    func saveNow(_ archive: [ArchivedItem], version: Int = 0, after previous: SavedFile<Int>? = nil) -> SavedFile<Int>? {
         _ = take()
-        persistenceQueue.sync { write(archive, added: nil) }
+        return persistenceQueue.sync {
+            if let previous, previous.key == version, base?.stamp == previous.stamp,
+               FileStamp(whole.url) == previous.stamp, !FileManager.default.fileExists(atPath: recent.url.path) { return previous }
+            write(archive, added: nil)
+            return base.map { SavedFile(key: version, stamp: $0.stamp) }
+        }
     }
 
     private func take() -> (archive: [ArchivedItem], added: Int?)? {

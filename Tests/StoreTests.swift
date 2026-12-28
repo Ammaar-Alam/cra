@@ -314,6 +314,8 @@ enum StoreTests {
             { archiveLoadReadsWholeFileOnce() },
             { syncLetsBrowsingSettle() },
             { saveAllWritesAllSixStoresUnconditionally() },
+            { shutdownSavesOnlyLateChanges() },
+            { shutdownRetriesMissingReplacedAndFailedFiles() },
             { jsonStoreCompactOutputAndReplaceEISDIR() },
             { jsonStoreReplaceStoppedAfterBackupKeepsOldFile() },
             { incognitoTabUpdatesAndSwitchesSkipSaves() },
@@ -13872,6 +13874,58 @@ enum StoreTests {
             "settings.json", "history.json", "commandbar.json",
         ]
         expect(Set(savedFiles) == expected, "saveAll writes all six stores unconditionally at quit (\(savedFiles))")
+    }
+
+    @MainActor
+    private static func shutdownSavesOnlyLateChanges() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let url = "https://quit.example/late"
+        let tab = store.createTab(url: url, select: false)
+        let saved = store.saveAll()
+        Perf.attach(nil)
+        var encodes = 0
+        Perf.attach { if case .time(.jsonSave, _) = $0 { encodes += 1 } }
+        defer { Perf.attach(nil) }
+        store.saveAll(after: saved)
+        expect(encodes == 0, "shutdown leaves all six unchanged files alone, including encoding")
+
+        store.recordVisit(url: url, title: "Late", profile: nil)
+        let updated = store.saveAll(after: saved)
+        expect(encodes == 1, "only history changed while pages closed")
+        store.setFaviconKey(tab.id, "late-icon")
+        store.prefs.sidebarWidth = 297
+        store.settings.showToolbar.toggle()
+        store.recordCommandUse("late")
+        let last = store.saveAll(after: updated)
+        expect(encodes == 5, "sidebar, windows, settings and ranking changed")
+        let again = AppComposition(clock: ManualScheduler()).store
+        expect(again.history[url]?.title == "Late" && again.item(tab.id)?.tab?.faviconKey == "late-icon", "the visit and icon survived")
+        expect(again.prefs.sidebarWidth == 297 && again.settings.showToolbar == store.settings.showToolbar
+               && again.ranking.commandUsage["late"] == 1, "late preferences and ranking survived")
+
+        store.archiveTab(tab.id, reason: .manual)
+        store.flushSaves()
+        store.saveAll(after: last)
+        expect(savedArchive().names == ["archive.json"] && savedArchive().urls == [url], "the late close is in the whole archive once")
+    }
+
+    @MainActor
+    private static func shutdownRetriesMissingReplacedAndFailedFiles() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let url = "https://quit.example/retry", fm = FileManager.default
+        store.recordVisit(url: url, title: "Retry", profile: nil)
+        let history = AppPaths.file("history.json")
+        try? fm.removeItem(at: history)
+        try! fm.createDirectory(at: history, withIntermediateDirectories: true)
+        let saved = store.saveAll()
+        expect(saved.history == nil, "a failed write is never marked saved")
+        try! fm.removeItem(at: history)
+        try! fm.removeItem(at: AppPaths.file("archive.json"))
+        try! Data("{}".utf8).write(to: AppPaths.file("sidebar.json"), options: .atomic)
+        store.saveAll(after: saved)
+        expect(JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).first?.url == url, "the failed save is retried")
+        expect(fm.fileExists(atPath: AppPaths.file("archive.json").path), "the missing archive is restored")
+        expect(AppComposition(clock: ManualScheduler()).store.spaceOrder == store.spaceOrder, "the replaced sidebar is restored")
     }
 
     private static func jsonStoreCompactOutputAndReplaceEISDIR() {
