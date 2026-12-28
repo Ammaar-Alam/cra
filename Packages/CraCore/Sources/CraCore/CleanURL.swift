@@ -59,7 +59,10 @@ public enum CleanURL {
     }
 
     public static func markdown(title: String, url: String) -> String {
-        "[\(title)](\(withoutTrackers(url)))"
+        let address = withoutTrackers(url)
+        // Markdown's angle-bracket form keeps a literal parenthesis from ending or unbalancing the link.
+        let destination = address.contains("(") || address.contains(")") ? "<\(address)>" : address
+        return "[\(title)](\(destination))"
     }
 
     /// Copy URL as Quote: the selection in curly quotes, then a link that scrolls to it and marks it
