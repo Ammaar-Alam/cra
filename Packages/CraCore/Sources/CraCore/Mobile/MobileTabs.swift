@@ -74,6 +74,24 @@ extension AutoArchiveChoice {
     }
 }
 
+/// Closing an intermediate popup must release its page without losing the tab to return to.
+public struct MobilePopupOpeners {
+    private var parents: [UUID: UUID] = [:]
+
+    public init() {}
+
+    public subscript(tab: UUID) -> UUID? { parents[tab] }
+
+    public mutating func opened(_ popup: UUID, from opener: UUID) {
+        parents[popup] = opener
+    }
+
+    public mutating func closed(_ tab: UUID) {
+        let parent = parents.removeValue(forKey: tab)
+        for (child, opener) in parents where opener == tab { parents[child] = parent }
+    }
+}
+
 /// `tabs.json` in the iPhone app's data folder: the open tabs, oldest first, the one on screen,
 /// and the tabs that were archived.
 public struct MobileTabsDocument: Codable, Equatable {

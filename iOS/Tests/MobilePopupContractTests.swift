@@ -276,7 +276,57 @@ final class PopupOwner: WebPageDelegate {
         check(store.existingPage(archivedSource.id) == nil && store.existingPage(archivedChild.tabID) == nil,
               "private archive removes both live-page store entries")
         openerLetsGo(store)
+        nestedPopupReturnsPastClosedOpener()
     }
+
+    static func nestedPopupReturnsPastClosedOpener() {
+        enum Removal: CaseIterable { case close, archive, automatic }
+        let request = URLRequest(url: URL(string: "https://checkout.example/payment")!)
+        for removal in Removal.allCases {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-popup-\(UUID())")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var now = Date(timeIntervalSinceReferenceDate: 100_000)
+            let store = TabStore(directory: folder, now: { now })
+            let space = UUID()
+            let tab = store.open(url: "https://shop.example/", space: space)
+            let shop = store.page(for: tab)
+            let other = store.addInBackground(url: "https://other.example/", incognito: false)
+            let payment: WebPage
+            let middleID: UUID
+            weak var released: WebPage?
+            do {
+                let middle = store.openPopup(configuration: WKWebViewConfiguration(), request: request, from: shop)!
+                payment = store.openPopup(configuration: WKWebViewConfiguration(), request: request, from: middle)!
+                released = middle
+                middleID = middle.tabID
+                switch removal {
+                case .close: store.close(middle.tabID)
+                case .archive: store.archive(middle.tabID)
+                case .automatic:
+                    now.addTimeInterval(50_000)
+                    for id in [tab.id, other.id, payment.tabID] { store.walk(to: id) }
+                    store.archiveStale(after: .after(.twelveHours))
+                }
+            }
+            check(released == nil && payment.opener == nil, "the middle page is released after \(removal)")
+            check(store.selected?.space == space, "the nested popup keeps the shop's Space")
+            if removal == .archive {
+                store.restore(middleID)
+                check(store.selected?.id == middleID, "the archived popup can be restored")
+                store.walk(to: payment.tabID)
+            }
+            store.spaceLock = MobileSpaceLock(withLock: [space])
+            let preview = store.tabShownAfterArchiving(payment.tabID, showingLeft: true)
+            check(preview?.id == tab.id && preview?.space == space, "the swipe preview returns to the locked shop")
+            if removal == .close {
+                store.close(payment.tabID)
+            } else {
+                store.archive(payment.tabID, showingLeft: true)
+            }
+            check(store.selected?.id == tab.id && store.listed.tabs.map(\.id) == [other.id], "the shop stays hidden on return")
+        }
+    }
+
     /// Closing or archiving an opener tab lets its page go while its popup stays open, so the
     /// page doesn't keep running scripts or playing audio off screen. WebKit then gives the
     /// popup a null window.opener, as Safari does when the opener's tab closes.
