@@ -565,4 +565,16 @@ import Testing
         #expect(page.evaluateScript(NowPlayingMedia.seekScript(by: 15, to: nil))?.toString() == "seeked")
         #expect(page.evaluateScript("video.currentTime")?.toDouble() == 56)
     }
+
+    @Test func mediaPollPausesWhenAppHiddenWindowOccludedOrSidebarHidden() {
+        for appHidden in [false, true] {
+            for windowOccluded in [false, true] {
+                for sidebarVisible in [false, true] {
+                    let expected = appHidden || windowOccluded || !sidebarVisible
+                    #expect(NowPlayingMediaPoll.pauses(appHidden: appHidden, windowOccluded: windowOccluded,
+                                                       sidebarVisible: sidebarVisible) == expected)
+                }
+            }
+        }
+    }
 }

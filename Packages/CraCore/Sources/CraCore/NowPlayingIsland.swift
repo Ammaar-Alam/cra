@@ -451,3 +451,12 @@ public enum NowPlayingIsland {
         return rest.isEmpty ? title : String(String.UnicodeScalarView(rest))
     }
 }
+
+/// Whether the 2 s Now Playing media poll should pause.
+/// Polling stops when Cra is hidden, the window is occluded, or the sidebar is collapsed off screen (a floating panel
+/// counts as visible because `SidebarView` sits inside the panel's bounds).
+public enum NowPlayingMediaPoll {
+    public static func pauses(appHidden: Bool, windowOccluded: Bool, sidebarVisible: Bool) -> Bool {
+        appHidden || windowOccluded || !sidebarVisible
+    }
+}
