@@ -862,3 +862,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     they don't need developer mode.
   - Every such load of an extension with blocking rules deletes and writes `_metadata` in the extension's own folder, so
     whatever watches that folder has to leave it out (`HotReloadIgnorePolicy`). Scenario `extension-auto-reload`.
+- 28 Dec 2026: **engine-159.0.8154.113-38**: what an extension deletes with `chrome.history` leaves Cra's own history and
+  archive too (#2946, by dodolereporter, for #2934), and all of -37, which was never published. `history.mm` and `bridge.mm` only.
+  - `+setHistoryDeletionHandler:` watches each regular profile's `HistoryService` and tells the app once a deletion is
+    written: all of it, a time range or a list of pages. `EngineHistoryDeletion` in CraCore decides what Cra forgets.
+    Expired visits and other devices' visits are left out, and so is the page the ✕ in ⌘T deletes, which keeps its
+    archived tabs (#779). Chromium says nothing of a range without a visit of its own. Scenarios
+    `history-deleted-by-extension` and `command-bar-delete-keeps-archived`.
