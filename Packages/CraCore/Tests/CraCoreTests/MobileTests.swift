@@ -879,6 +879,48 @@ struct MobileTabsTests {
         #expect(document.suggestedTabs.map(\.title) == ["plain", "closed"], "but never in normal search's suggestions")
     }
 
+    @Test func aDamagedArchiveEntryLeavesTheRestOfTheSessionInOrder() throws {
+        let space = UUID()
+        let first = Self.tab("first", hoursAgo: 1), selected = Self.tab("selected", hoursAgo: 0)
+        var hidden = Self.tab("hidden", hoursAgo: 5)
+        hidden.space = space
+        let broken = Self.tab("damaged", hoursAgo: 4), kept = Self.tab("kept", hoursAgo: 2)
+        var session = MobileTabsDocument(tabs: [first, selected], selected: selected.id, archived: [hidden, broken, kept])
+        session.lockedSpaces = [space]
+        let json = String(decoding: try JSONEncoder().encode(session), as: UTF8.self)
+        let data = Data(json.replacingOccurrences(of: broken.id.uuidString, with: "broken").utf8)
+        let loaded = try JSONDecoder().decode(MobileTabsDocument.self, from: data)
+        session.archived = [hidden, kept]
+        #expect(loaded.forDisk == session)
+        #expect(loaded.selectedTab == selected)
+        let lock = MobileSpaceLock(withLock: loaded.lockedSpaces)
+        #expect(loaded.visible(with: lock).archived == [kept])
+    }
+
+    @Test func aReadableOpenTabSurvivesEvenIfNoArchivedTabDoes() throws {
+        let row = #"{"id":"00000000-0000-0000-0000-000000000001","url":"https://open.example/","lastActive":0}"#
+        let data = Data(#"{"tabs":[\#(row)],"archived":[null,{}]}"#.utf8)
+        let loaded = try JSONDecoder().decode(MobileTabsDocument.self, from: data)
+        #expect(loaded.tabs.map(\.url) == ["https://open.example/"])
+        #expect(loaded.archived.isEmpty)
+    }
+
+    @Test func theArchiveCanBeTheOnlyListWithAReadableTab() throws {
+        let row = #"{"id":"00000000-0000-0000-0000-000000000001","url":"https://closed.example/","lastActive":0}"#
+        let data = Data(#"{"archived":[null,\#(row)]}"#.utf8)
+        let loaded = try JSONDecoder().decode(MobileTabsDocument.self, from: data)
+        #expect(loaded.archived.map(\.url) == ["https://closed.example/"])
+    }
+
+    @Test func aBrokenOpenTabOrAnUnreadableSessionStillFailsToLoad() {
+        for text in [#"{"tabs":[{"id":"broken"}]}"#, #"{"selected":"broken"}"#,
+                     #"{"archived":[{"id":"broken"}]}"#, #"{"archived":{}}"#] {
+            #expect(throws: DecodingError.self) {
+                try JSONDecoder().decode(MobileTabsDocument.self, from: Data(text.utf8))
+            }
+        }
+    }
+
     @Test func aSavedDocumentLoadsBack() throws {
         var document = MobileTabsDocument()
         document.open(Self.tab("a", hoursAgo: 1))

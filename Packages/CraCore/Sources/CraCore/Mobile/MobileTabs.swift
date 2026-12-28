@@ -96,7 +96,14 @@ public struct MobileTabsDocument: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tabs = try c.decodeIfPresent([MobileTab].self, forKey: .tabs) ?? []
         selected = try c.decodeIfPresent(UUID.self, forKey: .selected)
-        archived = try c.decodeIfPresent([MobileTab].self, forKey: .archived) ?? []
+        do {
+            archived = try c.decodeIfPresent([MobileTab].self, forKey: .archived) ?? []
+        } catch {
+            // A damaged archived tab need not cost the open session or the rest of the archive.
+            let rows = try c.decode([Lossy<MobileTab>].self, forKey: .archived)
+            archived = rows.compactMap(\.value)
+            if tabs.isEmpty && archived.isEmpty { throw error }
+        }
         lockedSpaces = (try? c.decodeIfPresent(Set<UUID>.self, forKey: .lockedSpaces)) ?? []
         if let selected, !tabs.contains(where: { $0.id == selected }) { self.selected = nil }
     }
