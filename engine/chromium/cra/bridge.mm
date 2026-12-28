@@ -249,6 +249,7 @@
 #include "chrome/browser/extensions/menu_manager.h"
 #include "extensions/browser/extension_system.h"
 #include "extensions/browser/process_manager.h"
+#include "extensions/browser/api/storage/session_storage_manager.h"
 #include "extensions/browser/unpacked_installer.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_prefs.h"
@@ -1368,8 +1369,15 @@ NSArray<NSString*>* RestExtensions(Profile* profile) {
   if (!registry || !registrar) {
     return @[];
   }
+  // An extension with something in chrome.storage.session stays up: Chromium clears that when an extension unloads, and
+  // a password manager keeps its unlocked vault there. Held and given back, it would wake unlocked, past the time its own
+  // auto-lock would have run.
+  auto* sessions = extensions::SessionStorageManager::GetForBrowserContext(profile);
   std::vector<scoped_refptr<const extensions::Extension>> found;
   for (const auto& extension : registry->enabled_extensions()) {
+    if (sessions && !sessions->GetKeys(extension->id()).empty()) {
+      continue;
+    }
     // Chrome's own (the PDF viewer) have no process without a page, and a shared module or theme has none at all.
     if (extension->is_extension() && extension->id() != kCraFilterExtension &&
         !extensions::Manifest::IsComponentLocation(extension->location())) {

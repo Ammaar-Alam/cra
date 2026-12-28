@@ -994,7 +994,8 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Whether a loaded profile has a page open: a tab, a popup, an extension's window. A spare page doesn't count.
 + (BOOL)profileHasPages:(nullable NSString *)profilePath;
 /// Ends the extensions' processes of a loaded profile with no page open (#3000). The IDs it put to rest: none with a page
-/// open or none running. No setting changes, and they are back before the profile's next page loads.
+/// open or none running. No setting changes, and they are back before the profile's next page loads. An extension with
+/// something in chrome.storage.session (an unlocked password manager) stays up.
 + (NSArray<NSString *> *)restExtensionsInProfile:(nullable NSString *)profilePath;
 /// The sites installed as apps in a loaded profile (nil is Default): id, name, startURL, scope (Discussion #470).
 + (NSArray<NSDictionary<NSString *, id> *> *)installedAppsForProfile:(nullable NSString *)profilePath;
