@@ -837,6 +837,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             self?.browsersBehind.putBack(clickedIfKey: true)
             self?.browsersBehind = .none
             self?.app.putWindowsBackInStrip()
+            self?.app.linkHandled()
         }
     }
 
