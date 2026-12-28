@@ -458,9 +458,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Every online display is asleep and the shown pages' views are hidden until one wakes (AppHiddenPages).
     private(set) var pagesHiddenForDisplaySleep = false
     private var windowOccluded = false
+    private var sidebarVisible = true
 
     private var mediaPollPaused: Bool {
-        pagesHiddenWithApp || pagesHiddenForDisplaySleep || NSApp?.isHidden == true || windowOccluded
+        NowPlayingMediaPoll.pauses(appHidden: pagesHiddenWithApp || pagesHiddenForDisplaySleep
+                                       || NSApp?.isHidden == true,
+                                   windowOccluded: windowOccluded,
+                                   sidebarVisible: sidebarVisible)
     }
 
     /// Hides the shown pages' views as Cra hides, as a background tab's are, so they stop drawing and their documents are
@@ -504,6 +508,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !occluded { DisplaySleepMonitor.shared.recheckWakeIfAsleep() }
         guard occluded != windowOccluded else { return }
         windowOccluded = occluded
+        syncMediaPollVisibility()
+    }
+
+    func sidebarVisibilityChanged(visible: Bool) {
+        guard visible != sidebarVisible else { return }
+        sidebarVisible = visible
         syncMediaPollVisibility()
     }
 
@@ -2768,7 +2778,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The island always reads the playback clock. Expanded compact cards only ask for artwork.
     func refreshMediaInfo(_ id: UUID) {
-        guard let runtime = runtimes[id] else { return }
+        guard !mediaPollPaused, let runtime = runtimes[id] else { return }
         let compact = store.settings.nowPlayingStyle == .arc
         let request: UUID?
         if compact {
