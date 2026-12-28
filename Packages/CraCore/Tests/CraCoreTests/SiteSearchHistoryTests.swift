@@ -21,7 +21,7 @@ struct SiteSearchHistoryTests {
     @Test(arguments: [
         "https://events.test/maps/search/%s", "https://events.test/maps/{searchTerms}",
         "https://google.test/maps/search/%s", "https://google.com.example/maps/search/%s",
-        "https://google.com:8443/maps/search/%s", "https://www.google.com/maps/archive/%s",
+        "https://google.com:8443/maps/search/%s",
     ])
     func keepsLiteralPlusSignsOutsideGoogleMaps(_ address: String) throws {
         let events = Self.custom(address)
@@ -37,6 +37,14 @@ struct SiteSearchHistoryTests {
         let places = SiteSearch(ChromiumSearchEngine(name: "Places", keyword: "gm", url: "https://\(host)/maps/search/{searchTerms}"))
         let history = try #require(SiteSearchHistory(places))
         #expect(history.words(in: "https://\(host)/maps/search/C%2B%2B+meetup/@55.67,12.56,14z") == "C++ meetup")
+    }
+
+    /// Google Maps writes the names of places and the start of directions with + for a space too.
+    @Test(arguments: ["place", "dir"])
+    func readsPlusSignsAsSpacesInOtherGoogleMapsPaths(_ kind: String) throws {
+        let history = try #require(SiteSearchHistory(Self.custom("https://www.google.com/maps/\(kind)/%s")))
+        #expect(history.words(in: "https://www.google.com/maps/\(kind)/Eiffel+Tower/@48.85,2.29,17z") == "Eiffel Tower")
+        #expect(history.words(in: "https://www.google.com/maps/\(kind)/C%2B%2B+meetup") == "C++ meetup")
     }
 
     /// Google Maps rewrites the address Cra opened: a space becomes +, a plus sign %2B, and the map's centre follows.

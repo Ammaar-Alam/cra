@@ -35,8 +35,9 @@ public struct SiteSearchHistory: Equatable, Sendable {
         } else if let at = path.range(of: mark), at.upperBound == path.endIndex || path[at.upperBound] == "/",
                   !Self.trimmed(String(path[..<at.lowerBound])).isEmpty {
             let prefix = String(path[..<at.lowerBound])
-            // Maps rewrites spaces to +. Match the search address, since a keyword can be renamed or reused.
-            let maps = prefix == "/maps/search/" && port == nil && Self.isGoogleMapsHost(name)
+            // Maps rewrites spaces to + in its searches, places and directions. Match the search address, since a keyword can
+            // be renamed or reused.
+            let maps = prefix.hasPrefix("/maps/") && port == nil && Self.isGoogleMapsHost(name)
             place = .path(prefix: prefix, plusIsSpace: maps)
             self.path = ""
         } else if let fragment = search.percentEncodedFragment, let at = fragment.range(of: mark), at.lowerBound > fragment.startIndex {
