@@ -1900,8 +1900,7 @@ extension SidebarStore {
         guard !split.children.isEmpty, items[parent] != nil else { return nil }
         var s = SplitData()
         s.orientation = data.orientation
-        s.emoji = data.emoji
-        s.symbol = data.symbol
+        s.icon = data.icon
         s.widthFactors = Dictionary(uniqueKeysWithValues: data.widthFactors.compactMap { k, v in copies[k].map { ($0, v) } })
         s.grid = data.grid
         s.stacks = data.stacks.map { st in
@@ -2604,7 +2603,7 @@ extension SidebarStore {
         for id in split.children.reversed() { separateFromSplit(id) }
     }
 
-    /// Arc's Change Icon… on a split (#600): an emoji or a glyph, or `.none` to take it away.
+    /// Arc's Change Icon… on a split (#600): an emoji, a glyph or a picture, or `.none` to take it away.
     func setSplitIcon(_ splitID: UUID, _ icon: SpaceIcon) {
         guard var split = items[splitID], var s = split.split else { return }
         s.icon = icon

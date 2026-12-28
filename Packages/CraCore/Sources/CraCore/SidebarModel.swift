@@ -145,6 +145,9 @@ public struct SplitData: Codable, Equatable {
     /// picker's Icon tab. With one, the row shows it and the name (or "N Tabs") instead of the panes.
     public var emoji: String?
     public var symbol: String?
+    /// The user's own picture as the split's icon (not in Arc), PNG bytes as `Space.iconImage` holds them. Older Cra skips
+    /// the key: the split shows its panes there, and saving drops the picture.
+    public var iconImage: Data?
     /// A grid split's column and row sizes (Links ▸ "Show four panes as a grid", Discussion #1050; not
     /// in Arc). Nil until a grid divider is dragged: equal shares. Older Cra skips the key.
     public var grid: SplitGridFactors?
@@ -152,12 +155,13 @@ public struct SplitData: Codable, Equatable {
     /// their panes, with their sizes (`SplitStacks`). Nil for Arc's one row or column. Older Cra skips the key.
     public var stacks: SplitStacks?
 
-    /// The icon as the picker gives it; `.none` clears it. A picture isn't offered for a split.
+    /// The icon as the picker gives it; `.none` clears it.
     public var icon: SpaceIcon {
-        get { SpaceIcon(emoji: emoji ?? "", symbol: symbol) }
+        get { SpaceIcon(emoji: emoji ?? "", symbol: symbol, image: iconImage) }
         set {
             emoji = newValue.emoji.isEmpty ? nil : newValue.emoji
             symbol = newValue.symbol
+            iconImage = newValue.image
         }
     }
 
@@ -170,6 +174,9 @@ public struct SplitData: Codable, Equatable {
         timeLastActiveAt = try c.decodeIfPresent(Date.self, forKey: .timeLastActiveAt)
         emoji = try c.decodeIfPresent(String.self, forKey: .emoji)
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
+        // As a space's: bytes far past what the app makes, or not bytes at all, are dropped and the split still loads.
+        iconImage = ((try? c.decodeIfPresent(Data.self, forKey: .iconImage)) ?? nil)
+            .flatMap { $0.count <= Space.maxIconImageBytes ? $0 : nil }
         grid = try? c.decodeIfPresent(SplitGridFactors.self, forKey: .grid)
         stacks = try? c.decodeIfPresent(SplitStacks.self, forKey: .stacks)
     }
