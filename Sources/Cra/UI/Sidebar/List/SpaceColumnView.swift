@@ -3487,13 +3487,12 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         if item.isSplit, let m = model {
             return SidebarMenus.split(id, panes: m.cells.map { ($0.id, $0.title) }, open: m.selected, store: store, ui: ui, actions: actions,
-                                      window: window, changeIcon: { [weak self] in self?.pickIcon() }, leading: {
+                                      window: window, changeIcon: { [weak self] in self?.pickIcon() }, favoriteRows: {
+                Self.moveToProfile($0, id, store)
                 MenuItems.add($0, action: "favoriteTab", title: Self.removeTitle(id, store)) {
                     // A shared split is deleted (⌘Z brings it back, #806); a space's own goes to Pinned.
                     if store.profileList(ofItem: id) != nil { store.removeFavorite(id) } else { store.withPinningWindow(ui.windowID) { store.removeFromFavorites(id) } }
                 }
-                Self.moveToProfile($0, id, store)
-                $0.addItem(.separator())
             })
         }
         let tileColor = item.tab?.tileColor
