@@ -100,6 +100,7 @@ enum StoreTests {
             { try zenImporterBreaksSplitFolderCycles() },
             { try safariImport() },
             { try bookmarksFileImport() },
+            { try bookmarksFileKeepsSpacedAndSingleQuotedEntries() },
             { bookmarksFileIsAlwaysOfferedAndTakesAFile() },
             { try safariImporterUnescapesOnceAndHoistsUnclosedBar() },
             { deletedBrowserStillImports() },
@@ -2712,6 +2713,15 @@ enum StoreTests {
         try Data("<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p></DL><p>".utf8).write(to: empty)
         defer { try? FileManager.default.removeItem(at: empty) }
         expect((try? BookmarksFileImporter.read(empty)) == nil, "a file with no bookmarks is refused")
+    }
+
+    private static func bookmarksFileKeepsSpacedAndSingleQuotedEntries() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/BookmarksFile/spacing.html")
+        let pinned = try BookmarksFileImporter.read(file).plan.spaces.first?.pinned ?? []
+        expect(pinned.map(\.pageTitle) == ["One", "Spaced", "Single", "Newline", "Five", "Six"],
+               "the bookmarks bar keeps all six entries in order: \(pinned.map(\.pageTitle))")
+        expect(pinned.compactMap(\.url) == ["one", "gap", "single", "newline", "five", "six"].map { "https://example.com/\($0)" },
+               "each keeps its own address: \(pinned.compactMap(\.url))")
     }
 
     // promise: #928
