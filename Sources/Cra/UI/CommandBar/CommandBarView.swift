@@ -367,7 +367,8 @@ final class CommandBarView: NSView {
         let panel = glassy ? CommandBarTones.glassPanel(dark: dark) : CommandBarTones.panel(dark: dark)
         tint.layer?.backgroundColor = Self.ink(panel.rgb, panel.alpha).cgColor
         if glassy {
-            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12,
+            let inside = CommandBarTones.glassTint(dark: dark, macOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+            glass.show(in: self, opacity: 1, dark: dark, tint: inside.map { Self.ink($0.rgb, $0.alpha) }, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12,
                        regular: CommandBarTones.glass == .regular)
             glass.fit(to: bounds)
         } else {

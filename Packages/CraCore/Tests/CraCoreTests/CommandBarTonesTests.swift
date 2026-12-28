@@ -171,6 +171,24 @@ struct CommandBarGlassTests {
         #expect(CommandBarTones.cursor(dark: dark, glass: false) == nil, "without glass it is macOS' own, as in Arc")
     }
 
+    /// With Cra in front, macOS 26 turns the bar's glass to the page's side: 253 for the dark bar over a white page and 19
+    /// for the light one over a black page (measured 28 Dec 2026). A tint of t at a leaves about glass × (1 − a) + t × a.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2433"), arguments: [true, false])
+    func theBarKeepsItsSideOnGlassMacOS26TurnedToThePage(dark: Bool) {
+        let turned = dark ? [253.0, 88, 19] : [19.0, 204, 253]
+        let tint = CommandBarTones.glassTint(dark: dark, macOS: 26), panel = CommandBarTones.glassPanel(dark: dark)
+        let placeholder = RGB(0.64, 0.64, 0.64), title = dark ? RGB(0.9, 0.9, 0.9) : RGB(0.15, 0.15, 0.15)
+        func rgb(_ c: RGB) -> (Double, Double, Double) { (c.r, c.g, c.b) }
+        for page in turned {
+            var bar = RGB(page / 255, page / 255, page / 255)
+            if let tint { bar = bar.mixed(with: tint.rgb, tint.alpha) }
+            bar = bar.mixed(with: panel.rgb, panel.alpha)
+            #expect(AskOnPageTone.contrast(rgb(title), rgb(bar)) >= 4.5, "typed text on \(bar.g * 255)")
+            if dark { #expect(AskOnPageTone.contrast(rgb(placeholder), rgb(bar)) >= 2.9, "the placeholder on \(bar.g * 255)") }
+        }
+        #expect(CommandBarTones.glassTint(dark: dark, macOS: 27) == nil, "macOS 27 keeps the bar's side by itself")
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/2433"))
     func withoutGlassTheQuieterWordsAreArcs() {
         #expect(CommandBarTones.secondaryText(dark: true, glass: false) == ArcThemeData.Color(RGB(0.46, 0.46, 0.46), 1))

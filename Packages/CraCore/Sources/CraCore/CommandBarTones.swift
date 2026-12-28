@@ -36,6 +36,16 @@ public struct CommandBarTones: Equatable, Sendable {
     /// and the sidebar controls', let a white page through: the dark bar came to a mid grey its rows vanished in (#2433).
     public static let glass = Glass.regular
 
+    /// The tint inside the glass itself, nil for none. In the front app macOS 26 turns short glass over to the page's side,
+    /// and it stays turned as it grows: the bar opened empty over a white page was 167 grey with rows or without, its words
+    /// hard to read, and the light bar near black over a black page (#2433). Tinted, the turned bar is the dark grey it was
+    /// drawn for (66 over white), and one that isn't turned is a little darker. macOS 27 keeps the bar's side (screenshots
+    /// from 27.2 and 27.3), so it needs none.
+    public static func glassTint(dark: Bool, macOS: Int) -> ArcThemeData.Color? {
+        guard macOS < 27 else { return nil }
+        return dark ? ArcThemeData.Color(RGB(26 / 255, 26 / 255, 26 / 255), 0.75) : ArcThemeData.Color(.white, 0.7)
+    }
+
     /// A row's words after its title, and at its end ("Switch to Tab", URLs), unselected. Arc's 117 grey (dark) and
     /// black at 40 % (light); on glass, which takes on more of the page than Arc's panel, a step stronger (#2433).
     public static func secondaryText(dark: Bool, glass: Bool) -> ArcThemeData.Color {
