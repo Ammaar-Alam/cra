@@ -161,6 +161,7 @@ if [ "${1:-}" != core ]; then
   suite "Live folder plugins" scripts/test-live-folder-plugins.sh
   suite "Live folder plugin updates" scripts/test-plugin-update.sh
   suite "Key bindings" scripts/test-key-bindings.sh
+  suite "Command file watcher" scripts/test-command-file-watcher.sh
   suite "Perf recorder" scripts/test-perf.sh
   suite "MCP transport" scripts/test-mcp-transport.sh
   suite "MCP input cleanup" scripts/test-mcp-input.sh
