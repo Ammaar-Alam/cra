@@ -661,6 +661,7 @@ enum BrowserManagerLifecycleTests {
         nowPlayingFollowsMediaSessionCase()
         await nowPlayingIslandReadsMediaCase()
         await nowPlayingIslandPausesWhileHiddenOrOccludedCase()
+        await nowPlayingIslandPausesWhileSidebarHiddenCase()
         await playerArtworkCacheCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
@@ -4805,6 +4806,77 @@ enum BrowserManagerLifecycleTests {
             ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
         }
         await drainMainQueue()
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func nowPlayingIslandPausesWhileSidebarHiddenCase() async {
+        let store = SidebarStore()
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let a = store.createTab(url: "https://example.test/music").id
+        let b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        _ = manager.ensureRuntime(for: b)
+        ra.browser.isAudible = true
+        manager.browser(ra.browser, didChangeAudible: true)
+        manager.show(b, focus: false)
+        store.settings.nowPlayingStyle = .island
+        let world = "\(PageScript.world):Runtime.evaluate"
+        func drain() async {
+            while ra.browser.hasPending(world) { ra.browser.reply(to: world, with: nil) }
+            await drainMainQueue()
+        }
+        manager.performNowPlaying(a, .refreshMedia)
+        await drain()
+
+        // Collapsing the sidebar cancels the 2 s poll and skips direct refresh calls.
+        manager.sidebarVisibilityChanged(visible: false)
+        manager.sidebarVisibilityChanged(visible: false) // idempotent
+        manager.performNowPlaying(a, .refreshMedia)
+        clock.advance(by: 6)
+        expect(!ra.browser.hasPending(world), "island media poll pauses while sidebar is hidden")
+
+        // Revealing the sidebar refreshes immediately and resumes the 2 s poll.
+        manager.sidebarVisibilityChanged(visible: true)
+        expect(ra.browser.hasPending(world), "showing sidebar refreshes island media immediately")
+        await drain()
+        clock.advance(by: 2)
+        expect(ra.browser.hasPending(world), "2 s island poll runs again after sidebar shows")
+        await drain()
+
+        // Overlapping pause reasons: revealing sidebar while occluded keeps polling paused.
+        manager.windowOcclusionChanged(occluded: true)
+        manager.sidebarVisibilityChanged(visible: false)
+        manager.sidebarVisibilityChanged(visible: true)
+        clock.advance(by: 6)
+        expect(!ra.browser.hasPending(world), "showing sidebar while occluded keeps poll paused")
+        manager.windowOcclusionChanged(occluded: false)
+        expect(ra.browser.hasPending(world), "clearing final occlusion reason refreshes immediately")
+        await drain()
+
+        // Overlapping pause reasons: revealing sidebar while app is hidden keeps polling paused.
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        manager.sidebarVisibilityChanged(visible: false)
+        manager.sidebarVisibilityChanged(visible: true)
+        clock.advance(by: 6)
+        expect(!ra.browser.hasPending(world), "showing sidebar while app is hidden keeps poll paused")
+        NotificationCenter.default.post(name: NSApplication.willUnhideNotification, object: NSApp)
+        expect(ra.browser.hasPending(world), "unhiding refreshes when sidebar is visible")
+        await drain()
+
+        // Compact Arc artwork read also skips JS eval and beginRead while sidebar is hidden.
+        store.settings.nowPlayingStyle = .arc
+        store.settings.nowPlayingArtworkGradient = true
+        _ = np.compactArtwork.show([a])
+        manager.sidebarVisibilityChanged(visible: false)
+        manager.performNowPlaying(a, .refreshMedia)
+        expect(!ra.browser.hasPending(world), "compact artwork read skips JS eval while sidebar is hidden")
+        manager.sidebarVisibilityChanged(visible: true)
+        expect(ra.browser.hasPending(world), "showing sidebar triggers compact artwork read without leaked token")
+        await drain()
         manager.closeAll()
     }
 

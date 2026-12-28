@@ -352,6 +352,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         window.backgroundColor = NSColor(palette.gradientColors.first ?? .gray)
 
         browsers = BrowserManager(store: store, favicons: app.favicons, container: shell.parkingView, clock: app.composition.clock)
+        browsers.sidebarVisibilityChanged(visible: sidebarVisible)
+        (shell.sidebarHost as? SidebarView)?.onSidebarVisibilityChange = { [weak self] visible in
+            self?.browsers.sidebarVisibilityChanged(visible: visible)
+        }
         // What extensions set for a tab (chrome.action.setIcon with tabId) went with its page.
         browsers.pageClosed = { ExtensionStore.shared.forgetActionTab($0) }
         browsers.delegate = self
