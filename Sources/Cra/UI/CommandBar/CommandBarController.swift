@@ -74,26 +74,6 @@ final class CommandBarController {
     /// The URL ⌘L opened with (the page's), nil for ⌘T.
     private(set) var openedPrefill: String?
 
-    /// The page that opened ⌘L, never a suggestion or text subsequently typed into the field.
-    var siteOptionsDomain: String? {
-        guard isOpen, mode == .editURL, window == .browser, !store.window().isIncognito,
-              let openedPrefill else { return nil }
-        return CommandBarExclusions.domain(openedPrefill)
-    }
-
-    var canExcludeSite: Bool {
-        guard let domain = siteOptionsDomain else { return false }
-        return !CommandBarExclusions(sites: store.settings.commandBarExcludedSites).excludesSite(domain)
-    }
-
-    @discardableResult
-    func neverSuggestSite() -> Bool {
-        guard let domain = siteOptionsDomain, canExcludeSite else { return false }
-        store.settings.commandBarExcludedSites.append(domain)
-        close()
-        return true
-    }
-
     /// Rows that open or change under a still pointer don't take the selection from the top row (#382).
     @ObservationIgnored private var hoverGate = HoverGate()
 

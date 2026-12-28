@@ -29,6 +29,13 @@ public struct CommandBarExclusions: Sendable {
         return host
     }
 
+    /// The list with `url`'s site added: Site Controls ▸ More ▸ Never Suggest. nil when there is nothing to add, as the
+    /// page isn't a website or the list hides it already.
+    public static func adding(_ url: String?, to sites: [String]) -> [String]? {
+        guard let site = url.flatMap(domain), !CommandBarExclusions(sites: sites).excludesSite(site) else { return nil }
+        return sites + [site]
+    }
+
     public func excludesSite(_ url: String?) -> Bool {
         guard !sites.isEmpty, let url, let host = Self.domain(url) else { return false }
         return sites.contains(host) || sites.contains { site in

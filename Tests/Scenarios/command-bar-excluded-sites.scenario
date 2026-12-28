@@ -1,6 +1,6 @@
 # Discussion #1550: hiding a site is not deleting history: the current page can be opened,
 # visited again and still stays out of Cra's suggestions after a restart.
-seed settings.json {"hasSeenImportPrompt":true,"searchSuggestions":false}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
 seed history.json [{"url":"https://sub.127.0.0.1.example/","title":"Control","lastVisit":"2026-01-01T00:00:00Z","visitCount":10},{"url":"https://127.0.0.1/old","title":"Old excluded visit","lastVisit":"2026-01-01T00:00:00Z","visitCount":10}]
 cra://open?url=${PAGE}?n=excluded-before
 expect-log loaded 127\.0\.0\.1
@@ -8,9 +8,16 @@ cra://commandbar?query=127.0.0.1
 cra://debug?commandBarRows=before-exclusion
 expect-log Cra command bar rows before-exclusion: .*history:https://127\.0\.0\.1/old
 cra://dismiss
-cra://commandbar?mode=edit
-cra://debug?commandBarNeverSuggestSite=1
-expect-log command bar never suggest 127\.0\.0\.1: yes
+# Never Suggest is in Site Controls ▸ More, before All Site Settings. Once the site is hidden it's ticked, and off.
+cra://debug?urlFieldHover=1
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsPress=More:Never Suggest
+expect-log site controls more menu picked Never Suggest: .*\|-\|Never Suggest\|All Site Settings$
+wait 1
+cra://debug?urlFieldPress=siteControls
+until-log cra://debug?siteControlsPress=More:none site controls more menu: .*\|-\|Never Suggest \(on\)\|All Site Settings$
+cra://dismiss
 cra://commandbar?query=${PAGE}?n=excluded-new-visit
 until-log cra://debug?commandBarRows=direct-address Cra command bar rows direct-address: open=1 .*other:http://127\.0\.0\.1:.*n=excluded-new-visit
 cra://debug?commandBarReturn=direct-address

@@ -40,6 +40,26 @@ struct CommandBarExclusionsTests {
         #expect(!rules.excludesSite("https://foo.localhost/"))
     }
 
+    @Test("Never Suggest adds a website's host once, and has nothing to add on Cra's own pages")
+    func neverSuggestAddsTheSiteOnce() {
+        #expect(CommandBarExclusions.adding("https://www.example.com/a?b=c", to: ["other.net"]) == ["other.net", "example.com"])
+        #expect(CommandBarExclusions.adding("https://example.com/", to: ["example.com"]) == nil)
+        #expect(CommandBarExclusions.adding("https://news.example.com/", to: ["example.com"]) == nil, "its parent hides it already")
+        #expect(CommandBarExclusions.adding("https://example.com/", to: ["news.example.com"]) == ["news.example.com", "example.com"])
+        for page in ["chrome://settings/", "file:///tmp/a.html", "about:blank", "", nil] {
+            #expect(CommandBarExclusions.adding(page, to: []) == nil)
+        }
+    }
+
+    @Test("Site Controls' More menu has Never Suggest before All Site Settings, on a website only")
+    func moreMenuRow() {
+        #expect(SiteMoreMenu.groups(offersNeverSuggest: false) == SiteMoreMenu.groups)
+        let rows = SiteMoreMenu.groups(offersNeverSuggest: true)
+        #expect(rows.last == [.neverSuggest, .allSiteSettings])
+        #expect(rows.flatMap { $0 }.filter { $0 != .neverSuggest } == SiteMoreMenu.groups.flatMap { $0 })
+        #expect(SiteMoreMenu.Row.neverSuggest.title == "Never Suggest")
+    }
+
     @Test func anExcludedSiteNeverCompletesTheName() {
         let pages = [("https://www.example.com/", 9), ("http://example.com:8080/", 5), ("https://example.org/", 2)]
             .compactMap { TypedCompletion.Page(url: $0.0, typedCount: $0.1) }

@@ -526,6 +526,15 @@ extension MainWindowController {
         actions.clearCache = { [weak page] in page?.clearSiteDataAndReload(.cache) }
         actions.clearCookies = { [weak page] in page?.clearSiteDataAndReload(.cookies) }
         actions.clearSiteData = { [weak page] in page?.clearSiteDataAndReload(.siteData) }
+        if !pageIsIncognito {
+            let hidden = store.settings.commandBarExcludedSites
+            if CommandBarExclusions.adding(url, to: hidden) != nil {
+                actions.neverSuggest = { [weak self] in
+                    guard let self, let sites = CommandBarExclusions.adding(url, to: self.store.settings.commandBarExcludedSites) else { return }
+                    self.store.settings.commandBarExcludedSites = sites
+                }
+            } else { actions.neverSuggested = CommandBarExclusions(sites: hidden).excludesSite(url) }
+        }
         let ssl = page?.sslStatus()
         let secure = ConnectionSecurity.isSecure(url: url, status: ssl.map {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
