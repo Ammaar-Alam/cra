@@ -117,6 +117,13 @@ extension AppDelegate {
         }
         // commandBarDeleteRow=<text>: the ✕ on the open bar's row whose address holds <text>, as its click calls it
         // (no window server); "command bar deleted <text>: yes|no".
+        if dict["commandBarNeverSuggestSite"] != nil {
+            let bar = main.commandBar
+            let domain = bar.siteOptionsDomain ?? "-"
+            let excluded = bar.neverSuggestSite()
+            CraLog.note("command bar never suggest \(domain): \(excluded ? "yes" : "no")")
+            return true
+        }
         if let text = dict["commandBarDeleteRow"] {
             let bar = main.commandBar
             let i = bar.result.items.firstIndex { $0.url?.contains(text) == true }

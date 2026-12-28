@@ -350,6 +350,7 @@ struct DesignPagesPage: View {
 struct DesignCommandBarPage: View {
     @Environment(SidebarStore.self) private var store
     @State private var showsQuickActions = false
+    @State private var showsExcludedSites = false
 
     var body: some View {
         @Bindable var store = store
@@ -401,6 +402,10 @@ struct DesignCommandBarPage: View {
             // Discussion #1686, not in Arc: a short word typed in the command bar opens the address saved for it. A row
             // without a picture, so a card of its own: among the pictures it read as one missing (settings-layout).
             SettingsFeatureCard {
+                SettingsPlainRow("Excluded sites",
+                                 detail: "Hide sites from command bar suggestions without removing history.",
+                                 trailing: { Button(L10n.tr("Manage…")) { showsExcludedSites = true } })
+                SettingsCardDivider()
                 SettingsPlainRow("Quick Actions",
                                  detail: "Aliases that open URLs or run JavaScript from the command bar.",
                                  trailing: { Button(L10n.tr("Edit…")) { showsQuickActions = true } })
@@ -408,6 +413,9 @@ struct DesignCommandBarPage: View {
             .padding(.top, 20)
         }
         .sheet(isPresented: $showsQuickActions) { QuickActionsView().environment(store) }
+        .sheet(isPresented: $showsExcludedSites) {
+            CommandBarExcludedSitesView(sites: $store.settings.commandBarExcludedSites)
+        }
     }
 }
 

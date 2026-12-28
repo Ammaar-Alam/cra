@@ -23,6 +23,7 @@ final class CommandBarView: NSView {
     private let text: CommandTextField
     /// Arc's (i) at the field's end: it opens the search-suggestions notice (#314).
     private let info = CommandBarBadge()
+    private let siteOptions = CommandBarBadge()
     /// Arc's SearchSuggestionsPrivacyView, in the bottom row's place.
     private let notice = SearchSuggestionsBannerView()
     /// Scoped search: the scope's pill before the field, and "Search YouTube  Tab" (or "Tab or Space"
@@ -168,6 +169,14 @@ final class CommandBarView: NSView {
         info.imageScaling = .scaleNone
         info.contentTintColor = .secondaryLabelColor
         info.onPress = { [weak controller] in controller?.showNotice() }
+        siteOptions.image = SidebarSymbols.image("ellipsis", size: 15, weight: .semibold)
+        siteOptions.label = L10n.tr("Site Options")
+        siteOptions.toolTip = L10n.tr("Site Options")
+        siteOptions.imageScaling = .scaleNone
+        siteOptions.wantsLayer = true
+        siteOptions.layer?.cornerRadius = info.layer?.cornerRadius ?? 0
+        siteOptions.layer?.cornerCurve = .continuous
+        siteOptions.onPress = { [weak self] in self?.showSiteOptions() }
         closeTile.image = SidebarSymbols.image("xmark", size: 11, weight: .semibold)
         closeTile.label = L10n.tr("Close")
         closeTile.wantsLayer = true
@@ -199,7 +208,7 @@ final class CommandBarView: NSView {
         spaceKeycap.addSubview(spaceKeycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true
-        for v in [material, tint, leadingIcon, text.field, info, closeTile, pill, hint, keycap, orLabel, spaceKeycap, divider, list, notice] as [NSView] { addSubview(v) }
+        for v in [material, tint, leadingIcon, text.field, info, siteOptions, closeTile, pill, hint, keycap, orLabel, spaceKeycap, divider, list, notice] as [NSView] { addSubview(v) }
         layer?.addSublayer(border)
         border.zPosition = 10
         shadowLayer.shadowColor = NSColor.black.cgColor
@@ -229,6 +238,20 @@ final class CommandBarView: NSView {
     }
 
     static func ink(_ c: RGB, _ alpha: Double = 1) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: alpha) }
+
+    private func showSiteOptions() {
+        guard let domain = controller.siteOptionsDomain else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let item = NSMenuItem(title: L10n.tr("Never Suggest"), action: #selector(neverSuggestSite), keyEquivalent: "")
+        item.target = self
+        item.isEnabled = controller.canExcludeSite
+        item.toolTip = domain
+        menu.addItem(item)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: siteOptions.bounds.height), in: siteOptions)
+    }
+
+    @objc private func neverSuggestSite() { controller.neverSuggestSite() }
 
     var debugBadgeShown: Bool { !info.isHidden }
     var debugNoticeShown: Bool { !notice.isHidden }
@@ -450,6 +473,9 @@ final class CommandBarView: NSView {
         info.isHidden = !c.showsNoticeBadge
         // Arc's developer panel has no ⓘ at the field's end.
         if developer != nil { info.isHidden = true }
+        siteOptions.isHidden = c.siteOptionsDomain == nil
+        siteOptions.contentTintColor = info.contentTintColor
+        siteOptions.layer?.backgroundColor = info.layer?.backgroundColor
         notice.isHidden = !c.showsNoticeBanner
         if !notice.isHidden { notice.apply(tones: tones) }
         keycap.isHidden = offered == nil
@@ -606,6 +632,10 @@ final class CommandBarView: NSView {
             // Arc: a 24 pt circle 21 pt from the edge (in a card, 8 pt before the ✕).
             info.frame = NSRect(x: end - 21 - 24, y: mid - 12, width: 24, height: 24)
             right = info.frame.minX - 14
+        }
+        if !siteOptions.isHidden {
+            siteOptions.frame = NSRect(x: right - 24, y: mid - 12, width: 24, height: 24)
+            right = siteOptions.frame.minX - 10
         }
         if !keycap.isHidden {
             let capH = CommandBarScopeHint.keycapHeight
