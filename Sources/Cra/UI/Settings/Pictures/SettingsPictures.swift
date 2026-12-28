@@ -410,6 +410,41 @@ extension SettingsArt {
         }
     }
 
+    /// The same sidebar with the glass on its buttons: the top row, and Library, the spaces and + at the bottom.
+    static var liquidGlassSidebarButtons: some View {
+        let t = ArtTint.lavender
+        func button(_ symbol: String) -> some View {
+            ArtSymbol(name: symbol, size: 4, color: t.ink, weight: .bold)
+                .frame(width: 8, height: 8)
+                .background(Circle().fill(Color.white.opacity(0.6)))
+                .overlay(Circle().strokeBorder(Color.white, lineWidth: 0.8))
+        }
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                HStack(spacing: 2) {
+                    ArtLights()
+                    Spacer(minLength: 0)
+                    button("chevron.left")
+                    button("arrow.clockwise")
+                }
+                ArtTabRow(favicon: yellow, title: 0.65, height: 9)
+                ArtTabRow(favicon: blue, title: 0.45, height: 8)
+                Spacer(minLength: 0)
+                HStack(spacing: 2) {
+                    button("archivebox")
+                    Spacer(minLength: 0)
+                    HStack(spacing: 2) { ForEach([red, green, purple], id: \.self) { Circle().fill($0).frame(width: 3, height: 3) } }
+                        .padding(.horizontal, 3).frame(height: 8)
+                        .background(Capsule().fill(Color.white.opacity(0.6)))
+                        .overlay(Capsule().strokeBorder(Color.white, lineWidth: 0.8))
+                    Spacer(minLength: 0)
+                    button("plus")
+                }
+            }
+            .at(18, 3)
+        }
+    }
+
     /// A closer look at the active row as the opacity slider moves.
     static func glassOpacity(_ percent: Double) -> some View {
         let t = ArtTint.lavender

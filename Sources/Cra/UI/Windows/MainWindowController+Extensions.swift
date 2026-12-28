@@ -136,7 +136,8 @@ extension MainWindowController {
         guard let w = host.window else { return nil }
         let rect = w.convertToScreen(host.convert(host.bounds, to: nil))
         // SidebarTopBar: title area, 2 pt, then the 36 pt pill.
-        return rect.maxY - CraMetrics.titleAreaHeight - 2 - 36
+        let height = (host as? SidebarView)?.titleAreaHeight ?? CraMetrics.titleAreaHeight
+        return rect.maxY - height - 2 - 36
     }
 
     /// Whether a button (screen rect) sits in a bar above a page rather than in the sidebar.

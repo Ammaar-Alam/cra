@@ -1149,6 +1149,9 @@ public struct AppSettings: Codable, Equatable {
     public var translucentSidebar: Bool = false
     /// Native Liquid Glass behind the sidebar’s Favorites and address field.
     public var liquidGlassSidebarControls: Bool = false
+    /// The same glass on the sidebar's navigation buttons, Library, the row of spaces and + (#2900, not in Arc): a switch of
+    /// its own under Liquid Glass sidebar controls, off by default (Victor, 28 Dec 2026).
+    public var liquidGlassSidebarButtons: Bool = false
     /// Settings ▸ Design ▸ Sidebar ▸ Glass style (not in Arc): Tinted, the glass as it shipped, or Clear (ClearGlass).
     public var glassStyle: GlassStyle = .tinted
     /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow (not in Arc): the open tab's row lit with a hairline and a glow
@@ -1740,6 +1743,7 @@ extension AppSettings {
             .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         liquidGlassSidebarControls = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarControls) ?? false
+        liquidGlassSidebarButtons = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarButtons) ?? false
         glassStyle = (try? c.decodeIfPresent(GlassStyle.self, forKey: .glassStyle)) ?? .tinted
         selectedTabGlow = (try? c.decodeIfPresent(SelectedTabGlow.self, forKey: .selectedTabGlow)) ?? .off
         sidebarGlassActiveOnly = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassActiveOnly) ?? false

@@ -82,6 +82,14 @@ struct DesignSidebarPage: View {
                                                                        set: { store.settings = $0.applied(to: store.settings) }),
                                                     values: GlassControlsChoice.allCases, enabled: SidebarControlGlass.isSupported) { $0.title }
                                    })
+                if SettingsGate.sidebarGlassButtons.isOpen(gate) {
+                    SettingsCardDivider()
+                    // Ideas #2900, not in Arc: the same glass on the buttons, a choice of its own (Victor, 28 Dec 2026).
+                    SettingsSwitchRow("Liquid Glass sidebar buttons",
+                                      detail: "The same glass on back, forward, reload, Library, the row of spaces and +.",
+                                      isOn: $store.settings.liquidGlassSidebarButtons) { SettingsArt.liquidGlassSidebarButtons }
+                        .disabled(!SidebarControlGlass.isSupported)
+                }
                 if glassEnabled && store.settings.glassStyle == .tinted {
                     SettingsCardDivider()
                     SettingsSwitchRow("Glass on active items only",
@@ -122,11 +130,6 @@ struct DesignSidebarPage: View {
                 SettingsSwitchRow("Show the hidden sidebar without waiting",
                                   detail: "The hidden sidebar slides out without Arc’s short pause.",
                                   isOn: $store.settings.revealHiddenSidebarAtOnce) { SettingsArt.revealHiddenSidebarAtOnce }
-                SettingsCardDivider()
-                // Not in Arc: Arc 1.176.0 ignores a click on the page beside the open Library (LibraryClickBeside).
-                SettingsSwitchRow("Click beside the Library closes it",
-                                  detail: "Clicking the page beside the open Library closes it.",
-                                  isOn: $store.settings.libraryClickBesideCloses) { SettingsArt.libraryClickBeside }
             }
 
             SettingsFeatureCard {

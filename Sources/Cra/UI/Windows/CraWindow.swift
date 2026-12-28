@@ -628,6 +628,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         inWindowPanels.syncKeys()
     }
 
+    var sidebarRowCenter = CraMetrics.titleRowCenter
+
     /// Also from the shell's layout while the sidebar is on the right, where the lights go with it.
     func positionTrafficLights() {
         // Full screen is the system's to place, except lights still out of the window (#449).
@@ -653,7 +655,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         let inLibrary = !fullScreen && !parked && (library.map { !$0.showsSpaceRow }
             ?? ((windowController as? MainWindowController)?.sidebarUI.libraryPage != nil))
         let leading = inLibrary ? 16 : TrafficLightLayout.leading
-        let center = inLibrary ? LibraryMetrics.searchCenterY : CraMetrics.titleRowCenter
+        let center = inLibrary ? LibraryMetrics.searchCenterY : sidebarRowCenter
         var moved = false
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: leading + offset)
         for (b, x) in zip(buttons, xs) {
