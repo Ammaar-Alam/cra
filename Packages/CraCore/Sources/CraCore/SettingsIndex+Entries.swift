@@ -264,6 +264,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .privacy, section: "Passkeys", title: "Passkeys saved on this Mac", detail: "", marked: true),
         SettingsEntry(tab: .privacy, section: "Passkeys", title: "Allow Cra to Use Passkeys…", detail: "", marked: false),
         SettingsEntry(tab: .privacy, section: "Passkeys", title: "Open System Settings", detail: "", marked: false),
+        SettingsEntry(tab: .privacy, section: "Passkeys", title: "Show the verification code bar", detail: "Offers to fill a code when you click into a code field.", marked: true),
         SettingsEntry(tab: .privacy, section: "", title: "Translation", detail: "", marked: true),
         SettingsEntry(tab: .privacy, section: "Translation", title: "Translate with Google", detail: "Faster, but sends the page’s text to Google.", marked: true),
         SettingsEntry(tab: .privacy, section: "", title: "Data", detail: "", marked: true),

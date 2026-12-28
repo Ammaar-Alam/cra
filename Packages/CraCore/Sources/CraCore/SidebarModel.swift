@@ -947,6 +947,9 @@ public struct AppSettings: Codable, Equatable {
     /// faint noise to what pages read back from canvas, WebGL and offline audio, and reports 8
     /// processor cores, with a seed per site, profile and launch (fingerprinting-protection.patch).
     public var fingerprintingProtection: Bool = false
+    /// Privacy ▸ "Show the verification code bar" (#2564, not in Arc): off, a page's code field brings up no bar, for
+    /// those whose codes come from a password manager. Edit ▸ AutoFill Verification Code… works either way.
+    public var showVerificationCodeBar: Bool = true
     /// Arc's View ▸ Appearance: what websites see as the colour scheme.
     public var websiteAppearance: WebsiteAppearance = .automatic
     /// Arc's Settings ▸ Advanced "Play Arc sound effects" (the capture shutter), on by default.
@@ -1656,6 +1659,7 @@ extension AppSettings {
         keepActiveSites = (try? c.decodeIfPresent([KeepActiveSite].self, forKey: .keepActiveSites)) ?? []
         httpsOnly = try c.decodeIfPresent(Bool.self, forKey: .httpsOnly) ?? false
         fingerprintingProtection = try c.decodeIfPresent(Bool.self, forKey: .fingerprintingProtection) ?? false
+        showVerificationCodeBar = (try? c.decodeIfPresent(Bool.self, forKey: .showVerificationCodeBar)) ?? true
         websiteAppearance = (try? c.decodeIfPresent(WebsiteAppearance.self, forKey: .websiteAppearance)) ?? .automatic
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? true
         showLaunchAnimation = try c.decodeIfPresent(Bool.self, forKey: .showLaunchAnimation) ?? true

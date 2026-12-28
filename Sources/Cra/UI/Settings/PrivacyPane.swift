@@ -104,6 +104,11 @@ struct PrivacyPane: View {
                         EmptyView()
                     }
                 })
+                SettingsCardDivider()
+                // Not in Arc (#2564, Victor's yes, 28 Dec 2026). No header of its own: the page is at its 30 rows.
+                SettingsToggleRow("Show the verification code bar",
+                                  detail: "Offers to fill a code when you click into a code field.",
+                                  isOn: $store.settings.showVerificationCodeBar)
             }
             .onAppear { passkeys.refresh() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
