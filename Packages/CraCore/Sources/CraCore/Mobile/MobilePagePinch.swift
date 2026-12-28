@@ -15,7 +15,10 @@ public enum MobilePagePinch {
 
     /// Whether a pinch on this page may be ours: there is nothing to zoom out of. Which way the fingers go isn't known
     /// yet as iOS asks: closing ones can read 1.0001, and a check for less than 1 there refused most quick pinches.
-    public static func starts(zoom: CGFloat, minimumZoom: CGFloat) -> Bool { zoom <= minimumZoom + 0.01 }
+    /// A game or a map that takes pinches itself keeps them (`claim`, #3013).
+    public static func starts(zoom: CGFloat, minimumZoom: CGFloat, claim: MobilePageTouch.Claim = []) -> Bool {
+        zoom <= minimumZoom + 0.01 && !claim.contains(.pinch)
+    }
 
     public enum Turn: Equatable, Sendable { case together, apart }
 

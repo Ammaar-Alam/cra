@@ -295,6 +295,11 @@ extension BrowserViewController {
 
     @objc func pagePinched(_ pinch: UIPinchGestureRecognizer) {
         guard let action = pagePinchAction else { return }
+        // A game busy drawing says late that the pinch is its own (#3013): the page falls back into its place.
+        if shownPage?.touchClaim.contains(.pinch) == true {
+            pagePinchAction = nil
+            return endPagePinch(action, commits: false)
+        }
         switch pinch.state {
         case .began, .changed:
             if !pagePinchUnderWay {
