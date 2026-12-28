@@ -2013,6 +2013,30 @@
 "Show the side panel’s name above its page" = "サイドパネルの名前をページの上に表示";
 "The side panel’s name sits above its page, as in Dia." = "Diaのように、サイドパネルのページの上に名前を表示します。";
 
+/* Settings ▸ Extensions: an unpacked extension that reloads when its files change. "Watching %@" names its folder */
+"Auto-reload" = "自動再読み込み";
+"Auto-reload %@" = "“%@”の自動再読み込み";
+"Reload automatically when source files change" = "ソースファイルが変更されたら自動的に再読み込み";
+"Watching %@" = "“%@”の変更を監視中";
+"Watching for changes" = "変更を監視中";
+"Reloading…" = "再読み込み中…";
+"Reloaded" = "再読み込みしました";
+/* %@ is why it didn't reload: one of the texts below, or what macOS or Chromium says */
+"Kept the last version: %@" = "以前のバージョンを使用中: %@";
+"This engine version does not support live unpacked reloads." = "このバージョンのエンジンは、パッケージ化されていない拡張機能の自動再読み込みに対応していません。";
+"Could not watch this folder. Check folder access and try again." = "このフォルダーの変更を監視できませんでした。フォルダーのアクセス権を確認してから、もう一度試してください。";
+"The extension was removed." = "拡張機能が削除されました。";
+"The source folder is no longer available." = "ソースフォルダーが見つからなくなりました。";
+"manifest.json is missing." = "manifest.jsonがありません。";
+"manifest.json is not valid JSON." = "manifest.jsonが正しいJSON形式ではありません。";
+"manifest_version must be 2 or 3." = "manifest_versionには2または3を指定してください。";
+"manifest.json has no name." = "manifest.jsonに名前（name）がありません。";
+"manifest.json has no version." = "manifest.jsonにバージョン（version）がありません。";
+"Symlink “%@” points outside the extension folder." = "シンボリックリンク“%@”が拡張機能のフォルダーの外を指しています。";
+"Symlink “%@” forms a folder loop." = "シンボリックリンク“%@”でフォルダーの参照が循環しています。";
+"The extension folder has too many files to copy safely." = "拡張機能のフォルダー内のファイルが多すぎるため、コピーできません。";
+"The extension folder is too large to copy safely." = "拡張機能のフォルダーのサイズが大きすぎるため、コピーできません。";
+
 /* Adding an extension, and extensions in the command bar */
 "Add the “%@” extension to Cra?" = "拡張機能“%@”をCraに追加しますか?";
 "This extension requires no special permissions." = "この拡張機能に特別な権限は必要ありません。";
