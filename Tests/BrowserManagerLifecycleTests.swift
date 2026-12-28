@@ -4814,6 +4814,7 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #2953
     @MainActor
     private static func displaySleepHidesPagesAndPausesPollCase() async {
         defer { DisplaySleepMonitor.shared.setForTests(false) }
@@ -4931,6 +4932,7 @@ enum BrowserManagerLifecycleTests {
         coldManager.closeAll()
     }
 
+    // promise: #2953
     @MainActor
     private static func displaySleepMonitorTransitionsCase() async {
         let ws = NotificationCenter()
@@ -5003,6 +5005,7 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #2953
     @MainActor
     private static func hiddenPageFocusMemoryCase() async {
         final class TestWindow: NSWindow {
@@ -5112,6 +5115,7 @@ enum BrowserManagerLifecycleTests {
         window.close()
     }
 
+    // promise: #2953
     @MainActor
     private static func observerBagRemovesFromOwnCenterCase() async {
         let customCenter = NotificationCenter()

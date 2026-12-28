@@ -12,7 +12,8 @@ struct AppHiddenPagesTests {
         #expect(!AppHiddenPages.viewHidden(appHidden: true, inOwnSpace: true))
     }
 
-    @Test func aShownPageIsHiddenWhileDisplaysSleepUntilBothClear() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2953"))
+    func aShownPageIsHiddenWhileDisplaysSleepUntilBothClear() {
         #expect(AppHiddenPages.viewHidden(appHidden: false, displaysAsleep: true, inOwnSpace: false))
         #expect(AppHiddenPages.viewHidden(appHidden: true, displaysAsleep: true, inOwnSpace: false))
         #expect(AppHiddenPages.viewHidden(appHidden: true, displaysAsleep: false, inOwnSpace: false))
@@ -22,7 +23,8 @@ struct AppHiddenPagesTests {
         #expect(!AppHiddenPages.viewHidden(appHidden: true, displaysAsleep: false, inOwnSpace: true))
     }
 
-    @Test func displaySleepStateClassifiesOnlineDisplays() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2953"))
+    func displaySleepStateClassifiesOnlineDisplays() {
         #expect(AppHiddenPages.displaySleepState([]) == .unknown)
         #expect(AppHiddenPages.displaySleepState([true]) == .asleep)
         #expect(AppHiddenPages.displaySleepState([false]) == .awake)
@@ -31,7 +33,8 @@ struct AppHiddenPagesTests {
         #expect(AppHiddenPages.displaySleepState([true, true]) == .asleep)
     }
 
-    @Test func nextDisplaySleepTransitionsSafely() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2953"))
+    func nextDisplaySleepTransitionsSafely() {
         #expect(!AppHiddenPages.nextDisplaySleep(current: false, event: .initial(.unknown)))
         #expect(!AppHiddenPages.nextDisplaySleep(current: false, event: .initial(.awake)))
         #expect(AppHiddenPages.nextDisplaySleep(current: false, event: .initial(.asleep)))

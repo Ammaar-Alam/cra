@@ -1,3 +1,4 @@
+# promise: #2953
 # Display sleep hides shown pages in tabs and Peeks on macOS 27+ (where Chromium starts with MacOcclusionForceShutoff),
 # prevents #848's health check from un-hiding a sleeping Little Window, resumes drawing on wake, restores keyboard focus
 # to the page when nothing else took it, and leaves focus alone when another control took it while displays slept.
@@ -71,3 +72,19 @@ cra://debug?key=c,8,0&target=key
 wait 0.4
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'typed no steal '+document.getElementById('t').value","returnByValue":true}
 expect-log "value":"typed no steal ab"
+
+# 4. An audible video keeps playing while displays sleep (only drawing stops, matching ⌘H and background tabs).
+cra://open?url=${ORIGIN}/sound-video.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log "value":"unmuted"
+cra://debug?displaysAsleep=1
+expect-log pages hidden as displays sleep: 1 of 1 on screen
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__t0=document.getElementById('v').currentTime;'video sleep '+document.visibilityState","returnByValue":true}
+expect-log "value":"video sleep hidden"
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'video advancing '+(!v.paused)+':'+(v.currentTime>window.__t0)","returnByValue":true}
+expect-log "value":"video advancing true:true"
+cra://debug?displaysAsleep=0
+expect-log pages shown as displays wake: 1 of 1 on screen
