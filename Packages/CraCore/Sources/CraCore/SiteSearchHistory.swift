@@ -8,7 +8,7 @@ public struct SiteSearchHistory: Equatable, Sendable {
     /// Where the site's search address holds the words.
     private enum Place: Equatable, Sendable {
         case parameter(String)
-        case path(prefix: String)
+        case path(prefix: String, plusIsSpace: Bool)
         case fragment(prefix: String)
     }
 
@@ -34,7 +34,10 @@ public struct SiteSearchHistory: Equatable, Sendable {
             self.path = Self.trimmed(path)
         } else if let at = path.range(of: mark), at.upperBound == path.endIndex || path[at.upperBound] == "/",
                   !Self.trimmed(String(path[..<at.lowerBound])).isEmpty {
-            place = .path(prefix: String(path[..<at.lowerBound]))
+            let prefix = String(path[..<at.lowerBound])
+            // Maps rewrites spaces to +. Match the search address, since a keyword can be renamed or reused.
+            let maps = prefix == "/maps/search/" && port == nil && Self.isGoogleMapsHost(name)
+            place = .path(prefix: prefix, plusIsSpace: maps)
             self.path = ""
         } else if let fragment = search.percentEncodedFragment, let at = fragment.range(of: mark), at.lowerBound > fragment.startIndex {
             place = .fragment(prefix: String(fragment[..<at.lowerBound]))
@@ -57,7 +60,7 @@ public struct SiteSearchHistory: Equatable, Sendable {
         case .parameter(let name):
             guard Self.trimmed(page.percentEncodedPath) == path else { return nil }
             raw = page.percentEncodedQueryItems?.first { $0.name == name }?.value.map { Substring($0) }
-        case .path(let prefix):
+        case .path(let prefix, _):
             guard page.percentEncodedPath.hasPrefix(prefix) else { return nil }
             raw = page.percentEncodedPath.dropFirst(prefix.count).prefix { $0 != "/" }
         case .fragment(let prefix):
@@ -65,16 +68,23 @@ public struct SiteSearchHistory: Equatable, Sendable {
             raw = fragment.dropFirst(prefix.count).prefix { $0 != "/" }
         }
         guard let raw else { return nil }
-        // ChromiumSearchEngine.encodePath leaves a literal + alone. Query strings, Gmail's fragment and Google Maps' path
-        // use it for spaces.
+        // Replace + before percent decoding so %2B always stays a literal plus.
         let encoded: String
         switch place {
-        case .path(let prefix) where !prefix.hasPrefix("/maps/"): encoded = String(raw)
+        case .path(_, false): encoded = String(raw)
         case .path, .parameter, .fragment: encoded = raw.replacingOccurrences(of: "+", with: " ")
         }
         guard let words = encoded.removingPercentEncoding?
             .split(whereSeparator: \.isWhitespace).joined(separator: " "), !words.isEmpty, words.count <= Self.longest else { return nil }
         return words
+    }
+
+    /// Maps also uses country domains such as google.ch and google.co.uk. A name like google.com.example isn't one.
+    private static func isGoogleMapsHost(_ host: String) -> Bool {
+        let domain = host.hasPrefix("maps.") ? String(host.dropFirst(5)) : host
+        if domain == "google.com" { return true }
+        guard domain.hasPrefix("google."), domain.split(separator: ".").last?.count == 2 else { return false }
+        return SiteKey.site(of: "https://\(domain)") == domain
     }
 
     /// Keep HTTP and HTTPS history together, but not searches from another service on the same host.

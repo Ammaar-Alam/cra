@@ -18,6 +18,27 @@ struct SiteSearchHistoryTests {
                 == .init(above: ["C++ guide"], below: []))
     }
 
+    @Test(arguments: [
+        "https://events.test/maps/search/%s", "https://events.test/maps/{searchTerms}",
+        "https://google.test/maps/search/%s", "https://google.com.example/maps/search/%s",
+        "https://google.com:8443/maps/search/%s", "https://www.google.com/maps/archive/%s",
+    ])
+    func keepsLiteralPlusSignsOutsideGoogleMaps(_ address: String) throws {
+        let events = Self.custom(address)
+        let history = try #require(SiteSearchHistory(events))
+        let page = events.searchURL("C++ meetup")
+        #expect(history.words(in: page) == "C++ meetup")
+        #expect(history.rows(typed: "C+", completing: true, pages: [(page, Self.day(1))], limit: 3)
+                == .init(above: ["C++ meetup"], below: []))
+    }
+
+    @Test(arguments: ["google.com", "www.google.de", "google.co.uk", "maps.google.com", "maps.google.ch"])
+    func readsGoogleMapsSearchesUnderACustomKeyword(_ host: String) throws {
+        let places = SiteSearch(ChromiumSearchEngine(name: "Places", keyword: "gm", url: "https://\(host)/maps/search/{searchTerms}"))
+        let history = try #require(SiteSearchHistory(places))
+        #expect(history.words(in: "https://\(host)/maps/search/C%2B%2B+meetup/@55.67,12.56,14z") == "C++ meetup")
+    }
+
     /// Google Maps rewrites the address Cra opened: a space becomes +, a plus sign %2B, and the map's centre follows.
     @Test func readsGoogleMapsPlusSignsAsSpaces() throws {
         let maps = try #require(SiteSearchHistory(Self.site("maps.google.com")))
