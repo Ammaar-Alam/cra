@@ -4600,6 +4600,21 @@ final class CookieBannerScrollTests: BrowserTestCase {
         keep("consent-locked page after scrolling")
         XCTAssertFalse(heading.isHittable, "scrolled past the heading")
     }
+
+    // promise: #2998
+    /// Didomi (cinema-arvor.fr) locks the body with an !important rule that comes after Cra's stylesheet, so at equal
+    /// specificity Didomi's won: the banner was hidden and the page stayed on its first screen.
+    func testAPageLockedByDidomisLaterRuleStillScrolls() {
+        launch(["-CraOpenURL", fixtureBase + "/consent-locked-didomi", "-CraSearch", "NO"])
+        waitForPage("Didomi Locked")
+        let heading = app.webViews.staticTexts["Didomi Locked"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.webViews.staticTexts["Didomi Banner: we use cookies"].exists, "the banner is hidden")
+        for _ in 0..<4 { app.webViews.firstMatch.swipeUp() }
+        sleep(2)
+        keep("didomi-locked page after scrolling")
+        XCTAssertFalse(heading.isHittable, "scrolled past the heading")
+    }
 }
 
 /// The page menu's type as Arc Search's (#1744): the address 14 pt medium and the rows 16 pt medium (they were 18 pt

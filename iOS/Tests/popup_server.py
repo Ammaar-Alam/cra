@@ -311,6 +311,18 @@ function play() { sound.play(); }
                       '<h1>Consent Locked</h1>'
                       + ''.join('<p>Paragraph %d of a locked article, with enough words to take a few lines on a phone.</p>' % n
                                 for n in range(1, 121)))
+        elif url.path == '/consent-locked-didomi':
+            # A long page behind a Didomi consent popup, as cinema-arvor.fr: Didomi locks the body with an !important
+            # rule, added after Cra's stylesheet (#2998).
+            self.page('<title>Didomi Locked</title>'
+                      '<h1>Didomi Locked</h1>'
+                      '<div id="didomi-host" style="position:fixed;inset:0;z-index:9;background:white">'
+                      'Didomi Banner: we use cookies</div>'
+                      + ''.join('<p>Paragraph %d of a locked page, with enough words to take a few lines on a phone.</p>' % n
+                                for n in range(1, 121))
+                      + '<script>const s = document.createElement("style");'
+                      's.textContent = "body.didomi-popup-open { overflow: hidden !important; pointer-events: none !important; }";'
+                      'document.head.append(s); document.body.classList.add("didomi-popup-open");</script>')
         elif url.path == '/before-refused':
             # A page to come back to from the error page of an address WebKit refuses (port 1).
             self.page('<title>Before Refused</title><h1>Before Refused</h1>')
