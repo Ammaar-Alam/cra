@@ -2305,11 +2305,19 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === label ? self : hit
+    }
+
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         guard bounds.contains(p), !onLock(p) else { return }
         click()
+        if event.clickCount == 2, let editor = field?.currentEditor() as? NSTextView ?? actions?.addressEditor() {
+            editor.selectAddressWord(shownBy: label, at: event)
+        }
     }
 
     func debugSiteControlsPressTarget() -> (view: NSView, readout: () -> String)? {
@@ -2364,7 +2372,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     func beginEditing() {
         guard field == nil, let window else { return }
         // Edited as read: a Cyrillic host in Cyrillic (#1148). Chromium encodes it again when it goes.
-        let f = NSTextField(string: IDNDisplay.url(url))
+        let f = AddressInputField(string: IDNDisplay.url(url))
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
