@@ -384,7 +384,11 @@ Cra's recipe for light vibrant themes: `NSVisualEffectView` `.hudWindow`, dark a
 heuristic left the blur half flat), no white lift while active, 0.75 lift while inactive.
 Gradient top → bottom, stop opacity `intensity·1.8 → intensity·2.33`; stops from the Arc
 theme: top = mix(mix(base0, base1, 0.15), white, 0.30), bottom =
-mix(mix(base0, overlayEnd ?? base1, 0.30), white, 0.20). Over a dark backdrop Cra is within
+mix(base1, white, 0.20), and the overlay's end, mix(end, white, 0.20), as a third colour over
+them (#1581). Until #2944 the bottom was mix(mix(base0, overlayEnd ?? base1, 0.30), white, 0.20),
+fitted to one space whose overlay hid the second base colour (the table above is from then);
+Arc's captures of a pink and teal space show the second colour whole
+(`Fixtures/arc-vibrant-light-samples.txt`, ArcVibrantLightThemeTests). Over a dark backdrop Cra is within
 2/255 of Arc at every height; over pure white the top is 7–8 darker (the HUD material
 passes ~55 % of the backdrop, Arc's blur a little more). Dark vibrant themes keep the
 earlier `.underWindowBackground` + 15 % lift calibration.

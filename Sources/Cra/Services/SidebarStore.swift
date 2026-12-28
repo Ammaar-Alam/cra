@@ -752,18 +752,30 @@ extension SidebarStore {
         }
     }
 
-    func saveAll() {
+    /// Held only while quitting. The large collections already have revisions for sync and search.
+    struct QuitSave {
+        let sidebar: SavedFile<DocumentKey>?
+        let archive: SavedFile<Int>?
+        let windows: SavedFile<WindowPrefs>?
+        let settings: SavedFile<AppSettings>?
+        let history: SavedFile<Int>?
+        let ranking: SavedFile<RankingData>?
+    }
+
+    @discardableResult
+    func saveAll(after previous: QuitSave? = nil) -> QuitSave {
         waitForSecondaryLoad()
         archiveChanged = false
         let cleanPrefs = prefs.withoutIncognito
         lastSavedPrefs = cleanPrefs
-        sidebarFile.saveNow(document)
-        archiveFile.saveNow(archive)
+        let sidebar = sidebarFile.saveNow(document, key: documentKey, after: previous?.sidebar)
+        let savedArchive = archiveFile.saveNow(archive, version: archiveVersion, after: previous?.archive)
         archiveGrowth = ArchiveGrowth(added: 0)
-        if !keepsSavedWindows { prefsStore.saveNow(cleanPrefs) }
-        settingsStore.saveNow(settings)
-        historyFile.saveNow(Array(history.values))
-        rankingFile.saveNow(ranking)
+        let windows = keepsSavedWindows ? nil : prefsStore.saveNow(cleanPrefs, key: cleanPrefs, after: previous?.windows)
+        return QuitSave(sidebar: sidebar, archive: savedArchive, windows: windows,
+                        settings: settingsStore.saveNow(settings, key: settings, after: previous?.settings),
+                        history: historyFile.saveNow(Array(history.values), key: historyVersion, after: previous?.history),
+                        ranking: rankingFile.saveNow(ranking, key: ranking, after: previous?.ranking))
     }
 
     /// Writes every save still waiting out its delay now, as the delay would have: a test that reads the files next,
@@ -2476,16 +2488,19 @@ extension SidebarStore {
     /// Arc's "Add Split View": an empty page becomes a new pane next to `tabID`
     /// (after it by default). Returns the new tab. `select: false` (an agent's split, #799) leaves the
     /// window as it is: the split shows when the user next picks it.
+    /// A pane from nothing (`fresh`) opens in the space's default container, as a new tab does (#2942).
     @discardableResult
     func addEmptyPane(nextTo tabID: UUID, placement: NewPanePlacement = .afterAnchor, url: String = "", title: String = "",
-                      window: UUID? = nil, select: Bool = true, container: UUID? = nil) -> SidebarItem? {
+                      window: UUID? = nil, select: Bool = true, container: UUID? = nil, fresh: Bool = true) -> SidebarItem? {
         guard let anchor = items[tabID], anchor.isTab else { return nil }
         let split: SidebarItem
         if let s = splitContaining(tabID) { split = s } else if let s = createSplit(with: [tabID]) { split = s } else { return nil }
         guard let anchorPane = paneID(for: tabID, in: items[split.id] ?? split),
               let idx = items[split.id]?.children.firstIndex(of: anchorPane) else { return nil }
+        let paneContainer = spaceID(ofItem: split.id).flatMap { spaces[$0] }
+            .map { newTabContainer(in: $0, referrer: nil, container: container, fresh: fresh) } ?? container
         var tab = SidebarItem.tab(url, title: title, parent: split.id)
-        tab.data = .tab({ var t = TabData(url: url, title: title); t.activeTabBeforeCreationID = tabID; t.containerID = container; return t }())
+        tab.data = .tab({ var t = TabData(url: url, title: title); t.activeTabBeforeCreationID = tabID; t.containerID = paneContainer; return t }())
         items[tab.id] = tab
         var sp = items[split.id]!
         sp.children.insert(tab.id, at: placement.index(anchor: idx, count: sp.children.count))
@@ -2501,13 +2516,15 @@ extension SidebarStore {
     /// window says "Cannot Add New Pane").
     /// The pane is in the clicked tab's container, as a ⌘-clicked link's tab is (#1751, #1752): with none, an ⌥-click's
     /// page loaded in the space's profile, and a middle click's, which keeps its opener's folder, sat on a row showing none.
-    /// An agent's page beside a tab (MCP tab_open's splitWith, `byPage` false) is no link of the tab's: it has none.
+    /// An agent's page beside a tab (MCP tab_open's splitWith, `byPage` false) is no link of the tab's: it opens in the
+    /// space's default container, or none, as the agent's new tab does (#2942).
     @discardableResult
     func openLinkInSplit(_ url: String, from tabID: UUID, window: UUID? = nil, select: Bool = true,
                          placement: NewPanePlacement = .openLink, byPage: Bool = true) -> SidebarItem? {
         guard items[tabID]?.isTab == true, paneTabIDs(for: tabID).count < splitPaneLimit else { return nil }
         let container = byPage ? TabContainerRule.inherited(from: items[tabID]?.tab?.containerID, in: tabContainers) : nil
-        return addEmptyPane(nextTo: tabID, placement: placement, url: url, window: window, select: select, container: container)
+        return addEmptyPane(nextTo: tabID, placement: placement, url: url, window: window, select: select, container: container,
+                            fresh: !byPage)
     }
 
     /// Add an existing tab as a pane of a split (Arc: onDropSidebarItem). A
@@ -5843,9 +5860,15 @@ final class ArchiveFile: @unchecked Sendable {
     }
 
     /// Writes archive.json whole before returning (quit, cleared history).
-    func saveNow(_ archive: [ArchivedItem]) {
+    @discardableResult
+    func saveNow(_ archive: [ArchivedItem], version: Int = 0, after previous: SavedFile<Int>? = nil) -> SavedFile<Int>? {
         _ = take()
-        persistenceQueue.sync { write(archive, added: nil) }
+        return persistenceQueue.sync {
+            if let previous, previous.key == version, base?.stamp == previous.stamp,
+               FileStamp(whole.url) == previous.stamp, !FileManager.default.fileExists(atPath: recent.url.path) { return previous }
+            write(archive, added: nil)
+            return base.map { SavedFile(key: version, stamp: $0.stamp) }
+        }
     }
 
     private func take() -> (archive: [ArchivedItem], added: Int?)? {

@@ -474,6 +474,8 @@ enum BrowserManagerLifecycleTests {
 
     @MainActor
     static func main() async {
+        // Isolate lifecycle tests from the host Mac's real display sleep state.
+        DisplaySleepMonitor.shared.setForTests(false)
         reuseExistingTabsCase()
         commandPeriodFromPageCase()
         mainDocumentLoadingCase()
@@ -661,6 +663,10 @@ enum BrowserManagerLifecycleTests {
         nowPlayingFollowsMediaSessionCase()
         await nowPlayingIslandReadsMediaCase()
         await nowPlayingIslandPausesWhileHiddenOrOccludedCase()
+        await displaySleepHidesPagesAndPausesPollCase()
+        await displaySleepMonitorTransitionsCase()
+        await hiddenPageFocusMemoryCase()
+        await observerBagRemovesFromOwnCenterCase()
         await playerArtworkCacheCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
@@ -730,6 +736,7 @@ enum BrowserManagerLifecycleTests {
         findCorrelationCase()
         findAfterLoadCase()
         findBarLeavesWithThePageCase()
+        findBarComesBackWhereItWasCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
@@ -829,6 +836,46 @@ enum BrowserManagerLifecycleTests {
         let otherPage = manager.ensureRuntime(for: other)!.browser
         manager.browser(otherPage, didChangeURL: "https://example.test/elsewhere")
         expect(observer.findPagesLeft == [tab, tab, other], "every tab is reported; the window closes the bar only over its own")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func findBarComesBackWhereItWasCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let tab = store.createTab(url: "https://example.test/find").id
+        let other = store.createTab(url: "https://example.test/other").id
+        for change in 0..<5 {
+            manager.show(tab, focus: false)
+            let browser = manager.visibleRuntime!.browser
+            manager.find("link", forward: true)
+            let request = manager.findState.request!
+            manager.browser(browser, didFindMatches: 3, activeMatch: 2, generation: request.id, quote: false, identifier: 1, finalUpdate: true)
+            // The window parks the search, then shows the other tab, then opens the bar again on the way back.
+            manager.parkFinding()
+            manager.show(other, focus: false)
+            expect(manager.findState.request == nil, "the other tab has no search of the first one's")
+            switch change {
+            case 1: manager.browser(browser, didFindMatches: 5, activeMatch: 2, generation: request.id, quote: false, identifier: 2, finalUpdate: true)
+            case 2: browser.navigationStarts += 1; browser.navigate(to: "https://example.test/next")
+            case 3: manager.unload(tab)
+            case 4: expect(!manager.resumeFinding("link"), "the bar opened over the other tab searches there")
+            default: break
+            }
+            manager.show(tab, focus: false)
+            let resumed = manager.resumeFinding("link")
+            if change < 2 {
+                expect(resumed && manager.findState.request == request && manager.findState.activeMatch == 2,
+                       "back on the tab the bar is on the match it left (\(change))")
+                expect(manager.findState.count == (change == 1 ? 5 : 3), "with the count the page ended on meanwhile (\(change))")
+                manager.find("link", forward: true)
+                expect(manager.findState.request == request, "and the next match goes on from there")
+            } else {
+                expect(!resumed && manager.findState.request == nil,
+                       "another page, a tab that slept or a search in another tab starts afresh (\(change))")
+            }
+            manager.stopFinding(true)
+        }
         manager.closeAll()
     }
 
@@ -4765,6 +4812,328 @@ enum BrowserManagerLifecycleTests {
         }
         await drainMainQueue()
         manager.closeAll()
+    }
+
+    // promise: #2953
+    @MainActor
+    private static func displaySleepHidesPagesAndPausesPollCase() async {
+        defer { DisplaySleepMonitor.shared.setForTests(false) }
+
+        let store = SidebarStore()
+        store.settings.fullscreenVideosOwnSpace = true
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let observer = Observer()
+        manager.delegate = observer
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let shownTab = store.createTab(url: "https://example.test/shown", select: true).id
+        let videoTab = store.createTab(url: "https://example.test/video", select: false).id
+        let musicTab = store.createTab(url: "https://example.test/music", select: false).id
+        manager.show(videoTab, focus: false)
+        let rtVideo = manager.runtime(for: videoTab)!
+        manager.browser(rtVideo.browser, didChangeFullscreen: true)
+        manager.show(shownTab, focus: false)
+        let rtShown = manager.runtime(for: shownTab)!
+        expect(observer.videoSpaces.map(\.opens) == [true] && !rtVideo.browser.containerView.isHidden,
+               "video Space opens visible before display sleep")
+        let rtMusic = manager.ensureRuntime(for: musicTab)!
+        rtMusic.browser.isAudible = true
+        manager.browser(rtMusic.browser, didChangeAudible: true)
+        store.settings.nowPlayingStyle = .island
+        manager.performNowPlaying(musicTab, .refreshMedia)
+        while rtMusic.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            rtMusic.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+
+        // Sleep hides shown page view (and any video Space tab) and pauses the 2 s media poll.
+        DisplaySleepMonitor.shared.setForTests(true)
+        await drainMainQueue()
+        expect(manager.pagesHiddenForDisplaySleep && rtShown.browser.containerView.isHidden && rtVideo.browser.containerView.isHidden,
+               "display sleep hides the shown page's view and any video Space tab")
+        clock.advance(by: 6)
+        expect(!rtMusic.browser.hasPending("\(PageScript.world):Runtime.evaluate"),
+               "island media poll pauses while displays sleep")
+
+        // Waking restores the page view and refreshes media.
+        DisplaySleepMonitor.shared.setForTests(false)
+        await drainMainQueue()
+        expect(!manager.pagesHiddenForDisplaySleep && !rtShown.browser.containerView.isHidden && !rtVideo.browser.containerView.isHidden,
+               "display wake shows the page's view and video Space tab again")
+        expect(rtMusic.browser.hasPending("\(PageScript.world):Runtime.evaluate"),
+               "display wake refreshes island media immediately")
+        while rtMusic.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            rtMusic.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+
+        // Composed state: app hidden + display sleep stays hidden until both clear.
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        DisplaySleepMonitor.shared.setForTests(true)
+        await drainMainQueue()
+        DisplaySleepMonitor.shared.setForTests(false)
+        await drainMainQueue()
+        expect(manager.pagesHiddenWithApp && !manager.pagesHiddenForDisplaySleep && rtShown.browser.containerView.isHidden,
+               "display wake keeps page hidden while Cra itself is hidden")
+        DisplaySleepMonitor.shared.setForTests(true)
+        await drainMainQueue()
+        NotificationCenter.default.post(name: NSApplication.willUnhideNotification, object: NSApp)
+        await drainMainQueue()
+        expect(!manager.pagesHiddenWithApp && manager.pagesHiddenForDisplaySleep && rtShown.browser.containerView.isHidden,
+               "unhiding Cra keeps page hidden while displays are still asleep")
+        DisplaySleepMonitor.shared.setForTests(false)
+        await drainMainQueue()
+        expect(!rtShown.browser.containerView.isHidden,
+               "clearing both app hide and display sleep restores the page view")
+        manager.closeAll()
+
+        // Cold start while displays are already asleep starts hidden, and repeated unoccluded callback recovers wake.
+        DisplaySleepMonitor.shared.setForTests(true)
+        let coldStore = SidebarStore()
+        let coldManager = BrowserManager(store: coldStore, favicons: FaviconCache(), container: NSView())
+        let coldTab = coldStore.createTab(url: "https://example.test/cold", select: true).id
+        let agentTab = coldStore.createTab(url: "https://example.test/agent", select: false).id
+        let rtAgent = coldManager.ensureRuntime(for: agentTab)!
+        expect(rtAgent.browser.startedHidden == false && !coldManager.browserStartsHidden(rtAgent.browser),
+               "an agent tab opened while displays sleep still starts shown (#552)")
+        coldManager.show(coldTab, focus: false)
+        let rtCold = coldManager.runtime(for: coldTab)!
+        expect(rtCold.browser.startedHidden == true && coldManager.browserStartsHidden(rtCold.browser),
+               "a foreground tab shown while displays sleep starts hidden synchronously and asynchronously")
+        expect(coldManager.pagesHiddenForDisplaySleep && rtCold.browser.containerView.isHidden,
+               "a tab shown while displays are already asleep starts hidden")
+        // Also verify while Cra is hidden (⌘H).
+        DisplaySleepMonitor.shared.setForTests(false)
+        await drainMainQueue()
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        await drainMainQueue()
+        let agentHiddenTab = coldStore.createTab(url: "https://example.test/agent-hidden", select: false).id
+        let rtAgentHidden = coldManager.ensureRuntime(for: agentHiddenTab)!
+        expect(rtAgentHidden.browser.startedHidden == false && !coldManager.browserStartsHidden(rtAgentHidden.browser),
+               "an agent tab opened while Cra is hidden still starts shown (#552)")
+        let frontHiddenTab = coldStore.createTab(url: "https://example.test/front-hidden", select: true).id
+        coldManager.show(frontHiddenTab, focus: false)
+        let rtFrontHidden = coldManager.runtime(for: frontHiddenTab)!
+        expect(rtFrontHidden.browser.startedHidden == true && coldManager.browserStartsHidden(rtFrontHidden.browser),
+               "a foreground tab shown while Cra is hidden starts hidden")
+        NotificationCenter.default.post(name: NSApplication.willUnhideNotification, object: NSApp)
+        await drainMainQueue()
+        // Clear override using a hardware stub that reports awake, then trigger repeated unoccluded check.
+        DisplaySleepMonitor.shared.setForTests(true)
+        await drainMainQueue()
+        let originalReader = DisplaySleepMonitor.shared.readHardwareState
+        DisplaySleepMonitor.shared.readHardwareState = { .awake }
+        defer { DisplaySleepMonitor.shared.readHardwareState = originalReader }
+        DisplaySleepMonitor.shared.setForTests(nil)
+        await drainMainQueue()
+        expect(!coldManager.pagesHiddenForDisplaySleep && !rtFrontHidden.browser.containerView.isHidden,
+               "clearing test override re-reads online displays and restores visibility")
+        coldManager.closeAll()
+    }
+
+    // promise: #2953
+    @MainActor
+    private static func displaySleepMonitorTransitionsCase() async {
+        let ws = NotificationCenter()
+        let app = NotificationCenter()
+        let out = NotificationCenter()
+        let clock = ManualScheduler()
+        var hardware: AppHiddenPages.DisplaySleepState = .awake
+        let monitor = DisplaySleepMonitor(workspaceCenter: ws, appCenter: app, notificationCenter: out,
+                                          clock: clock, readHardwareState: { hardware })
+        expect(!monitor.isAsleep, "awake hardware starts awake")
+
+        // Simulate macOS 27.0.1 delivering screensDidSleepNotification while CoreGraphics still reports awake.
+        ws.post(name: NSWorkspace.screensDidSleepNotification, object: ws)
+        await drainMainQueue()
+        expect(monitor.isAsleep, "screensDidSleep latches asleep immediately despite CoreGraphics flag lag")
+
+        // Premature recheck during the settle window keeps asleep latched.
+        clock.advance(by: 0.5)
+        app.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        await drainMainQueue()
+        expect(monitor.isAsleep, "premature recheck before settle window preserves display sleep")
+
+        // If hardware flips to asleep before settle completes, confirmation keeps it asleep.
+        hardware = .asleep
+        clock.advance(by: DisplaySleepMonitor.sleepSettleDelay)
+        expect(monitor.isAsleep, "settled confirmation keeps asleep when online displays report asleep")
+
+        // Unknown reading on recheck after settle preserves latched asleep.
+        hardware = .unknown
+        app.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        await drainMainQueue()
+        expect(monitor.isAsleep, "unknown online display reading preserves latched display sleep")
+
+        // Confirmed awake reading on recheck after settle clears asleep.
+        hardware = .awake
+        app.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        await drainMainQueue()
+        expect(!monitor.isAsleep, "screen parameter change with awake online display clears display sleep")
+
+        // Spurious sleep notification where an online display stays awake self-heals when settle expires.
+        ws.post(name: NSWorkspace.screensDidSleepNotification, object: ws)
+        await drainMainQueue()
+        expect(monitor.isAsleep, "sleep notification latches asleep before settle check")
+        clock.advance(by: DisplaySleepMonitor.sleepSettleDelay)
+        expect(!monitor.isAsleep, "spurious sleep with an online display still awake self-heals after settle delay")
+
+        // screensDidWakeNotification clears asleep immediately even before settle expires.
+        ws.post(name: NSWorkspace.screensDidSleepNotification, object: ws)
+        await drainMainQueue()
+        clock.advance(by: 0.1)
+        ws.post(name: NSWorkspace.screensDidWakeNotification, object: ws)
+        await drainMainQueue()
+        expect(!monitor.isAsleep, "screensDidWake clears display sleep immediately before settle delay")
+
+        // Repeated windowOcclusionChanged(occluded: false) on BrowserManager also runs wake recheck.
+        let originalReader = DisplaySleepMonitor.shared.readHardwareState
+        defer { DisplaySleepMonitor.shared.readHardwareState = originalReader; DisplaySleepMonitor.shared.setForTests(false) }
+        var sharedState: AppHiddenPages.DisplaySleepState = .asleep
+        DisplaySleepMonitor.shared.readHardwareState = { sharedState }
+        DisplaySleepMonitor.shared.setForTests(nil)
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let tab = store.createTab(url: "https://example.test/recheck", select: true).id
+        manager.show(tab, focus: false)
+        expect(manager.pagesHiddenForDisplaySleep, "manager seeds latched display sleep")
+        sharedState = .awake
+        manager.windowOcclusionChanged(occluded: false)
+        await drainMainQueue()
+        expect(!manager.pagesHiddenForDisplaySleep, "repeated unoccluded callback clears missed display wake")
+        manager.closeAll()
+    }
+
+    // promise: #2953
+    @MainActor
+    private static func hiddenPageFocusMemoryCase() async {
+        final class TestWindow: NSWindow {
+            var fakeKey = true
+            override var isKeyWindow: Bool { fakeKey }
+        }
+        let memory = HiddenPageFocusMemory()
+        let window = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                                styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let field = NSTextField(frame: NSRect(x: 20, y: 20, width: 120, height: 24))
+        let other = NSTextField(frame: NSRect(x: 20, y: 60, width: 120, height: 24))
+        root.addSubview(field)
+        window.contentView?.addSubview(root)
+        window.contentView?.addSubview(other)
+
+        // Key window: hiding captures responder, overlapping hide keeps record, showing restores synchronously.
+        expect(window.makeFirstResponder(field), "field takes focus")
+        let initialResponder = window.firstResponder
+        expect(initialResponder === field || (initialResponder as? NSView)?.isDescendant(of: field) == true,
+               "field or its editor is first responder")
+        memory.hidePageView(root)
+        memory.hidePageView(root)
+        expect(root.isHidden, "root hides")
+        memory.showPageView(root)
+        let restored = window.firstResponder
+        expect(!root.isHidden && (restored === field || (restored as? NSView)?.isDescendant(of: field) == true),
+               "showing a key window restores the remembered page responder")
+
+        // Non-key window: restore waits until didBecomeKeyNotification fires on that same window.
+        window.fakeKey = true
+        _ = window.makeFirstResponder(field)
+        memory.hidePageView(root)
+        window.fakeKey = false
+        memory.showPageView(root)
+        expect(window.firstResponder !== field && (window.firstResponder as? NSView)?.isDescendant(of: field) != true,
+               "non-key wake defers focus restoration")
+        window.fakeKey = true
+        memory.duringBecomeKey(in: window) {
+            memory.noteFocusMutation(in: window)
+        }
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        let deferred = window.firstResponder
+        expect(deferred === field || (deferred as? NSView)?.isDescendant(of: field) == true,
+               "becoming key restores deferred page focus")
+
+        // External focus mutation (e.g. chrome click) cancels restore so wake never steals focus.
+        _ = window.makeFirstResponder(field)
+        memory.hidePageView(root)
+        memory.noteFocusMutation(in: window)
+        memory.showPageView(root)
+        expect(window.firstResponder !== field && (window.firstResponder as? NSView)?.isDescendant(of: field) != true,
+               "external focus mutation cancels pending wake restoration")
+
+        // Explicit invalidate(pageRoot:) also cancels restore (tab switch / park / close).
+        _ = window.makeFirstResponder(field)
+        memory.hidePageView(root)
+        memory.invalidate(pageRoot: root)
+        memory.showPageView(root)
+        expect(window.firstResponder !== field && (window.firstResponder as? NSView)?.isDescendant(of: field) != true,
+               "invalidating pageRoot cancels pending wake restoration")
+
+        // Key-before-wake: becoming key while still hidden keeps the entry until showPageView runs.
+        window.fakeKey = true
+        _ = window.makeFirstResponder(field)
+        memory.hidePageView(root)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        memory.showPageView(root)
+        let keyBeforeWake = window.firstResponder
+        expect(keyBeforeWake === field || (keyBeforeWake as? NSView)?.isDescendant(of: field) == true,
+               "key-before-wake retains the entry until the page is shown")
+
+        // Pulse preserves the remembered focus entry while hidden.
+        _ = window.makeFirstResponder(field)
+        memory.hidePageView(root)
+        memory.pulseHiddenView(root)
+        memory.showPageView(root)
+        let afterPulse = window.firstResponder
+        expect(afterPulse === field || (afterPulse as? NSView)?.isDescendant(of: field) == true,
+               "pulsing a hidden view preserves wake focus restoration")
+
+        // Two-pane split with autorecalculatesKeyViewLoop: hiding pane A advances AppKit focus to pane B;
+        // hiding pane B must keep pane A's record and only update fallbackResponder.
+        let splitWin = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 300),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+        splitWin.isReleasedWhenClosed = false
+        splitWin.autorecalculatesKeyViewLoop = true
+        let paneA = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 300))
+        let paneB = NSView(frame: NSRect(x: 250, y: 0, width: 250, height: 300))
+        let fieldA = NSTextField(frame: NSRect(x: 10, y: 20, width: 120, height: 24))
+        let fieldB = NSTextField(frame: NSRect(x: 10, y: 20, width: 120, height: 24))
+        paneA.addSubview(fieldA)
+        paneB.addSubview(fieldB)
+        splitWin.contentView?.addSubview(paneA)
+        splitWin.contentView?.addSubview(paneB)
+        splitWin.recalculateKeyViewLoop()
+        expect(splitWin.makeFirstResponder(fieldA), "pane A takes focus")
+        memory.hidePageView(paneA)
+        memory.hidePageView(paneB)
+        memory.showPageView(paneA)
+        memory.showPageView(paneB)
+        let splitRestored = splitWin.firstResponder
+        expect(splitRestored === fieldA || (splitRestored as? NSView)?.isDescendant(of: fieldA) == true,
+               "waking a two-pane split restores focus to pane A rather than overwriting with pane B")
+        splitWin.close()
+        window.close()
+    }
+
+    // promise: #2953
+    @MainActor
+    private static func observerBagRemovesFromOwnCenterCase() async {
+        let customCenter = NotificationCenter()
+        let name = Notification.Name("CraTestObserverBagCustomCenter")
+        var defaultHits = 0
+        var customHits = 0
+        var bag: ObserverBag? = ObserverBag()
+        let aliveBefore = ObserverBag.alive
+        bag?.observe(name, queue: nil) { _ in defaultHits += 1 }
+        bag?.observe(name, center: customCenter, queue: nil) { _ in customHits += 1 }
+        NotificationCenter.default.post(name: name, object: nil)
+        customCenter.post(name: name, object: nil)
+        expect(defaultHits == 1 && customHits == 1, "ObserverBag delivers notifications from each registered center")
+        bag = nil
+        expect(ObserverBag.alive == aliveBefore - 1, "ObserverBag releases cleanly")
+        NotificationCenter.default.post(name: name, object: nil)
+        customCenter.post(name: name, object: nil)
+        expect(defaultHits == 1 && customHits == 1, "ObserverBag removes each token from its own NotificationCenter")
     }
 
     /// A compact card needs only colours. Switching to the artwork player for the same track also needs a thumbnail.

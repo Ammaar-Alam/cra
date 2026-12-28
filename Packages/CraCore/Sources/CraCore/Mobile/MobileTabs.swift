@@ -74,6 +74,24 @@ extension AutoArchiveChoice {
     }
 }
 
+/// Closing an intermediate popup must release its page without losing the tab to return to.
+public struct MobilePopupOpeners {
+    private var parents: [UUID: UUID] = [:]
+
+    public init() {}
+
+    public subscript(tab: UUID) -> UUID? { parents[tab] }
+
+    public mutating func opened(_ popup: UUID, from opener: UUID) {
+        parents[popup] = opener
+    }
+
+    public mutating func closed(_ tab: UUID) {
+        let parent = parents.removeValue(forKey: tab)
+        for (child, opener) in parents where opener == tab { parents[child] = parent }
+    }
+}
+
 /// `tabs.json` in the iPhone app's data folder: the open tabs, oldest first, the one on screen,
 /// and the tabs that were archived.
 public struct MobileTabsDocument: Codable, Equatable {
@@ -96,7 +114,14 @@ public struct MobileTabsDocument: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tabs = try c.decodeIfPresent([MobileTab].self, forKey: .tabs) ?? []
         selected = try c.decodeIfPresent(UUID.self, forKey: .selected)
-        archived = try c.decodeIfPresent([MobileTab].self, forKey: .archived) ?? []
+        do {
+            archived = try c.decodeIfPresent([MobileTab].self, forKey: .archived) ?? []
+        } catch {
+            // A damaged archived tab need not cost the open session or the rest of the archive.
+            let rows = try c.decode([Lossy<MobileTab>].self, forKey: .archived)
+            archived = rows.compactMap(\.value)
+            if tabs.isEmpty && archived.isEmpty { throw error }
+        }
         lockedSpaces = (try? c.decodeIfPresent(Set<UUID>.self, forKey: .lockedSpaces)) ?? []
         if let selected, !tabs.contains(where: { $0.id == selected }) { self.selected = nil }
     }

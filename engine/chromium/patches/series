@@ -138,3 +138,4 @@ cra-prune-component-updater.patch
 cra-no-persistent-histograms.patch
 cra-native-scripts.patch
 cra-tab-indexes-extensions.patch
+cra-side-panel-entry-missing.patch

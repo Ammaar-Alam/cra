@@ -251,6 +251,7 @@ enum StoreTests {
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
             { aSpaceOpensNewTabsInItsDefaultContainer() },
+            { aSplitsNewPaneOpensInTheSpacesDefaultContainer() },
             { deletingTheShownSpaceShowsTheOneOnItsLeft() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
@@ -314,6 +315,8 @@ enum StoreTests {
             { archiveLoadReadsWholeFileOnce() },
             { syncLetsBrowsingSettle() },
             { saveAllWritesAllSixStoresUnconditionally() },
+            { shutdownSavesOnlyLateChanges() },
+            { shutdownRetriesMissingReplacedAndFailedFiles() },
             { jsonStoreCompactOutputAndReplaceEISDIR() },
             { jsonStoreReplaceStoppedAfterBackupKeepsOldFile() },
             { incognitoTabUpdatesAndSwitchesSkipSaves() },
@@ -350,6 +353,13 @@ enum StoreTests {
         }
         for (j, test) in rest.enumerated() where j % n == k - 1 {
             try test()
+            // importTypedHistory reports the typed addresses before it finishes copying the whole history.
+            // The next test shares that copy count and the folder the engine takes its files from.
+            let deadline = DispatchTime.now() + .seconds(20)
+            while SidebarStore.wholeHistory.copying > 0 {
+                guard DispatchTime.now() < deadline else { return expect(false, "history still copying after store test \(j + 1)") }
+                CFRunLoopRunInMode(.defaultMode, 0.01, true)
+            }
             // Each test starts from an empty data folder. A store's save lands 0.4 s after its change if the store is
             // still alive then, so on a slow runner a test that took longer left archive.json behind for the next one in
             // this process (littleWindowArchiveKeepsItsProfile then saw Arc's archived example.com/old/1, CI 7 Dec 2026).
@@ -6494,7 +6504,9 @@ enum StoreTests {
     }
 
     /// Tidy Tabs (Arc's tab groups in Today): the model's plan applied, undone, and the header's
-    /// actions, on the production store.
+    /// actions, on the production store. The button goes after a run, as Arc's did, and comes back with ⌘Z or a new tab
+    /// (reported as a bug in #2974).
+    // promise: #2974
     @MainActor
     private static func tidyTabs() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -8883,6 +8895,35 @@ enum StoreTests {
         expect(store.space(home)?.defaultContainerID == nil, "removing Work leaves Home with none")
         expect(store.container(ofItem: store.createTab(url: "https://mail.example.com/", in: home, fresh: true).id) == nil,
                "and its new tabs open in none")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2942
+    /// A pane added to a split from nothing (Add Split View, Add Right Split, a link dropped on it, a page from the command
+    /// bar) opens in the space's default container, as a new tab does (Discussion #1749): it had none. A link opened from a
+    /// tab stays in that tab's container, or none.
+    @MainActor
+    private static func aSplitsNewPaneOpensInTheSpacesDefaultContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let side = store.createSpace(title: "Side", emoji: "🎲").id
+        store.setProfile(store.createProfile(name: "Acme").id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        let plain = store.createTab(url: "https://example.com/", in: home, fresh: true)
+        store.setDefaultContainer(work.id, forSpace: home)
+        guard let empty = store.addEmptyPane(nextTo: plain.id), let page = store.addEmptyPane(nextTo: plain.id, url: "https://mail.example.com/")
+        else { return expect(false, "two panes open beside the tab") }
+        expect(store.container(ofItem: empty.id)?.id == work.id, "an empty pane opens in the space's Work")
+        expect(store.container(ofItem: page.id)?.id == work.id && store.profilePath(item: page.id) != store.profilePath(item: plain.id),
+               "a page put in a pane loads in Work's folder")
+        expect(store.container(ofItem: plain.id) == nil, "the tab beside them stays where it was")
+        let link = store.openLinkInSplit("https://example.com/next", from: plain.id)
+        expect(link != nil && link.flatMap { store.container(ofItem: $0.id) } == nil, "a link from a tab in none opens a pane in none")
+        let agent = store.openLinkInSplit("https://example.com/agent", from: store.createTab(url: "https://example.com/", in: home).id, byPage: false)
+        expect(agent.flatMap { store.container(ofItem: $0.id) }?.id == work.id, "an agent's page beside a tab opens in Work, as its new tab does")
+        let acme = store.createTab(url: "https://example.com/", in: side, fresh: true)
+        let acmePane = store.addEmptyPane(nextTo: acme.id)
+        expect(acmePane != nil && acmePane.flatMap { store.container(ofItem: $0.id) } == nil, "a space without a default container opens a pane in none")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
@@ -13885,6 +13926,58 @@ enum StoreTests {
             "settings.json", "history.json", "commandbar.json",
         ]
         expect(Set(savedFiles) == expected, "saveAll writes all six stores unconditionally at quit (\(savedFiles))")
+    }
+
+    @MainActor
+    private static func shutdownSavesOnlyLateChanges() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let url = "https://quit.example/late"
+        let tab = store.createTab(url: url, select: false)
+        let saved = store.saveAll()
+        Perf.attach(nil)
+        var encodes = 0
+        Perf.attach { if case .time(.jsonSave, _) = $0 { encodes += 1 } }
+        defer { Perf.attach(nil) }
+        store.saveAll(after: saved)
+        expect(encodes == 0, "shutdown leaves all six unchanged files alone, including encoding")
+
+        store.recordVisit(url: url, title: "Late", profile: nil)
+        let updated = store.saveAll(after: saved)
+        expect(encodes == 1, "only history changed while pages closed")
+        store.setFaviconKey(tab.id, "late-icon")
+        store.prefs.sidebarWidth = 297
+        store.settings.showToolbar.toggle()
+        store.recordCommandUse("late")
+        let last = store.saveAll(after: updated)
+        expect(encodes == 5, "sidebar, windows, settings and ranking changed")
+        let again = AppComposition(clock: ManualScheduler()).store
+        expect(again.history[url]?.title == "Late" && again.item(tab.id)?.tab?.faviconKey == "late-icon", "the visit and icon survived")
+        expect(again.prefs.sidebarWidth == 297 && again.settings.showToolbar == store.settings.showToolbar
+               && again.ranking.commandUsage["late"] == 1, "late preferences and ranking survived")
+
+        store.archiveTab(tab.id, reason: .manual)
+        store.flushSaves()
+        store.saveAll(after: last)
+        expect(savedArchive().names == ["archive.json"] && savedArchive().urls == [url], "the late close is in the whole archive once")
+    }
+
+    @MainActor
+    private static func shutdownRetriesMissingReplacedAndFailedFiles() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let url = "https://quit.example/retry", fm = FileManager.default
+        store.recordVisit(url: url, title: "Retry", profile: nil)
+        let history = AppPaths.file("history.json")
+        try? fm.removeItem(at: history)
+        try! fm.createDirectory(at: history, withIntermediateDirectories: true)
+        let saved = store.saveAll()
+        expect(saved.history == nil, "a failed write is never marked saved")
+        try! fm.removeItem(at: history)
+        try! fm.removeItem(at: AppPaths.file("archive.json"))
+        try! Data("{}".utf8).write(to: AppPaths.file("sidebar.json"), options: .atomic)
+        store.saveAll(after: saved)
+        expect(JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).first?.url == url, "the failed save is retried")
+        expect(fm.fileExists(atPath: AppPaths.file("archive.json").path), "the missing archive is restored")
+        expect(AppComposition(clock: ManualScheduler()).store.spaceOrder == store.spaceOrder, "the replaced sidebar is restored")
     }
 
     private static func jsonStoreCompactOutputAndReplaceEISDIR() {

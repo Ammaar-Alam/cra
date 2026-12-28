@@ -24,6 +24,7 @@ enum CommandBarIndexTests {
         prepareIndexCoalescesAndEvictDropsCache()
         cachedHistoryURLSetAndTopKNarrowing()
         localResultCacheAvoidsRescanOnAsyncCallbacks()
+        archivedTabKeepsItsDisplayTitleAndAddress()
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
         scopeHintReflectsSpaceTriggerSetting()
@@ -300,6 +301,25 @@ enum CommandBarIndexTests {
         engine.endSession()
         check(rows.map(\.tabID) == [other.id], "one row, the other tab")
         withExtendedLifetime((app, bindings)) {}
+    }
+
+    @MainActor
+    private static func archivedTabKeepsItsDisplayTitleAndAddress() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let url = "https://archived-index.example/a/long/path"
+        let tab = store.createTab(url: url, title: "Original", customTitle: "Équipe – Atelier", select: false)
+        store.setFaviconKey(tab.id, "archived-icon")
+        store.archiveTab(tab.id, reason: .manual)
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        defer { engine.endSession(); withExtendedLifetime(bindings) {} }
+        for query in ["a", "at", "atelier", "équipe", "https://archived-index.example/a/long"] {
+            let rows = engine.suggestions(for: query, mode: .newTab, currentTabID: nil).items
+            let row = rows.first { $0.kind == .archived(tab.id) }
+            check(row?.title == "Équipe – Atelier" && row?.url == url && row?.faviconKey == "archived-icon",
+                  "the archived result keeps its custom title, full URL and icon for \(query)")
+        }
     }
 
     @MainActor

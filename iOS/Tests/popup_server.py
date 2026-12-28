@@ -99,6 +99,28 @@ function openBlank() {{
   child.document.close();
 }}
 </script>''', cookie=f'sourceSession={mode}; Path=/' if private else 'normalSession=normal; Path=/')
+        elif url.path == '/nested':
+            self.page('''<title>Original tab</title><h1>Original tab</h1>
+<p><a href="/plain">Another page</a></p>
+<button onclick="document.querySelector('p').textContent='Popup opened';window.open('/first-popup')">Open popup</button>''')
+        elif url.path == '/first-popup':
+            self.page('''<title>First popup</title><h1>First popup</h1>
+<button onclick="if (window.open('/second-popup')) window.close()">Open next and close</button>''')
+        elif url.path == '/second-popup':
+            self.page('''<title>Second popup</title><h1>Second popup</h1>
+<script>
+function waitForOpenerToClose() {
+  if (window.opener && !window.opener.closed) {
+    setTimeout(waitForOpenerToClose, 50);
+  } else {
+    const button = document.createElement('button');
+    button.textContent = 'Close';
+    button.onclick = () => window.close();
+    document.body.append(button);
+  }
+}
+waitForOpenerToClose();
+</script>''')
         elif url.path == '/never-answers':
             # A site that takes the request and says nothing (StuckPageTests, #2864).
             time.sleep(60)

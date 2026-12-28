@@ -706,19 +706,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// its environment; an installed one goes through LaunchServices.
     /// `arguments` go on the new Cra's command line (cra://debug?relaunch=webApp: those a web app's launcher starts it with).
     func relaunch(arguments: [String] = []) {
-        store.saveAll()
+        let saved = store.saveAll()
         let custom = ProcessInfo.processInfo.environment["CRA_DATA_DIR"] != nil
         let target = custom ? (Bundle.main.executablePath ?? "") : Bundle.main.bundlePath
+        // A test copy keeps its -ApplePersistenceIgnoreState: after another copy was killed, macOS asks whether to reopen
+        // its windows, and the question holds up everything until someone answers.
+        let ignore = "-ApplePersistenceIgnoreState"
+        let kept = custom && CommandLine.arguments.contains(ignore) ? [ignore, "YES"] : []
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         let start = custom ? "exec \"$2\"" : "exec /usr/bin/open \"$2\"" + (arguments.isEmpty ? "" : " --args")
         p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; sleep 0.3; " + start + " \"${@:3}\"",
-                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target] + arguments
+                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target] + kept + arguments
         // The copy that comes back is the user's, even when an agent's bridge opened this one (MCPAgentLaunch).
         p.environment = MCPAgentLaunch.relaunchEnvironment(ProcessInfo.processInfo.environment)
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { main.showWindow(nil); return }
+        quitSave = saved
         isRelaunching = true
         NSApp.terminate(nil)
     }
@@ -1562,7 +1567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Little Windows are not in the sidebar; keep their pages in the Library.
         for w in littleWindows { w.archivePage() }
         for w in mainWindows { w.saveFrameNow() }
-        store.saveAll()
+        quitSave = store.saveAll(after: quitSave)
         PageWatchService.shared.flush()
         // Each page's back and forward list, scroll positions included, as it is now (PageHistory,
         // #273). A page that doesn't answer in time keeps what was saved after its last load.
@@ -1620,7 +1625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         memoryPressureSource = nil
         MCPServer.shared.stop()
         MCPServer.shared.flushSaves()
-        store.saveAll()
+        store.saveAll(after: quitSave)
         PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
@@ -1629,7 +1634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func prepareForUpdateRelaunch() {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
-        store.saveAll()
+        quitSave = store.saveAll()
         PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
@@ -1869,11 +1874,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var quittingFromMenuBar = false
     /// The quit asked about or under way, so one ⌘Q asks once (#426).
     private var quitRequests = QuitRequests()
+    /// Keep the first save until shutdown so only late edits and failed saves need a second pass.
+    private var quitSave: SidebarStore.QuitSave?
 
     /// Chromium stopped the quit (a page's "Leave site?" ▸ Stay): the next ⌘Q asks again.
     func quitWasCancelled() {
         CraLog.note("quit: cancelled by a page")
         quitRequests.cancelled()
+        quitSave = nil
         // The quit dropped the engine's spare pages: the next tab would take one with no page (#1090). New ones
         // are made as tabs open.
         SparePages.shared.dropAll()

@@ -209,9 +209,9 @@ extension MainWindowController {
         askAboutContainerTabsSoon()
         sidebarUI.splitPaneIDs = panes.count > 1 ? panes : []
         // Arc keeps the find bar with the tab it was opened on: it goes when you switch away (before
-        // browsers.show, so the old page stops finding) and comes back when you return.
+        // browsers.show, so the search waits on the old page, FindParking) and comes back when you return.
         let findReturns = findParked && !overlay.findVisible && selected != nil && selected == findTabID
-        if overlay.findVisible, selected != findTabID { hideFindBar(); findParked = true }
+        if overlay.findVisible, selected != findTabID { hideFindBar(parking: true); findParked = true }
         if live != browsers.visibleTabIDs || liveFocus != browsers.visibleTabID
             || live.contains(where: { browsers.runtime(for: $0) == nil && store.item($0)?.isEmptyTab == false })
             || live.contains(where: browsers.waitsForItsPane) {
