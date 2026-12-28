@@ -12,14 +12,12 @@ public enum CommandBarScore {
             let nfcUrl: String?
             let nfcHost: String?
             let nfcBareHost: String?
-            let words: [Substring]
 
-            init(nfcTitle: String?, nfcUrl: String?, nfcHost: String?, nfcBareHost: String?, words: [Substring]) {
+            init(nfcTitle: String?, nfcUrl: String?, nfcHost: String?, nfcBareHost: String?) {
                 self.nfcTitle = nfcTitle
                 self.nfcUrl = nfcUrl
                 self.nfcHost = nfcHost
                 self.nfcBareHost = nfcBareHost
-                self.words = words
             }
         }
 
@@ -32,8 +30,7 @@ public enum CommandBarScore {
         let nonAscii: NonAscii?
 
         public var words: [Substring] {
-            if let nonAscii, !titleAscii { return nonAscii.words }
-            return title.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            title.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
         }
 
         public var bareHost: String {
@@ -67,15 +64,12 @@ public enum CommandBarScore {
                 self.nonAscii = nil
             } else {
                 let nfcTitle: String?
-                let words: [Substring]
                 if titleAscii {
                     nfcTitle = nil
-                    words = []
                 } else {
                     var s = title.precomposedStringWithCanonicalMapping
                     s.makeContiguousUTF8()
                     nfcTitle = s
-                    words = title.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
                 }
                 let nfcUrl: String?
                 if urlAscii {
@@ -102,7 +96,7 @@ public enum CommandBarScore {
                         nfcBareHost = h
                     }
                 }
-                self.nonAscii = NonAscii(nfcTitle: nfcTitle, nfcUrl: nfcUrl, nfcHost: nfcHost, nfcBareHost: nfcBareHost, words: words)
+                self.nonAscii = NonAscii(nfcTitle: nfcTitle, nfcUrl: nfcUrl, nfcHost: nfcHost, nfcBareHost: nfcBareHost)
             }
         }
 
@@ -145,7 +139,7 @@ public enum CommandBarScore {
     public struct Query: Sendable {
         public let text: String
         let ascii: Bool
-        let allWordBytes: Bool
+        let isWord: Bool
         /// NFC, as a key's bytes are.
         let bytes: [UInt8]
         /// The words `stringScore` splits it into, with their NFC bytes and whether those are printable ASCII.
@@ -167,7 +161,8 @@ public enum CommandBarScore {
             let bytes = { (s: String) in Array((ascii ? s : s.precomposedStringWithCanonicalMapping).utf8) }
             let qb = bytes(text)
             self.bytes = qb
-            self.allWordBytes = ascii && qb.allSatisfy(CommandBarScore.isWordByte)
+            // Only a sequence of letters and numbers can be a prefix of one of Key.words.
+            isWord = matches && (ascii ? qb.allSatisfy(CommandBarScore.isWordByte) : text.allSatisfy { $0.isLetter || $0.isNumber })
             tokens = text.split(separator: " ").map { (String($0), bytes(String($0)), $0.utf8.allSatisfy(Key.printable)) }
         }
     }
@@ -301,13 +296,34 @@ public enum CommandBarScore {
                         if i > 1 && title[i - 2] >= 0x80 { return nil }
                     }
                     if i == 0 { return 100 }
-                    if !query.allWordBytes { return 65 }
+                    if !query.isWord { return 65 }
                     if !isWordByte(title[i - 1]) { return 85 }
                     start = i + 1
                 }
                 if start > 0 { return 65 }
                 guard let f = fuzzy(bytes, in: title) else { return 0 }
                 return key.titleAscii ? 25 + 25 * f : nil
+            }
+        }
+    }
+
+    /// Find word prefixes on demand instead of splitting every title when building the index.
+    /// Both strings are NFC, but a byte match can still start or end inside a Character.
+    private static func beginsWord(_ query: [UInt8], in title: String) -> Bool {
+        guard !query.isEmpty else { return false }
+        let utf8 = title.utf8
+        return withUTF8(title) { text in
+            query.withUnsafeBufferPointer { bytes in
+                var start = 1 // A prefix of the whole title already scored 100.
+                while let i = findBytes(text, from: start, bytes) {
+                    start = i + 1
+                    let lo = utf8.index(utf8.startIndex, offsetBy: i)
+                    let hi = utf8.index(lo, offsetBy: bytes.count)
+                    guard let left = String.Index(lo, within: title), String.Index(hi, within: title) != nil else { continue }
+                    let previous = title[title.index(before: left)]
+                    if !previous.isLetter && !previous.isNumber { return true }
+                }
+                return false
             }
         }
     }
@@ -425,7 +441,7 @@ public enum CommandBarScore {
         }
         let inTitle = containsUTF8(nfcTitle, qb)
         if inTitle, t.hasPrefix(q) { score = 100 }
-        else if inTitle, key.words.contains(where: { $0.hasPrefix(q) }) { score = 85 }
+        else if inTitle, query.isWord, beginsWord(qb, in: nfcTitle) { score = 85 }
         else if inTitle, t.contains(q) { score = 65 }
         else if fuzzyUTF8(qb, in: nfcTitle) != nil, let f = fuzzy(q, in: t) { score = 25 + 25 * f }
         if (containsBareHostUTF8(key, qb) && key.bareHost.hasPrefix(q)) || (containsUTF8(nfcHost, qb) && host.hasPrefix(q)) { score = max(score, 95) }
