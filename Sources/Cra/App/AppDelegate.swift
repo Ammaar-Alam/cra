@@ -134,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         PointerHover.ignoreRealPointerEventsInTests()
         PowerSource.shared.start()
+        DialogSpaceColor.over = { [unowned self] in dialogColor(over: $0) }
         ReduceTransparency.shared.start()
         DocumentPictureInPictureSpring.shared.start()
         PictureInPictureChrome.shared.desktopActivationBlocked = { [unowned self] _ in
@@ -3257,6 +3258,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             w = window.parent
         }
         return nil
+    }
+
+    /// The colour a dialog over `window` takes with "Dialogs in the space’s color" on: its browser window's space's, or for
+    /// Settings and the other windows the space of the browser window in use (DialogTint, Discussion #1571).
+    private func dialogColor(over window: NSWindow?) -> RGB? {
+        guard store.settings.dialogsInSpaceColor, var target = main else { return nil }
+        var w = window
+        while let next = w {
+            if let m = mainWindows.first(where: { $0.window === next }) { target = m; break }
+            w = next.sheetParent ?? next.parent
+        }
+        return DialogPalette.color(of: target.sidebarUI.shownTheme(of: store.focusedSpace(window: target.windowID)).shown)
     }
 
     /// The clipboard ⌥⌘V reads: the Mac's, or with CRA_TEST_PASTEBOARD a named one of the test copy's own,

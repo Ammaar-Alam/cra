@@ -1180,6 +1180,8 @@ public struct AppSettings: Codable, Equatable {
     /// Not in Arc: the sidebar and the window's ground take the colour the toolbar takes from the front page, as
     /// Safari's bar does (PageTint). Off by default.
     public var sidebarFollowsPage: Bool = false
+    /// Discussion #1571, not in Arc: Cra's dialogs and permission cards in the space's colour (DialogTint). Off by default.
+    public var dialogsInSpaceColor: Bool = false
     /// GitHub #1219 draws a white hairline inside the dark floating sidebar; GitHub #1277 asks to turn it off.
     /// On by default so the line stays as it is until someone changes the setting.
     public var floatingSidebarOutline: Bool = true
@@ -1733,6 +1735,7 @@ extension AppSettings {
         sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false
         sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
         sidebarFollowsPage = try c.decodeIfPresent(Bool.self, forKey: .sidebarFollowsPage) ?? false
+        dialogsInSpaceColor = try c.decodeIfPresent(Bool.self, forKey: .dialogsInSpaceColor) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc
