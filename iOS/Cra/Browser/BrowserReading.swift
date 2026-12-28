@@ -300,9 +300,14 @@ extension BrowserViewController {
             pagePinchAction = nil
             return endPagePinch(action, commits: false)
         }
+        if !pagePinchIsOurs {
+            let zoom = shownPage?.webView.scrollView.pinchGestureRecognizer
+            pagePinchIsOurs = MobilePagePinch.isOurs(pageCanZoom: zoom?.isEnabled == true,
+                                                     pageZooms: zoom.map { [.began, .changed, .ended].contains($0.state) } ?? false)
+        }
         switch pinch.state {
         case .began, .changed:
-            if !pagePinchUnderWay {
+            if !pagePinchUnderWay, pagePinchIsOurs {
                 switch MobilePagePinch.turn(scale: pinch.scale) {
                 case .together:
                     pagePinchUnderWay = true
@@ -315,7 +320,7 @@ extension BrowserViewController {
             if pagePinchUnderWay { followPagePinch(scale: pinch.scale, action) }
         case .ended, .cancelled:
             pagePinchAction = nil
-            endPagePinch(action, commits: pinch.state == .ended && MobilePagePinch.commits(scale: pinch.scale))
+            endPagePinch(action, commits: pinch.state == .ended && pagePinchIsOurs && MobilePagePinch.commits(scale: pinch.scale))
         default: break
         }
     }

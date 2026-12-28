@@ -43,6 +43,7 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
             // Pinching in on a page that is not zoomed: there is nothing to zoom out of, so it summarizes or opens the tab row.
             pagePinchAction = offeredPagePinch
             pagePinchUnderWay = false
+            pagePinchIsOurs = false
             guard pagePinchAction != nil, let page = shownPage else { return false }
             let scroll = page.webView.scrollView
             return MobilePagePinch.starts(zoom: scroll.zoomScale, minimumZoom: scroll.minimumZoomScale, claim: page.touchClaim)

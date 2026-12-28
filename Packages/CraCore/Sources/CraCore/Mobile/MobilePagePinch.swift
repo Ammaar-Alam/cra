@@ -20,6 +20,11 @@ public enum MobilePagePinch {
         zoom <= minimumZoom + 0.01 && !claim.contains(.pinch)
     }
 
+    /// Whether the two fingers are ours at all, or the page's own (#3013): a game's joystick and camera, a map drawn on a
+    /// canvas. Such a page keeps them with `touch-action: none` or `preventDefault()`, and WebKit then doesn't start its
+    /// own pinch to zoom, so ours waits for that one. Where the page can't be zoomed there is none to wait for.
+    public static func isOurs(pageCanZoom: Bool, pageZooms: Bool) -> Bool { !pageCanZoom || pageZooms }
+
     public enum Turn: Equatable, Sendable { case together, apart }
 
     /// Which way the fingers go, once they have moved enough to tell. Apart is the page's own zoom, and ours is over.
