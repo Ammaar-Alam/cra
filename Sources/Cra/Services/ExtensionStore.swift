@@ -34,6 +34,9 @@ final class ExtensionStore {
     /// Shared extensions asked of the store in a profile this session ("<profile>/<id>"), each once.
     @ObservationIgnored var sharedAsked: Set<String> = []
 
+    /// A change to the sharing list clears `sharedAsked` while a package can still be on its way to Chromium.
+    @ObservationIgnored private var pendingPackages: Set<String> = []
+
     /// What Cra installed in each tab container's folder because its profile has it (container-extensions.json).
     @ObservationIgnored var containerRecord = ExtensionStore.loadContainerRecord()
 
@@ -520,14 +523,17 @@ extension ExtensionStore {
         pushManagedExtensions()
     }
 
+    private func managedExtensionIDs(in folders: [String]) -> [String: [String]] {
+        ContainerExtensions.managedIDs(base: shares.managedIDs(allProfiles: folders), wanted: containerWanted.has, folders: folders)
+    }
+
     /// Chrome keeps each profile's shared extensions installed, and chrome://extensions says Cra manages them.
     /// A tab container's folder keeps the profiles' Web Store extensions too, and they use a profile's data there
     /// (ContainerExtensions).
     func pushManagedExtensions() {
         guard Self.canShare else { return }
         let folders = Self.profileFolders
-        CraEngineRuntime.setManagedExtensionIDs(ContainerExtensions.managedIDs(base: shares.managedIDs(allProfiles: folders),
-                                                                            wanted: containerWanted.has, folders: folders))
+        CraEngineRuntime.setManagedExtensionIDs(managedExtensionIDs(in: folders))
         // Shares that use one profile's data (discussion #595's follow-up): the engine routes their chrome.storage.
         if Self.canShareData {
             CraEngineRuntime.setSharedExtensionStorage(containerStorageHomes(folders: folders)
@@ -639,16 +645,27 @@ extension ExtensionStore {
     /// is no answer about the package, so the next launch, or a change in Settings, tries again.
     private func installUBlockOrigin(_ id: String, manifest: String, profile: String, finish: @escaping (String?) -> Void) {
         let key = "\(profile)/\(id)"
-        sharedAsked.insert(key)
-        CraLog.note("shared extension \(id): installing uBlock Origin's package in \(profile)")
+        guard pendingPackages.insert(key).inserted else { return }
         Task { [weak self] in
             do {
                 let file = try await UBlockOriginInstall.shared.package()
+                guard let self else { return }
+                guard self.managedExtensionIDs(in: Self.profileFolders)[profile]?.contains(id) == true,
+                      let live = Self.liveExtensionSettings(inProfile: profile), !Self.installedIDs(live).contains(id) else {
+                    self.pendingPackages.remove(key)
+                    self.reconciledSharedProfiles[profile] = nil
+                    return
+                }
+                CraLog.note("shared extension \(id): installing uBlock Origin's package in \(profile)")
                 CraEngineRuntime.installPackage(file.path, extension: id, manifest: manifest,
-                                              profilePath: Self.profilePath(profile)) { error in finish(error) }
+                                              profilePath: Self.profilePath(profile)) { [weak self] error in
+                    self?.pendingPackages.remove(key)
+                    self?.sharedAsked.insert(key)
+                    finish(error)
+                }
             } catch {
                 CraLog.note("shared extension \(id): uBlock Origin's package didn't download for \(profile): \(error)")
-                self?.sharedAsked.remove(key)
+                self?.pendingPackages.remove(key)
             }
         }
     }
