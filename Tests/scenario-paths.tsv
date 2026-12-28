@@ -15,6 +15,7 @@
 ^resources/blocklist/(procedural|page-recovery|scriptlets)\.js	cookie-banners,filter-dialog-reuse,filter-helper-hidden,filter-page-scripts,filter-path-rules,filter-set-cookie
 ^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardNetworkRules|StandardPopupRules|StandardYouTubeRules))\.swift	ad-script-takes-click,popup-filter-rules,popup-filter-standard,youtube-ads-standard
 ^Sources/Cra/Services/WebKit/WebKitContentBlocking\.swift	webkit-ad-blocking,webkit-first-load-blocks
+^engine/chromium/patches/cra-native-scripts\.patch	document-start-cookie
 ^Sources/Cra/Services/PageScript\.swift	video-watch-on-play,player-island,widevine-in-a-frame
 ^(Sources/Cra/UI/Boosts/|Packages/CraCore/Sources/CraCore/(Boost|BoostZap|BoostHistory|BoostEditorLook)\.swift)	boost-editor,boost-editor-long-name,boost-preview-off,boosts,zap-boost-size-outline,zap-tall-element
 ^Sources/Cra/UI/Sidebar/(FolderIconPicker|SpaceIconPicker)\.swift	more-folder-icons,folder-symbol-search,space-icon-picker-stays-open,icon-picker-russian-tabs
@@ -55,6 +56,8 @@
 ^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash
 ^(Packages/CraCore/Sources/CraCore/SiteSearch(History|Seed)?|Sources/Cra/Services/SiteSearchSeeding)\.swift	command-bar-site-search-history,site-search-removed-stays-removed,site-search-seed-waits-for-keywords
 ^Packages/CraCore/Sources/CraCore/LiveFolderModel\.swift	live-folder-closed-request-pages,live-folder-pr-card
+^Packages/CraCore/Sources/CraCore/ContainerRest\.swift	container-extensions-rest,container-extensions-rest-first-page,container-extensions-rest-session
+^Sources/Cra/Services/ExtensionStore\+Containers\.swift	container-extensions-rest,container-extensions-rest-first-page,container-extensions-rest-session
 ^Sources/Cra/UI/Sidebar/List/SpacePagerView\.swift	favorite-interrupted-space-swipe,interrupted-space-swipe-buttons,interrupted-space-swipe-card,new-space-swipe
 ^Sources/Cra/Services/PasswordSavePrompts\.swift	page-save-password,password-save-dialog-drawn
 ^Sources/Cra/Services/ExtensionInstallPrompts\.swift	extension-dialogs,extension-install-dialog-drawn

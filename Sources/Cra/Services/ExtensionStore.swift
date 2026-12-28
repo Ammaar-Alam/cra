@@ -42,6 +42,7 @@ final class ExtensionStore {
 
     /// Set while a container folder is brought in line, so the settings change it makes doesn't start another.
     @ObservationIgnored var reconcilingContainers = false
+    @ObservationIgnored var containerRest = ContainerRest()
 
     private(set) var entries: [Entry] = []
 

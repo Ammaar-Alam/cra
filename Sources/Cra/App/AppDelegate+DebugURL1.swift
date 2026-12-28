@@ -543,6 +543,18 @@ extension AppDelegate {
             CraLog.note("containers \(label): \(names.joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
             return true
         }
+        // restContainers=<label>: the extensions of every container with no page open rest now, not in five minutes (#3000);
+        // then the log lists the extension backgrounds still running in all profiles.
+        if let label = dict["restContainers"] {
+            ExtensionStore.shared.restEmptyContainers(now: nil)
+            ExtensionPulseCheck.report { CraLog.note("extension backgrounds \(label): \($0.count)") }
+            return true
+        }
+        // extensionBackgrounds=<label>: how many extension backgrounds run, in all profiles.
+        if let label = dict["extensionBackgrounds"] {
+            ExtensionPulseCheck.report { CraLog.note("extension backgrounds \(label): \($0.count)") }
+            return true
+        }
         // tabContainersEnabled=0|1: Settings ▸ Containers ▸ Use tab containers, off or on (#2047).
         if let v = dict["tabContainersEnabled"] { store.settings.tabContainersEnabled = v == "1"; return true }
         // containerSpaces=<label>: each space in order, its profile, whether it offers containers and how many of its tabs are

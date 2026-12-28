@@ -693,7 +693,32 @@ enum ExtensionStoreMigrationTests {
         check(ExtensionStore.debugBadgeFontBuilds == before + 2, "another size builds its own once")
     }
 
+    // promise: #3000
+    /// Containers with no page open for five minutes put their extensions to rest, and their spare page goes; one with a
+    /// page, one Chromium never loaded and the profiles are left alone.
+    static func emptyContainersRest() throws {
+        let boxes = TabContainer.starters().prefix(3).map(\.directoryName)
+        try run("empty-containers-rest") { _ in
+            let path = { (folder: String) in AppPaths.chromiumCache.appendingPathComponent(folder, isDirectory: true).path }
+            let source = ExtensionStore.profileFoldersSource
+            defer { ExtensionStore.profileFoldersSource = source; CraEngineRuntime.withPages = [] }
+            ExtensionStore.profileFoldersSource = { ["Default", "Profile W"] + boxes }
+            for key in ["Default", path("Profile W"), path(boxes[0]), path(boxes[1])] { CraEngineRuntime.settingsByProfile[key] = "{}" }
+            CraEngineRuntime.withPages = [path(boxes[1])]
+            CraEngineRuntime.rested = []
+            SparePages.shared.dropped = []
+            let store = ExtensionStore(), start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+            store.restEmptyContainers(now: start)
+            store.restEmptyContainers(now: start + 299)
+            check(CraEngineRuntime.rested.isEmpty, "nothing rests before five minutes without a page")
+            store.restEmptyContainers(now: start + 300)
+            check(CraEngineRuntime.rested == [path(boxes[0])], "only the empty container rests: \(CraEngineRuntime.rested)")
+            check(SparePages.shared.dropped == [path(boxes[0])], "its spare page goes with them")
+        }
+    }
+
     static func main() throws {
+        try emptyContainersRest()
         badgeFontIsBuiltOncePerSize()
         try logoDecodesWhenFirstRead()
         try sharedExtensions()
