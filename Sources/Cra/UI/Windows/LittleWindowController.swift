@@ -1185,8 +1185,14 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// Move the page into a space (nil = the window's target space) as a Today
     /// tab, in the window already showing that space if there is one (Arc). The
     /// live browser goes with it, so history, scroll position and logins stay.
+    /// A locked space is unlocked first (#2850); refused, the page stays here.
     func promote(to spaceID: UUID?) {
         guard let b = browser, hasPage else { return }
+        let space = promoteSpace(spaceID)
+        if !isIncognito, store.isLocked(space: space) {
+            app.unlockSpace(space) { [weak self] in self?.promote(to: spaceID) }
+            return
+        }
         closeCapture()
         downloadCard.close()
         (b as? EaselBrowser)?.usePageLook()
@@ -1235,6 +1241,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             target.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
+    }
+
+    /// The space `promote(to:)` moves the page into, read without putting another window in use.
+    private func promoteSpace(_ picked: UUID?) -> UUID {
+        if picked == nil { refreshTarget() }
+        return app.openableSpace(picked ?? state.targetSpaceID) ?? app.normalWindow.focusedSpaceID
     }
 
     func movePage(_ page: CraBrowser, to tab: UUID, in destination: MainWindowController) {
