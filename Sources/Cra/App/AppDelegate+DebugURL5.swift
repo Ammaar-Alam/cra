@@ -377,8 +377,10 @@ extension AppDelegate {
         // refused the framework to dies). A whole copy must come out warm with its files kept, the others with their
         // files swapped for fresh ones, as a staged update macOS refused is before Sparkle installs it
         // (crash-update-relaunch-library-denied).
+        // prewarmCopy=slow: its first helper takes a minute to start, on the updater's own warm-up, for a quit in the
+        // middle of it (crash-update-warm-up-quit).
         if let kind = dict["prewarmCopy"] {
-            debugPrewarmCopy(emptyFramework: kind == "refused", failingHelper: kind == "helper-failed", label: kind)
+            debugPrewarmCopy(emptyFramework: kind == "refused", failingHelper: kind == "helper-failed", slowHelper: kind == "slow", label: kind)
             return true
         }
         // Settings ▸ Privacy sharing now, not in 30 s or tomorrow (only with CRA_SHARING_ENDPOINT
@@ -1808,21 +1810,24 @@ extension AppDelegate {
 
     /// For the prewarmCopy hook: clones the running app into a temporary folder, empties its Cra Framework or makes its
     /// renderer helper a program that exits 1, or neither, warms it up as a staged update and logs how that ended.
-    private func debugPrewarmCopy(emptyFramework: Bool, failingHelper: Bool, label: String) {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-prewarm-\(label)-\(getpid())")
+    private func debugPrewarmCopy(emptyFramework: Bool, failingHelper: Bool, slowHelper: Bool, label: String) {
+        // A slow one is left behind by the quit it is for: in the data folder, which goes with the scenario.
+        let dir = (slowHelper ? AppPaths.supportDir : FileManager.default.temporaryDirectory).appendingPathComponent("cra-prewarm-\(label)-\(getpid())")
         let copy = dir.appendingPathComponent(Bundle.main.bundleURL.lastPathComponent).path
         let framework = copy + "/Contents/Frameworks/Cra Framework.framework/Cra Framework"
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard clonefile(Bundle.main.bundlePath, copy, UInt32(CLONE_NOFOLLOW)) == 0,
               !emptyFramework || (try? Data().write(to: URL(fileURLWithPath: framework).resolvingSymlinksInPath())) != nil,
-              !failingHelper || Self.debugBreakHelper(inCopy: copy) else {
+              !failingHelper || Self.debugReplaceHelper(inCopy: copy, "Cra Helper (Aperitif Renderer)", script: "exit 1"),
+              !slowHelper || Self.debugReplaceHelper(inCopy: copy, "Cra Helper (Alerts)",
+                                                     script: "echo $$ > '\(AppPaths.supportDir.path)/slow-helper'; exec sleep 60") else {
             CraLog.note("prewarm \(label) copy: couldn't make the copy")
             return
         }
         let real = URL(fileURLWithPath: framework).resolvingSymlinksInPath().path
         let before = StagedUpdateFiles.fileNumber(real)
-        let prewarmer = UpdatePrewarmer(clock: LiveScheduler.shared)
+        let prewarmer = slowHelper ? SoftwareUpdater.shared.prewarmer : UpdatePrewarmer(clock: LiveScheduler.shared)
         prewarmer.prewarm(copy) { outcome, renewed in
             let fresh = StagedUpdateFiles.fileNumber(real).map { $0 != before } ?? false
             CraLog.note("prewarm \(label) copy: outcome=\(outcome.rawValue) renewed=\(renewed) fresh files=\(fresh)")
@@ -1831,13 +1836,12 @@ extension AppDelegate {
         }
     }
 
-    /// The copy's renderer helper becomes a script that exits 1: a helper that doesn't end warm, without a crash report.
-    private static func debugBreakHelper(inCopy copy: String) -> Bool {
-        let name = "Cra Helper (Aperitif Renderer)"
+    /// The copy's helper `name` becomes a shell script: one that doesn't end warm, without a crash report, or a slow one.
+    private static func debugReplaceHelper(inCopy copy: String, _ name: String, script: String) -> Bool {
         let exe = copy + "/Contents/Frameworks/Cra Framework.framework/Versions/Current/Helpers/\(name).app/Contents/MacOS/\(name)"
         let fm = FileManager.default
         guard fm.fileExists(atPath: exe), (try? fm.removeItem(atPath: exe)) != nil else { return false }
-        return fm.createFile(atPath: exe, contents: Data("#!/bin/sh\nexit 1\n".utf8), attributes: [.posixPermissions: 0o755])
+        return fm.createFile(atPath: exe, contents: Data("#!/bin/sh\n\(script)\n".utf8), attributes: [.posixPermissions: 0o755])
     }
 
     /// A quit question as the scenario readouts name it.
