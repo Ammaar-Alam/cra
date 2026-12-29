@@ -1,4 +1,4 @@
-// Every profile's downloads, for the bridge: each change of each download, and pause, resume and cancel by id
+// Every profile's downloads, for the bridge: each change of each download, and pause, resume, cancel, keep and discard by id
 // (CraEngine.h's browser:didUpdateDownload: and +controlDownload:action:).
 #ifndef CRA_DOWNLOADS_H_
 #define CRA_DOWNLOADS_H_
@@ -23,8 +23,8 @@ void StartDownloads(DownloadUpdated updated);
 // (GetId) stays what chrome.downloads shows extensions. UI thread only, as the item is.
 uint32_t DownloadId(download::DownloadItem* item);
 
-enum class DownloadControl { kPause, kResume, kCancel };
-// False when no download in progress has that DownloadId.
+enum class DownloadControl { kPause, kResume, kCancel, kKeep, kDiscard };
+// False when no download in progress has that DownloadId, or it isn't held for keep and discard (download_hold.h).
 bool ControlDownload(uint32_t id, DownloadControl control);
 
 }  // namespace cra
