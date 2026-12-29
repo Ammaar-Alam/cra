@@ -443,8 +443,7 @@ extension SoftwareUpdater {
     /// The updated banner's "Star on GitHub" row (in Arc's referral row's place). Once clicked
     /// it doesn't come back on later updates.
     func openRepository() {
-        app?.store.settings.answerStarRow()
-        openCardRow(.star)
+        openCardRow(.star) { [weak self] in self?.app?.store.settings.answerStarRow() }
     }
 
     /// The updated banner's "What's new" row. The card stays so Sponsor Cra is still there
@@ -456,19 +455,24 @@ extension SoftwareUpdater {
     /// A card row's page in a new tab, through Air Traffic Control (#1334): a route to a space opens it there and
     /// the window goes along, as for a URL typed in ⌘T; otherwise the space in use, where a redirect to a routed
     /// address (the site's go/ links on to GitHub) moves it as it moves a link from another app.
-    private func openCardRow(_ row: UpdatedCardRow) {
+    /// That space is unlocked first (#2850); refused, nothing opens and `opened` doesn't run.
+    private func openCardRow(_ row: UpdatedCardRow, opened: @escaping @MainActor () -> Void = {}) {
         guard let app else { return }
         let store = app.store
-        if let space = row.routedSpace(store.settings), store.space(space) != nil, !store.isStandalone(space: space) {
-            let window = app.useNormalWindow(forSpace: space)
-            store.createTab(url: row.url, in: space, select: true, window: window.windowID)
-            CraLog.note("updated card link: \(row.url) opens in its route's space \(store.space(space)?.title ?? "?")")
-        } else {
-            let window = app.useNormalWindow()
-            let tab = store.createTab(url: row.url, select: true, window: window.windowID)
-            window.browsers.beginRedirectRouting(for: tab.id, space: store.focusedSpaceID(window: window.windowID))
+        let routed = row.routedSpace(store.settings).flatMap { store.space($0) != nil && !store.isStandalone(space: $0) ? $0 : nil }
+        app.unlockSpace(routed ?? app.normalWindow.focusedSpaceID) {
+            if let space = routed {
+                let window = app.useNormalWindow(forSpace: space)
+                store.createTab(url: row.url, in: space, select: true, window: window.windowID)
+                CraLog.note("updated card link: \(row.url) opens in its route's space \(store.space(space)?.title ?? "?")")
+            } else {
+                let window = app.useNormalWindow()
+                let tab = store.createTab(url: row.url, select: true, window: window.windowID)
+                window.browsers.beginRedirectRouting(for: tab.id, space: store.focusedSpaceID(window: window.windowID))
+            }
+            opened()
+            app.main.showWindow(nil)
         }
-        app.main.showWindow(nil)
     }
 
     func openDownloadPage() {
