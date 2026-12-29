@@ -471,11 +471,35 @@ final class LittleWindow: NSPanel {
     override var screen: NSScreen? { host == nil ? super.screen : browserWindow?.screen }
     override var backingScaleFactor: CGFloat { host == nil ? super.backingScaleFactor : browserWindow?.backingScaleFactor ?? 2 }
     override var occlusionState: NSWindow.OcclusionState { host == nil ? super.occlusionState : browserWindow?.occlusionState ?? [] }
-    override var isKeyWindow: Bool { host == nil ? super.isKeyWindow : browserWindow?.isKeyWindow == true && holdsFirstResponder }
+    override var isKeyWindow: Bool { host == nil ? !hidesKey && super.isKeyWindow : browserWindow?.isKeyWindow == true && holdsFirstResponder }
     override var firstResponder: NSResponder? { host == nil ? super.firstResponder : holdsFirstResponder ? browserWindow?.firstResponder : nil }
+    /// Key news that came before Cra was in front, which the page didn't believe (EarlyKeyNews, #3060).
+    private var earlyKeyNews = EarlyKeyNews()
+    /// For cra://debug?littleKeyNews=once: AppKit's second telling, which doesn't always come, never reaches the page.
+    static var dropsSecondKeyNews = false
+    private var hidesKey = false
+
+    /// Cra is in front, or a key or click goes on to the window: tells it again that it is key if it was told too early.
+    func tellKeyAgainIfEarly() {
+        guard host == nil, earlyKeyNews.tellsAgain(appActive: NSApp.isActive, saysItIsKey: isKeyWindow) else { return }
+        CraLog.note("little window: told it is key once more, now that Cra is in front")
+        becomeKey()
+    }
+
+    override func resignKey() {
+        earlyKeyNews.lostKey()
+        super.resignKey()
+    }
     override func becomeKey() {
         if host == nil {
+            if Self.dropsSecondKeyNews, earlyKeyNews.waits {
+                hidesKey = true
+                super.becomeKey()
+                hidesKey = false
+                return
+            }
             HiddenPageFocusMemory.shared.duringBecomeKey(in: self) { super.becomeKey() }
+            earlyKeyNews.told(saysItIsKey: isKeyWindow)
         } else {
             super.becomeKey()
         }
@@ -556,6 +580,7 @@ final class LittleWindow: NSPanel {
     /// panel on a desktop (#581): a click comes the same way as before then (#641).
     override func sendEvent(_ event: NSEvent) {
         tellKeyIfMismatched(before: event)
+        if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) { tellKeyAgainIfEarly() }
         if host == nil, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
             HiddenPageFocusMemory.shared.noteFocusMutation(in: self)
         }

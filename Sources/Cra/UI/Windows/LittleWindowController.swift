@@ -567,6 +567,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             MainActor.assumeIsolated {
                 self?.settleActivation()
                 self?.commandBarCraCameBack()
+                // AppKit gives the window the keyboard back at the end of its own handling of the activation.
+                DispatchQueue.main.async { (self?.window as? LittleWindow)?.tellKeyAgainIfEarly() }
             }
         }
         observers.observe(NSApplication.didResignActiveNotification) { [weak self] _ in
