@@ -2608,7 +2608,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // SoundCloud play outside the document, so no element of theirs says they play (#1188).
         if op == "toggle" {
             let cardPlaying = nowPlaying?.entries.first { $0.id == id }?.playing ?? false
-            rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(PlayerToggle.script, userGesture: false)) { [weak self, weak rt] result, _ in
+            let script = rt.browser is WebKitBrowser ? PlayerToggle.webKitScript : PlayerToggle.script
+            rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(script, userGesture: false)) { [weak self, weak rt] result, _ in
                 DispatchQueue.main.async {
                     guard let self, let rt, self.runtimes[id] === rt else { return }
                     let op = PlayerToggle.op(page: Self.stringResult(result), cardPlaying: cardPlaying).rawValue
