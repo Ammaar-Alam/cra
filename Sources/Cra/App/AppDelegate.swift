@@ -169,6 +169,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         PictureInPictureChrome.shared.tucksAway = { [unowned self] in store.settings.pictureInPictureTucksAway }
         PictureInPictureChrome.shared.windowsTakeKeysAgain = { CraWindow.stayBehindWhileComingForward = false }
+        PictureInPictureChrome.shared.appInUse = { [unowned self] in frontmostApps.returnApp(at: store.clock.now) }
+        PictureInPictureChrome.shared.bringBack = { [unowned self] id, frame in
+            guard let other = appToReturnTo(id) else { return }
+            CraLog.note("pip: the window went, the app it was used over comes forward (#3031)")
+            KeyboardHoldPanel.take(at: frame)
+            NSApp.yieldActivation(to: other)
+            other.activate(from: .current, options: [])
+        }
         // macOS calls a window visible as a swipe to its Space starts, when it is still off the displays: a slow swipe
         // can outlast the second look, so the windows look once more when the swipe has ended (#2394).
         PictureInPictureChrome.shared.spaceChanged = { [unowned self] in mainWindows.forEach { $0.comeHomeIfBackInSight() } }
