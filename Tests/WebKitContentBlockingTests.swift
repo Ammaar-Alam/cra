@@ -84,7 +84,44 @@ enum WebKitContentBlockingTests {
         }
     }
 
+    /// No live server. A failed second download must fail the whole refresh so finish() keeps the saved copy.
+    private static func cookieListDownload() {
+        let main = URL(string: "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt")!
+        let source = "##.before\n!#include easylist_cookie_specific_uBO.txt"
+        var done = false
+        Task {
+            let good = await BlockLists.loadSubscription(main) { url in
+                switch url.absoluteString {
+                case main.absoluteString: return .success(source)
+                case "https://secure.fanboy.co.nz/easylist_cookie_specific_uBO.txt": return .success("##.companion")
+                default: return .failure(.unreadable)
+                }
+            }
+            check((try? good.get()) == "##.before\n##.companion", "the subscription should publish both files together")
+            let standalone = await BlockLists.loadSubscription(main) { url in
+                url == main ? .success("##.standalone") : .failure(.network)
+            }
+            check((try? standalone.get()) == "##.standalone", "a standalone list needs no companion")
+            let offline = await BlockLists.loadSubscription(main) { url in
+                url == main ? .success(source) : .failure(.status(503))
+            }
+            guard case .failure(.status(503)) = offline else { fail("a failed companion must not publish a partial list") }
+            let invalid = await BlockLists.loadSubscription(main) { url in
+                .success(url == main ? source : "! No rules")
+            }
+            guard case .failure(.noDomains) = invalid else { fail("an empty companion must not replace the last copy") }
+            let large = await BlockLists.loadSubscription(main, maxBytes: source.utf8.count + 1) { url in
+                .success(url == main ? source : "##.companion")
+            }
+            guard case .failure(.tooBig) = large else { fail("the size limit applies to both downloads together") }
+            done = true
+        }
+        wait { done }
+        check(done, "the cookie list download did not finish")
+    }
+
     static func main() {
+        cookieListDownload()
         let data = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CRA_DATA_DIR"]!, isDirectory: true)
         let keptURL = WebKitContentBlocking.folder.appendingPathComponent("lists.json")
         let sampleRules = DesktopNetworkRules.compile(domains: ["ads.example"], lines: [])

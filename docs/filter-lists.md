@@ -72,6 +72,8 @@ Pages that open in WebKit (the protected-media services, and sites switched to S
 
 ## Downloads and privacy
 
+When the optional EasyList Cookie List refers to [its companion file](https://secure.fanboy.co.nz/easylist_cookie_specific_uBO.txt), Cra downloads that file from the same publisher as part of the same update. Both files share one switch and one cached copy. If either download fails, the previous copy stays in use. Cra ignores other `!#include` requests.
+
 When enabled, a web subscription downloads directly from its provider or CDN on activation and refresh. Standard's two YouTube lists download the same way from uBlock Origin's site while ad blocking is on, and so does EasyList for its pop-up rules, on the iPhone too while Block Ads is on. The provider can see the connection's IP address, time and requested list. Downloads use a separate ephemeral session with cookie handling disabled. Browsing URLs and personal filter rules are not sent to list providers. File subscriptions read the selected local file. The list cache is local. If you enable Cra’s settings sync, the settings bundle can include subscription addresses and the text of personal rules. [Cra settings sync](../Packages/CraCore/Sources/CraCore/SettingsSync.swift)
 
 ## Sources and reuse

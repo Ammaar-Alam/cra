@@ -118,7 +118,7 @@ extension BlockLists {
     static let shared = BlockLists()
 
     /// A list bigger than this isn't a block list.
-    private static let maxBytes = 64 << 20
+    nonisolated private static let maxBytes = 64 << 20
 
     nonisolated(unsafe) private static var lastDomainsDigest: SHA256.Digest? // only accessed on queue
 
@@ -370,9 +370,9 @@ extension BlockLists {
         let onlyYouTube = !isSubscribed && youTubeSources.contains(address)
         let onlyPopups = !isSubscribed && popupSources.contains(address)
         Task { [weak self] in
-            let outcome = await Self.load(url)
             let result: Result<CachedBlocklist, BlockListError> = await Task.detached(priority: .utility) {
-                outcome.flatMap { text in
+                let outcome = await Self.loadSubscription(url, load: Self.load)
+                return outcome.flatMap { text in
                     if onlyYouTube || onlyPopups {
                         let list = DesktopHidingRules.readStandard(text, address: address, fetched: fetchedAt,
                                                                    youTube: onlyYouTube, popups: onlyPopups)
@@ -727,7 +727,22 @@ extension BlockLists {
         URL(string: address).flatMap { $0.isFileURL ? "file" : $0.host } ?? "?"
     }
 
-    private static func load(_ url: URL) async -> Result<String, BlockListError> {
+    /// The two files are one subscription. A failure in either goes through the usual
+    /// refresh path, which leaves the last working copy in place.
+    nonisolated static func loadSubscription(_ url: URL, maxBytes: Int = BlockLists.maxBytes,
+                                             load: (URL) async -> Result<String, BlockListError>) async -> Result<String, BlockListError> {
+        let result = await load(url)
+        guard case .success(let main) = result,
+              let extra = EasyListCookieSupplement(address: url.absoluteString, text: main) else { return result }
+        let companion = await load(extra.url)
+        return companion.flatMap { text in
+            guard main.utf8.count + text.utf8.count <= maxBytes else { return .failure(.tooBig) }
+            guard let combined = extra.inserting(text) else { return .failure(.noDomains) }
+            return .success(combined)
+        }
+    }
+
+    nonisolated private static func load(_ url: URL) async -> Result<String, BlockListError> {
         if url.isFileURL {
             guard let data = try? Data(contentsOf: url) else { return .failure(.unreadable) }
             return text(data)
@@ -746,7 +761,7 @@ extension BlockLists {
         }
     }
 
-    private static func text(_ data: Data) -> Result<String, BlockListError> {
+    nonisolated private static func text(_ data: Data) -> Result<String, BlockListError> {
         guard data.count <= maxBytes else { return .failure(.tooBig) }
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return .failure(.unreadable) }
         return .success(text)
