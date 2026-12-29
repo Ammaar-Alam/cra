@@ -2875,7 +2875,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         case "import":
             // Headless import (scripting): cra://import?source=arc&archive=1&settings=1, source any
-            // ImportSource id that reads from disk (arc, dia, yab, ardia, phi, crest, chrome, zen…), or
+            // ImportSource id that reads from disk (arc, dia, yab, ardia, phi, crest, chrome, zen…), with extensions=1
+            // the extensions turned on there with their data, which load at the next launch, or
             // source=bookmarks-file&file=<path> for a bookmarks .html file (#928).
             let source = ImportSource.allCases.first { $0.id == (q("source") ?? "arc") }
             let plan: ImportPlan?
@@ -2897,6 +2898,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let source, source.kind.keepsTypedHistory {
                     store.importTypedHistory(userData: source.dataDir, sources: r.historySources, kind: source.kind) {
                         NSLog("Cra: imported %d history entries (typed and visited)", $0)
+                    }
+                }
+                if q("extensions") == "1", let source {
+                    let all = Set(["Default"] + store.profiles.map(\.directoryName))
+                    for ext in source.extensions() where ext.isEnabled {
+                        let profiles = r.profiles.extensionProfiles(sources: ext.sourceProfiles, allFolders: all)
+                        let data = try? ExtensionStore.importExtension(ext, profiles: profiles, from: source.dataDir, map: r.profiles)
+                        NSLog("Cra: imported extension %@, data %@", ext.id, data.map { "\($0)" } ?? "not copied")
                     }
                 }
             }
