@@ -345,6 +345,7 @@ enum StoreTests {
             { repairOfALongList() },
             { try sidebarBackupSurvivesFreshWrites() },
             { try sidebarRecoveryChoice() },
+            { try sidebarRecoveryWithoutDock() },
             { try sidebarRecoveryFailures() },
             { try unreadableSidebarKeepsItsWindows() },
         ]
@@ -4360,6 +4361,33 @@ enum StoreTests {
         expect(reopened.spaceOrder == fresh.spaceOrder, "new work survives the next launch")
         expect((try? Data(contentsOf: recovery)) == bytes, "the last good sidebar survives normal backup rotation")
         expect((try? Data(contentsOf: url.appendingPathExtension("corrupt"))) == bytes.prefix(12), "keep the damaged file too")
+    }
+
+    @MainActor private static func sidebarRecoveryWithoutDock() throws {
+        let url = AppPaths.file("sidebar.json")
+        let store = SidebarStore(clock: ManualScheduler())
+        let space = store.createSpace(title: "Work", emoji: "🌊").id
+        let tab = store.createTab(url: "https://example.org/kept", in: space, select: false)
+        store.pinTab(tab.id)
+        store.saveAll()
+        try Data(contentsOf: url).write(to: url.appendingPathExtension("bak"), options: .atomic)
+        try Data("{".utf8).write(to: url, options: .atomic)
+
+        let background = SidebarStore(clock: ManualScheduler())
+        background.offerSidebarRecovery(canPrompt: false) { fatalError("no dialog without a Dock icon") }
+        expect(background.item(tab.id) != nil, "a background launch restores the pin before sync")
+        background.saveAll()
+        let reopened = SidebarStore(clock: ManualScheduler())
+        expect(reopened.spaces[space] != nil && reopened.item(tab.id)?.parentID == reopened.spaces[space]?.pinnedContainerID,
+               "the next regular launch keeps the pin in its original space")
+
+        var unsupported = reopened.document
+        unsupported.version += 1
+        expect(JSONStore<SidebarDocument>("sidebar.json.bak").saveNow(unsupported), "seed an unsupported backup")
+        try Data("{".utf8).write(to: url, options: .atomic)
+        let rejected = SidebarStore(clock: ManualScheduler())
+        rejected.offerSidebarRecovery(canPrompt: false) { fatalError("no prompt for an unsupported backup") }
+        expect(rejected.spaces[space] == nil, "automatic recovery still checks the backup format")
     }
 
     @MainActor private static func sidebarRecoveryChoice() throws {

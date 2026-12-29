@@ -1989,9 +1989,10 @@ extension SidebarStore {
 
     /// Once at launch, after profile cleanup but before the first window or sync. A backup can
     /// still name a deleted profile. Keep the file in that case, never recreate the profile.
-    func offerSidebarRecovery(_ confirm: () -> Bool) {
+    func offerSidebarRecovery(canPrompt: Bool = true, _ confirm: () -> Bool) {
         guard let backup = sidebarBackup else { return }
-        let restores = backup.document.canRecover(deletedProfiles: ProfileCleanup.removedAtLaunch) && confirm()
+        // A headless or site app launch can't ask. Starting fresh there would sync an empty sidebar.
+        let restores = backup.document.canRecover(deletedProfiles: ProfileCleanup.removedAtLaunch) && (!canPrompt || confirm())
         // Until the answer windows.json stays the old sidebar's (keepsSavedWindows).
         sidebarBackup = nil
         guard restores else { return schedulePrefsSave() }

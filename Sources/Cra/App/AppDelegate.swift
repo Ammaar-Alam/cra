@@ -98,8 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             headless: isHeadless,
             startedByAppLauncher: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments))
         inDock = launchPolicy == .regular
-        store.offerSidebarRecovery {
-            guard inDock else { return false }
+        store.offerSidebarRecovery(canPrompt: inDock) {
             let dialog = AppDialog(
                 title: L10n.tr("Restore your sidebar?"),
                 message: L10n.tr("Cra couldn’t read your spaces and tabs. You can restore the previous backup or start fresh. The backup will be kept either way."),
