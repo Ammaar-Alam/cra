@@ -1189,6 +1189,13 @@ extension AppDelegate {
             CraLog.note("dialog field \(label): \(dialog.debugField)")
             return true
         }
+        // dialogMessage=<label>: the open dialog's message and its checkbox's words: who asks to open an app, and for whom
+        // "Always allow" is offered.
+        if let label = dict["dialogMessage"] {
+            guard let dialog = AppDialog.presented, dialog.isShowing else { CraLog.note("dialog message \(label): no dialog"); return true }
+            CraLog.note("dialog message \(label): \(dialog.message) box=\(dialog.suppressionTitle ?? "none")")
+            return true
+        }
         // dialogMark=<text>: an input method's text not yet confirmed (marked, underlined) in the open dialog's field, as
         // Japanese typing sets it; dialogMark=commit&text=<text> confirms it as the input method does on Return.
         if let input = dict["dialogMark"] {

@@ -550,7 +550,7 @@ Esc doesn't). The first menu after a launch can close before AX sees it, so open
 `cra://debug?spaceMenu=<label>` logs the rows of the open space's header menu without showing
 it (`&window=incognito` for the newest incognito window's), and `cra://debug?listMenu=<label>` those of
 the menu a right-click under its rows opens (`&run=<row>` picks one). `cra://debug?dialogField=<label>`
-logs the open dialog's title, field text and selection; `answerDialog=<button>&input=<text>` types into
+logs the open dialog's title, field text and selection; `dialogMessage=<label>` its message and checkbox; `answerDialog=<button>&input=<text>` types into
 its field before pressing the button. `dialogMark=<text>` marks an input method's unconfirmed text in that field,
 and `dialogMark=commit&text=<text>` confirms it, as Japanese typing does.
 
