@@ -863,6 +863,8 @@ extension AppDelegate {
             }
             return true
         }
+        // littleTips=<label>: the newest Little Window's Copy URL tip and its toast shown at once: "little tips <label>: tip=#… toast=#…" (#3059).
+        if let label = dict["littleTips"] { CraLog.note("little tips \(label): \(littleWindows.last?.debugTips() ?? "no little window")"); return true }
         // littleExtensions=<label>[&press=1][&click=puzzle][&run=<id>]: the newest Little Window's puzzle piece
         // and Arc's extensions menu under it (#1157).
         if let label = dict["littleExtensions"] {

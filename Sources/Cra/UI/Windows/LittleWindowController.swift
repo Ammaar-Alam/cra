@@ -96,36 +96,13 @@ enum LittleMetrics {
     static let minSize = NSSize(width: 480, height: 360)
 }
 
-/// The Little Window's fixed colours: its tips, toast and dark ⌥⌘N card, and the padlock. The strip and the
-/// "Open in" menu take theirs from the page and the Mac's appearance (CraCore LittleChromeTones).
+/// The Little Window's padlock and its colour before it has a strip. The strip and the "Open in" menu take theirs from the
+/// Mac's appearance (CraCore LittleChromeTones); its tips, toast and dark ⌥⌘N card are CraCore's LittleFixedTones.
 enum LittlePalette {
     /// The open padlock for an http page (Arc's `hasInsecureContext`): orange on a pale orange wash.
     /// From the capture attached to #330: strokes about #E93700, and a tile that reads #4B3B45 over the
     /// pill's #3A3A4B, which is that orange at about 10 %.
     static let insecure = NSColor(srgbRed: 233 / 255, green: 55 / 255, blue: 0, alpha: 1)
-    // Hover tips (measured): navy pill, lavender-white text, pale key caps with blue glyphs.
-    static let tooltip = Color(red: 10 / 255, green: 13 / 255, blue: 75 / 255)
-    static let tooltipText = Color(red: 222 / 255, green: 223 / 255, blue: 253 / 255)
-    static let tooltipBorder = Color(red: 34 / 255, green: 37 / 255, blue: 93 / 255)
-    static let tooltipCap = Color(red: 211 / 255, green: 212 / 255, blue: 253 / 255)
-    static let tooltipCapGlyph = Color(red: 40 / 255, green: 46 / 255, blue: 252 / 255)
-    /// Arc's toast in a Little Arc ("Copied Current URL", 1.171, 3 Nov 2026, sRGB): deeper than the
-    /// default dark theme's in a browser window, the same in every space.
-    /// Not measured on Arc 1.177's toast (#1531): kept as a gradient of its own over no fill.
-    static let toast: ShinyToast.Colors = (.clear, NSColor(srgbRed: 41 / 255, green: 18 / 255, blue: 77 / 255, alpha: 1),
-                                           NSColor(srgbRed: 33 / 255, green: 16 / 255, blue: 61 / 255, alpha: 1),
-                                           NSColor(srgbRed: 33 / 255, green: 14 / 255, blue: 66 / 255, alpha: 1), .white)
-    /// ⌥⌘N's card (Arc 1.172.1, 10 Nov 2026, 2x captures attached to #337): the bar #14141C to #17141B
-    /// with a #4B4A50 hairline round it, the divider #2C2B32, the ✕ a #28262D tile with a #9C9A9E glyph.
-    /// Below a bar that shrank to its rows the window shows dark navy at the top left (about #0D0B1B)
-    /// running to plum at the bottom right (about #1C0A20), with grain that isn't drawn here.
-    static let cardBar = NSColor(srgbRed: 0x15 / 255, green: 0x14 / 255, blue: 0x1C / 255, alpha: 1)
-    static let cardBarBorder = NSColor(srgbRed: 0x4B / 255, green: 0x4A / 255, blue: 0x50 / 255, alpha: 1)
-    static let cardDivider = NSColor(srgbRed: 0x2C / 255, green: 0x2B / 255, blue: 0x32 / 255, alpha: 1)
-    static let cardClose = NSColor(srgbRed: 0x28 / 255, green: 0x26 / 255, blue: 0x2D / 255, alpha: 1)
-    static let cardCloseGlyph = NSColor(srgbRed: 0x9C / 255, green: 0x9A / 255, blue: 0x9E / 255, alpha: 1)
-    static let cardTopLeft = NSColor(srgbRed: 0x0D / 255, green: 0x0B / 255, blue: 0x1B / 255, alpha: 1)
-    static let cardBottomRight = NSColor(srgbRed: 0x1C / 255, green: 0x0A / 255, blue: 0x20 / 255, alpha: 1)
     /// Behind a Peek's bar and page, and a Little Window's until its strip has its colours.
     static let barNS = NSColor(LittleStripTones.stripLeft)
 
@@ -143,8 +120,17 @@ extension LittleWindowState {
         let space = store.space(targetSpaceID) ?? store.focusedSpace
         let tones = LittleChromeTones(openedDark: openedDark, target: space.theme)
         // Discussion #1806, off by default: the same strip in the space's hue.
-        return store.settings.littleWindowInSpaceColor ? tones.tinted(by: LittleChromeTones.color(of: space.theme, systemDark: openedDark)) : tones
+        return tones.tinted(by: spaceTint(store: store))
     }
+
+    /// The colour "Little Window in the space’s color" gives this window; nil while the setting is off, Arc's own colours.
+    func spaceTint(store: SidebarStore) -> RGB? {
+        guard store.settings.littleWindowInSpaceColor else { return nil }
+        return LittleChromeTones.color(of: (store.space(targetSpaceID) ?? store.focusedSpace).theme, systemDark: openedDark)
+    }
+
+    /// The tips, the toast, the dark card and the Extensions menu's highlight, in the space's hue as the strip (#3059).
+    func fixedTones(store: SidebarStore) -> LittleFixedTones { LittleFixedTones.arc.tinted(by: spaceTint(store: store)) }
 }
 
 @MainActor
@@ -1002,7 +988,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     private func enterCard() {
         guard let window else { return }
-        shell.showCard(dark: state.openedDark)
+        shell.showCard(dark: state.openedDark, tint: state.spaceTint(store: store))
         shell.hidesBar = true
         for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(type)?.isHidden = true }
         // Arc's card isn't resized; its edges would offer it.
@@ -1069,7 +1055,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private func showTooltip(_ text: String, caps: [String], for h: LittleHover) {
         guard let window, state.hover == h, popup == nil, !commandBar.isOpen else { return }
         let panel = LittleTooltipPanel()
-        let tip = LittleTooltipView(text: text, caps: caps)
+        let tip = LittleTooltipView(text: text, caps: caps, tones: state.fixedTones(store: store))
         let size = tip.frame.size
         panel.contentView = tip
         let w = window.frame.width
@@ -1087,6 +1073,15 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         window.addChildWindow(panel, ordered: .above)
         panel.orderFront(nil)
         tooltip = panel
+    }
+
+    /// cra://debug?littleTips: Copy URL's tip and the toast put up, and the colours they are drawn in.
+    func debugTips() -> String {
+        hideTooltip()
+        state.hover = .link
+        showTooltip(L10n.tr("Copy URL"), caps: ["⇧", "⌘", "C"], for: .link)
+        copyURL()
+        return "tip=\((tooltip?.contentView as? LittleTooltipView)?.debugFill ?? "none") toast=\(toast.debugFill)"
     }
 
     func hideTooltip() {

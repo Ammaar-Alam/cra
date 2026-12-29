@@ -114,9 +114,10 @@ final class LittleShellView: NSView {
         }
     }
     /// ⌥⌘N's card (#337): no page, Little Arc's own background where the bar doesn't reach.
-    func showCard(dark: Bool) {
-        cardBackground.colors = dark ? [LittlePalette.cardTopLeft.cgColor, LittlePalette.cardBottomRight.cgColor]
-            : [NSColor(LittleChromeTones.lightStripLeft).cgColor, NSColor(LittleChromeTones.lightStripRight).cgColor]
+    func showCard(dark: Bool, tint: RGB?) {
+        let fixed = LittleFixedTones.arc.tinted(by: tint)
+        let light = LittleChromeTones(openedDark: false, target: SpaceTheme(colors: [], intensity: 1, noise: 0, appearance: "light")).tinted(by: tint)
+        cardBackground.colors = (dark ? [fixed.cardTopLeft, fixed.cardBottomRight] : [light.left, light.right]).map { NSColor($0).cgColor }
         isCard = true
     }
 
@@ -661,7 +662,11 @@ final class LittleTooltipPanel: NSPanel {
 
 /// Arc's hover tip: 28pt navy pill, 14pt semibold text, 20pt key caps.
 final class LittleTooltipView: NSView {
-    init(text: String, caps: [String]) {
+    /// The pill's colour, for scenarios.
+    let debugFill: String
+
+    init(text: String, caps: [String], tones: LittleFixedTones) {
+        debugFill = Color(tones.tip).hexString
         super.init(frame: .zero)
         let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         let textW = ceil((text as NSString).size(withAttributes: [.font: font]).width)
@@ -671,27 +676,27 @@ final class LittleTooltipView: NSView {
         setFrameSize(NSSize(width: pillW + 4, height: 32))
         let pill = NSView(frame: NSRect(x: 2, y: 2, width: pillW, height: 28))
         pill.wantsLayer = true
-        pill.layer?.backgroundColor = NSColor(LittlePalette.tooltip).cgColor
+        pill.layer?.backgroundColor = NSColor(tones.tip).cgColor
         pill.layer?.cornerRadius = 10
         pill.layer?.cornerCurve = .continuous
         pill.layer?.borderWidth = 1
-        pill.layer?.borderColor = NSColor(LittlePalette.tooltipBorder).cgColor
+        pill.layer?.borderColor = NSColor(tones.tipBorder).cgColor
         addSubview(pill)
         let label = NSTextField.sidebarLabel(size: 14, weight: .semibold)
         label.stringValue = text
-        label.textColor = NSColor(LittlePalette.tooltipText)
+        label.textColor = NSColor(tones.tipText)
         label.frame = NSRect(x: 10 - SidebarText.inset, y: (28 - 17) / 2, width: textW + 2 * SidebarText.inset, height: 17)
         pill.addSubview(label)
         var x = 10 + textW + 6 + 2
         for c in caps {
             let cap = NSView(frame: NSRect(x: x, y: 4, width: 20, height: 20))
             cap.wantsLayer = true
-            cap.layer?.backgroundColor = NSColor(LittlePalette.tooltipCap).cgColor
+            cap.layer?.backgroundColor = NSColor(tones.tipCap).cgColor
             cap.layer?.cornerRadius = 5
             cap.layer?.cornerCurve = .continuous
             let glyph = NSTextField.sidebarLabel(size: 12, weight: .semibold)
             glyph.stringValue = c
-            glyph.textColor = NSColor(LittlePalette.tooltipCapGlyph)
+            glyph.textColor = NSColor(tones.tipCapGlyph)
             glyph.alignment = .center
             glyph.frame = NSRect(x: -SidebarText.inset, y: (20 - 15) / 2, width: 20 + 2 * SidebarText.inset, height: 15)
             cap.addSubview(glyph)

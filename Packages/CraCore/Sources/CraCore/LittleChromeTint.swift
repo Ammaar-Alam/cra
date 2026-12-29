@@ -18,11 +18,17 @@ extension LittleChromeTones {
     /// fully saturated, which made a muted green space's strip neon.
     public func tinted(by color: RGB?) -> LittleChromeTones {
         guard let color else { return self }
+        let shade = Self.shade(color)
+        var t = self
+        for path in Self.tintedPaths { t[keyPath: path] = shade(self[keyPath: path]) }
+        return t
+    }
+
+    /// What puts one of Arc's colours in `color`'s hue, for the strip and the rest of the window (LittleFixedTones).
+    static func shade(_ color: RGB) -> (RGB) -> RGB {
         let (hue, saturation, _) = ToastTones.hsl(color)
         let share = min(1, DialogPalette.chroma(color) / DialogPalette.fullChroma)
-        var t = self
-        for path in Self.tintedPaths { t[keyPath: path] = DialogPalette.recoloured(self[keyPath: path], hue: hue, share: share, most: saturation) }
-        return t
+        return { DialogPalette.recoloured($0, hue: hue, share: share, most: saturation) }
     }
 
     private static var tintedPaths: [WritableKeyPath<LittleChromeTones, RGB>] {
