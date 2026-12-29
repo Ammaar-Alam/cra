@@ -69,3 +69,4 @@
 ^(Packages/CraCore/Sources/CraCore/TypedDestination|Sources/Cra/UI/Windows/MainWindowController\+HomePage)\.swift	home-page-follows-routes,home-page-route-locked-space,command-bar-route,command-bar-route-little-window
 ^(Sources/Cra/UI/Windows/(DevToolsWindowChrome|EmbeddedDevTools)|Packages/CraCore/Sources/CraCore/DevToolsWindowFrame)\.swift	devtools-undocked-keeps-frame,devtools-docked,devtools-draws,devtools-close-tab
 ^(Sources/Cra/UI/(BackForwardMenuView|Windows/(ChromiumHistorySwipe|HistorySwipeMenu))|Packages/CraCore/Sources/CraCore/(HeldHistorySwipe|BackForwardMenu))\.swift	held-history-swipe,swipe-back,back-forward-menu,little-window-swipe-back,peek-swipe-back-closes
+^engine/chromium/patches/cra-(occluded-page-picture|page-compositor|page-picture)\.patch	covered-page-keeps-picture,covered-tabs-give-gpu-back,hidden-tabs-give-gpu-back
