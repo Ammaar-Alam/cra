@@ -7,6 +7,6 @@
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::whatAnAgentIsTold  3eca76544ac8
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::whereKeepAndDiscardAre  b6afd504f661
 #3051  Tests/MCPTransfersTests.swift::testHeldDownload  3273311106d6
-#3051  Tests/Scenarios/download-held-insecure.scenario  ee03ef3fe07e
+#3051  Tests/Scenarios/download-held-insecure.scenario  0ba9cb2b51e8
 #3051  Tests/Scenarios/download-held-row.scenario  cf28bdfc60e6
 #3051  Tests/TidyDownloadsServiceTests.swift::heldDownload  ac1caded3ef0

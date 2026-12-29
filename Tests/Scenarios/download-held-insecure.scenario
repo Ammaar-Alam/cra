@@ -24,6 +24,10 @@ expect-log download control: keep
 expect-log Download finished from a http: address
 expect-file home/Downloads/kept.zip .
 cra://debug?downloads=0
+# A page of its own: a second download from the first one makes Chromium ask about multiple files instead.
+cra://open?url=http://allowed.example:48733/page.html?n=second
+expect-log GET /page.html\?n=second HTTP
+wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='/pack.zip',a.download='dropped.zip',document.body.append(a),a.click(),'clicked dropped'))(document.createElement('a'))","userGesture":true}
 expect-log "value":"clicked dropped"
 until-log cra://debug?downloadState=second&partials=1 download state second: running=false progress=none rows=\["Insecure download"\] .* partials=1$
