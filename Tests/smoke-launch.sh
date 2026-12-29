@@ -164,31 +164,40 @@ while :; do
   echo "Smoke: starting over from a new data folder (attempt $attempt of 3)"
 done
 
-# On the everyday data folder (here one in a home of its own) Cra reads no commands from outside: a program that starts it
-# with CRA_COMMAND_FILE would otherwise drive every signed-in page (CraCore TestHooks).
-EVERYDAY="$TEST_DIR/home/Library/Application Support/Cra"
-mkdir -p "$EVERYDAY"
-cp "$DATA/settings.json" "$DATA/windows.json" "$EVERYDAY/"
-CRA_DATA_DIR="$EVERYDAY" CFFIXED_USER_HOME="$TEST_DIR/home" CRA_COMMAND_FILE="$TEST_DIR/refused" CRA_TEST_BACKGROUND=1 \
-  "$APP/Contents/MacOS/$EXE" > "$TEST_DIR/run-everyday.log" 2>&1 &
-PID=$!
-for _ in $(seq 120); do
-  grep -qE 'CRA_COMMAND_FILE ignored|reads commands from CRA_COMMAND_FILE' "$TEST_DIR/run-everyday.log" && break
-  kill -0 "$PID" 2>/dev/null || fail "everyday folder: the app exited while starting"
-  sleep 0.5
-done
-grep -q 'CRA_COMMAND_FILE ignored' "$TEST_DIR/run-everyday.log" || fail "everyday folder: Cra takes commands from CRA_COMMAND_FILE"
-[ ! -e "$TEST_DIR/refused" ] || fail "everyday folder: Cra opened the command file"
-sleep 2
-helper "$PID" > /dev/null || fail "everyday folder: the app did not take the quit event"
-for _ in $(seq 60); do
-  kill -0 "$PID" 2>/dev/null || break
-  sleep 0.5
-done
-kill -0 "$PID" 2>/dev/null && fail "everyday folder: still running 30 s after quitting"
-wait "$PID" || true
-PID=""
-echo "Smoke: no commands from outside on the everyday folder"
+# Neither the everyday data folder (here one in a home of its own) nor a copy of it takes commands or a debugging port from
+# outside: a program that starts Cra with them would otherwise drive every signed-in page (CraCore OutsideControl). The mark
+# SafeStorage leaves in a profile with Cra's Keychain key makes a folder count as such a copy. Never the Mac's own Keychain here.
+refuses() {
+  local label="$1" data="$2" home="$3" folder="$4" log="$TEST_DIR/run-$5.log"
+  mkdir -p "$data"
+  cp "$DATA/settings.json" "$DATA/windows.json" "$data/"
+  CRA_DATA_DIR="$data" CFFIXED_USER_HOME="$home" CRA_COMMAND_FILE="$TEST_DIR/refused" CRA_TEST_BACKGROUND=1 CRA_TEST_MOCK_KEYCHAIN=1 \
+    "$APP/Contents/MacOS/$EXE" --remote-debugging-port=0 > "$log" 2>&1 &
+  PID=$!
+  for _ in $(seq 120); do
+    grep -qE 'CRA_COMMAND_FILE ignored|reads commands from CRA_COMMAND_FILE' "$log" && break
+    kill -0 "$PID" 2>/dev/null || fail "$label: the app exited while starting"
+    sleep 0.5
+  done
+  grep -q 'CRA_COMMAND_FILE ignored' "$log" || fail "$label: Cra takes commands from CRA_COMMAND_FILE"
+  [ ! -e "$TEST_DIR/refused" ] || fail "$label: Cra opened the command file"
+  grep -q "left out on $folder: --remote-debugging-port=0" "$log" || fail "$label: Chromium got --remote-debugging-port"
+  sleep 2
+  [ ! -e "$data/Chromium/DevToolsActivePort" ] || fail "$label: a debugging port is open"
+  helper "$PID" > /dev/null || fail "$label: the app did not take the quit event"
+  for _ in $(seq 60); do
+    kill -0 "$PID" 2>/dev/null || break
+    sleep 0.5
+  done
+  kill -0 "$PID" 2>/dev/null && fail "$label: still running 30 s after quitting"
+  wait "$PID" || true
+  PID=""
+  echo "Smoke: nothing drives Cra from outside on $label"
+}
+refuses "the everyday folder" "$TEST_DIR/home/Library/Application Support/Cra" "$TEST_DIR/home" "the everyday profile" everyday
+mkdir -p "$TEST_DIR/copy/Chromium"
+touch "$TEST_DIR/copy/Chromium/Cra Safe Storage"
+refuses "a copy of the everyday folder" "$TEST_DIR/copy" "$TEST_DIR/home" "a profile with Cra's Keychain key" copy
 
 sleep 3  # ReportCrash writes a moment after the process is gone
 CRASHES="$(find "$REPORTS" -maxdepth 1 -name "$EXE*.ips" -newer "$TEST_DIR/started" 2>/dev/null || true)"

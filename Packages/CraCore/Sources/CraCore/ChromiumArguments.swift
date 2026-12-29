@@ -23,6 +23,9 @@ public enum ChromiumArguments {
         return (kept + rest[end...], leftOut)
     }
 
+    /// Whether these arguments hold a switch the everyday profile refuses: whoever gave it drives Cra (`OutsideControl`).
+    public static func asksForControl(_ arguments: [String]) -> Bool { !forChromium(arguments, everydayProfile: true).leftOut.isEmpty }
+
     /// A switch's name as Chromium reads it (base::CommandLine): after one dash or two, up to "=", whatever
     /// spaces are around the argument.
     private static func name(of argument: String) -> String {

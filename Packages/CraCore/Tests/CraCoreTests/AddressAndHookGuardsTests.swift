@@ -149,3 +149,61 @@ struct AddressAndHookGuardsTests {
         #expect(BrowsingDataClear.downloadsRange(messageJSON: #"[["browser.clear_data.browsing_history"],4]"#, now: now) == nil)
     }
 }
+
+/// A program on the Mac can copy the everyday data folder and start Cra on the copy: a folder "of its own", but one that opens
+/// with Cra's Keychain key. So a Cra something outside may drive never uses that key, and a folder that needs it takes no driver.
+struct OutsideControlTests {
+    private func control(hooks: Bool = false, switches: Bool = false, own: Bool = true, everyday: Bool = false, keychain: Bool = false) -> OutsideControl {
+        OutsideControl(wantsHooks: hooks, wantsSwitches: switches, folderIsOwn: own, profileIsEveryday: everyday, opensWithKeychainKey: keychain)
+    }
+
+    @Test func anOrdinaryLaunchTakesNoDriverAndKeepsItsKey() {
+        for keychain in [true, false] {
+            let launch = control(own: false, everyday: true, keychain: keychain)
+            #expect(!launch.hooks && !launch.switches && launch.mayUseKeychainKey)
+            #expect(control(keychain: keychain).mayUseKeychainKey)
+        }
+    }
+
+    @Test func aFolderOfItsOwnTakesTheDriverButNeverTheKey() {
+        let hooks = control(hooks: true), switches = control(switches: true)
+        #expect(hooks.hooks && !hooks.switches && !hooks.mayUseKeychainKey)
+        #expect(switches.switches && !switches.hooks && !switches.mayUseKeychainKey)
+    }
+
+    @Test func aCopyOfTheEverydayFolderTakesNoDriver() {
+        let copy = control(hooks: true, switches: true, keychain: true)
+        #expect(!copy.hooks && !copy.switches && copy.mayUseKeychainKey)
+    }
+
+    @Test func theEverydayFolderTakesNoDriver() {
+        let everyday = control(hooks: true, switches: true, own: false, everyday: true, keychain: true)
+        #expect(!everyday.hooks && !everyday.switches && everyday.mayUseKeychainKey)
+        // The marker is gone, or was never there: the folder still counts.
+        let unmarked = control(hooks: true, switches: true, own: false, everyday: true)
+        #expect(!unmarked.hooks && !unmarked.switches && unmarked.mayUseKeychainKey)
+    }
+
+    @Test(arguments: ["--remote-debugging-port=0", "--remote-debugging-pipe", "--load-extension=/tmp/x", "--disable-extensions-except=/tmp/x",
+                      "--disable-web-security"])
+    func everySwitchTheEverydayProfileRefusesAsksForControl(given: String) {
+        #expect(ChromiumArguments.asksForControl(["/Cra", given]))
+    }
+
+    @Test func otherArgumentsDont() {
+        #expect(!ChromiumArguments.asksForControl(["/Cra", "--user-data-dir=/tmp/x", "https://a.example", "--", "--remote-debugging-port=0"]))
+    }
+
+    /// A first launch: the folder Chromium will make isn't there yet, and one of the two paths goes through a link.
+    @Test func theEverydayProfileCountsBeforeItExists() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let disk = base.appendingPathComponent("disk", isDirectory: true), link = base.appendingPathComponent("link", isDirectory: true)
+        try fm.createDirectory(at: disk.appendingPathComponent("Cra"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: disk)
+        defer { try? fm.removeItem(at: base) }
+        #expect(HeadlessLaunch.isEverydayProfile(chromiumFolder: disk.appendingPathComponent("Cra/Chromium"), defaultFolder: link.appendingPathComponent("Cra")))
+        #expect(HeadlessLaunch.isEverydayProfile(chromiumFolder: link.appendingPathComponent("Cra/Chromium"), defaultFolder: disk.appendingPathComponent("Cra")))
+        #expect(!HeadlessLaunch.isEverydayProfile(chromiumFolder: disk.appendingPathComponent("Other/Chromium"), defaultFolder: link.appendingPathComponent("Cra")))
+    }
+}

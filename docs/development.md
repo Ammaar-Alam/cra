@@ -446,7 +446,9 @@ build next to your daily Cra with its own data folder and a command file:
 
 Every line appended to `CRA_COMMAND_FILE` is handled like a `cra://` URL, including the
 scripting hosts below. It works only with a data folder of its own: on the everyday folder (or a
-dev build's) Cra ignores it and says so in the log.
+dev build's), or on a profile that opens with Cra's Keychain key (a copy of the everyday one), Cra
+ignores it and says so in the log. A Cra started with it, with `scriptingURLs` or with a debugging
+switch uses Chromium's mock keychain (`OutsideControl`), so sign-ins in its folder stay with such launches.
 
 To measure smoothness, add `CRA_HITCH_LOG=/tmp/cra-hitch.log`: every main-thread stall of
 8 ms or more is logged (`<seconds> stall <ms>`), with each command-file line as a

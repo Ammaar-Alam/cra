@@ -1850,7 +1850,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         if let u = URL(string: url), u.scheme?.lowercased() == "cra" {
-            if Self.isUserFacing(u) || (AppPaths.allowsTestHooks && UserDefaults.standard.bool(forKey: "scriptingURLs")) {
+            if Self.isUserFacing(u) || (LaunchControl.current.hooks && UserDefaults.standard.bool(forKey: "scriptingURLs")) {
                 handleInternalURL(u)
             } else {
                 NSLog("Cra: ignored %@ from another app (scriptingURLs allows it in a Cra with a data folder of its own)", url)
@@ -3108,7 +3108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var commandFileWatcher: CommandFileWatcher?
     private func installCommandFileWatcher() {
         guard let path = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"], !path.isEmpty else { return }
-        guard AppPaths.allowsTestHooks else {
+        guard LaunchControl.current.hooks else {
             CraLog.note("CRA_COMMAND_FILE ignored: it needs a data folder of its own (CRA_DATA_DIR)")
             return
         }

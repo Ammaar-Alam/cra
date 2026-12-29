@@ -15,6 +15,26 @@ public enum TestHooks {
     }
 
     private static func parts(_ folder: URL) -> [String] {
-        DataFolderPath.resolved(folder.standardizedFileURL).pathComponents.map { $0.precomposedStringWithCanonicalMapping.lowercased() }
+        DataFolderPath.resolvedWhereItExists(folder).pathComponents.map { $0.precomposedStringWithCanonicalMapping.lowercased() }
+    }
+}
+
+/// What may drive this Cra from outside, decided once as it starts: the test hooks, and the switches the everyday profile
+/// refuses (`ChromiumArguments`). A copy of the everyday folder is a folder of its own too, and its cookies and passwords
+/// open with Cra's Keychain key. So a folder that opens with that key takes no driver, and a Cra that takes one never uses
+/// the key, whatever happens to the folder's marker meanwhile. Headless follows the same two rules (`HeadlessLaunch.refusal`).
+public struct OutsideControl: Equatable, Sendable {
+    /// `CRA_COMMAND_FILE` and the `scriptingURLs` default work.
+    public let hooks: Bool
+    /// The switches reach Chromium.
+    public let switches: Bool
+    /// Whether cookies and passwords may be read and written with Cra's Keychain key.
+    public var mayUseKeychainKey: Bool { !hooks && !switches }
+
+    /// `wantsHooks` and `wantsSwitches`: what this launch was given. `folderIsOwn`: `TestHooks.areAllowed`.
+    /// `opensWithKeychainKey`: the Chromium folder has SafeStorage's marker.
+    public init(wantsHooks: Bool, wantsSwitches: Bool, folderIsOwn: Bool, profileIsEveryday: Bool, opensWithKeychainKey: Bool) {
+        hooks = wantsHooks && folderIsOwn && !opensWithKeychainKey
+        switches = wantsSwitches && !profileIsEveryday && !opensWithKeychainKey
     }
 }
