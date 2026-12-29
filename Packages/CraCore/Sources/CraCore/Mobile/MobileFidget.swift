@@ -131,7 +131,8 @@ public enum MobileFidget {
 
         /// The finger is this far from where it landed.
         public mutating func drag(x: Double, y: Double, at time: Double) {
-            let elapsed = max(0.001, time - movedAt), next = CGVector(dx: caught.dx + x, dy: caught.dy + y)
+            // Touches come once a screen refresh: any closer, one was handled late and would throw the logo too far.
+            let elapsed = max(1.0 / 120, time - movedAt), next = CGVector(dx: caught.dx + x, dy: caught.dy + y)
             velocity.dx = velocity.dx * 0.5 + (next.dx - offset.dx) / elapsed * 0.5
             velocity.dy = velocity.dy * 0.5 + (next.dy - offset.dy) / elapsed * 0.5
             (offset, movedAt) = (next, time)

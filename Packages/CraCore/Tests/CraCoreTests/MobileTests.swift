@@ -3038,7 +3038,7 @@ struct MobileFidgetTests {
     func whereTheFingerLandsDecidesBetweenPullingAndTurning() {
         for (x, y) in [(0.0, 0.0), (20, 20), (-32, 0), (0, 32)] { #expect(MobileFidget.pulls(x: x, y: y), "\(x), \(y)") }
         // The nearest any of #3015's drags lands: 40 pt out.
-        for (x, y) in [(40.0, 2.0), (-40, 0), (0, 34), (52.8, -20)] { #expect(!MobileFidget.pulls(x: x, y: y), "\(x), \(y)") }
+        for (x, y) in [(40.0, 2.0), (-40, 0), (0, 34), (24, 24), (52.8, -20)] { #expect(!MobileFidget.pulls(x: x, y: y), "\(x), \(y)") }
     }
 
     @Test("A pulled logo stays with the finger and grows a fifth", .bug("https://github.com/crabrowser/cra/issues/3041"))
@@ -3054,9 +3054,21 @@ struct MobileFidgetTests {
             #expect(pull.offset == CGVector(dx: Double(frame) * 3, dy: Double(frame) * -5))
             #expect(pull.scale >= last && pull.scale <= MobileFidget.heldScale, "it grows without a bounce")
             last = pull.scale
+            if frame == 6 { #expect((1.15...1.18).contains(pull.scale), "most of the way in a tenth of a second") }
         }
         #expect(pull.scale == MobileFidget.heldScale)
         #expect(pull.isStill, "held still, there is nothing to draw")
+    }
+
+    @Test("Pressed and let go without a drag, the logo grows and shrinks back", .bug("https://github.com/crabrowser/cra/issues/3041"))
+    func aPressedLogoShrinksBack() {
+        var pull = Self.held(x: 0, y: 0)
+        #expect(pull.scale == MobileFidget.heldScale)
+        pull.release(at: 1)
+        pull.advance(elapsed: 1.0 / 60)
+        #expect(!pull.isStill && pull.scale > 1)
+        for _ in 0..<60 { pull.advance(elapsed: 1.0 / 60) }
+        #expect(pull.isStill && pull.scale == 1 && pull.offset == .zero)
     }
 
     @Test("Let go, the logo goes a little past its place once and settles on it", .bug("https://github.com/crabrowser/cra/issues/3041"))
@@ -3069,10 +3081,11 @@ struct MobileFidgetTests {
             seconds += 1.0 / 60
             path.append(pull.offset.dy)
         }
-        // Arc Search's went 6 to 16 % of the way past in the clip's two pulls, the more the faster it was let go.
         #expect((-0.18 * 200 ... -0.1 * 200).contains(path.min() ?? 0), "\(path)")
         let past = path.firstIndex { $0 < 0 } ?? 0
         #expect((8...16).contains(past), "back at its place in about 0.2 s: \(past) frames")
+        let furthestPast = path.firstIndex(of: path.min() ?? 0) ?? 0
+        #expect((16...18).contains(furthestPast), "furthest past it in 0.3 s: \(furthestPast) frames")
         #expect(path[past...].max() ?? 9 < 200 * 0.04, "and hardly swings after that")
         #expect(pull.offset == .zero && pull.scale == 1)
         #expect(seconds < 2)
@@ -3080,17 +3093,32 @@ struct MobileFidgetTests {
 
     @Test("Let go while the finger moves, the logo keeps its speed", .bug("https://github.com/crabrowser/cra/issues/3041"))
     func aThrownLogoGoesOnBeforeItComesBack() {
-        func furthest(pause: Double) -> Double {
+        func furthest(pause: Double, sideways: Bool = false) -> Double {
             var pull = MobileFidget.Pull()
             pull.hold(at: 0)
-            for frame in 1...10 { pull.drag(x: 0, y: Double(frame) * 20, at: Double(frame) / 60) }
+            for frame in 1...10 { pull.drag(x: sideways ? Double(frame) * 20 : 0, y: sideways ? 0 : Double(frame) * 20, at: Double(frame) / 60) }
             pull.release(at: 10.0 / 60 + pause)
-            var furthest = pull.offset.dy
-            while !pull.isStill { pull.advance(elapsed: 1.0 / 60); furthest = max(furthest, pull.offset.dy) }
-            return furthest
+            return Self.furthest(pull)
         }
         #expect(furthest(pause: 0.01) > 215)
-        #expect(furthest(pause: 0.2) == 200, "a finger that stopped first throws nothing")
+        #expect(furthest(pause: 0.01, sideways: true) == furthest(pause: 0.01))
+        #expect(furthest(pause: 0.08) > 215)
+        #expect(furthest(pause: 0.12) == 200, "a finger that stopped first throws nothing")
+    }
+
+    /// After a stall two touches are handled one right after the other, though the finger went no faster.
+    @Test("A touch handled late doesn't throw the logo further than the finger did", .bug("https://github.com/crabrowser/cra/issues/3041"))
+    func aTouchHandledLateDoesNotThrowTheLogo() {
+        func past(last gap: Double) -> Double {
+            var pull = MobileFidget.Pull()
+            pull.hold(at: 0)
+            for frame in 1...9 { pull.drag(x: 0, y: Double(frame) * 16, at: Double(frame) / 60) }
+            pull.drag(x: 0, y: 160, at: 9.0 / 60 + gap)
+            pull.release(at: 9.0 / 60 + gap)
+            return Self.furthest(pull) - 160
+        }
+        let onTime = past(last: 1.0 / 60)
+        for gap in [0, 0.0002, 0.001, 0.004] { #expect(past(last: gap) < onTime * 2, "\(gap) s after the last one, \(onTime) on time") }
     }
 
     @Test("Caught on its way back, the logo stays where it is drawn", .bug("https://github.com/crabrowser/cra/issues/3041"))
@@ -3105,6 +3133,18 @@ struct MobileFidgetTests {
         #expect(pull.offset == caught)
         pull.drag(x: 5, y: 7, at: 2.1)
         #expect(pull.offset == CGVector(dx: caught.dx + 5, dy: caught.dy + 7))
+
+        // Let go again at once, it starts back from rest, whatever its speed was.
+        var again = Self.held(x: 60, y: 200)
+        again.release(at: 1)
+        for _ in 0..<5 { again.advance(elapsed: 1.0 / 60) }
+        again.hold(at: 2)
+        again.release(at: 2.01)
+        var rested = Self.held(x: caught.dx, y: caught.dy)
+        rested.release(at: 1)
+        again.advance(elapsed: 1.0 / 60)
+        rested.advance(elapsed: 1.0 / 60)
+        #expect(again.offset == rested.offset)
     }
 
     @Test("The way back is the same at any frame rate, and never steps back in time", .bug("https://github.com/crabrowser/cra/issues/3041"))
@@ -3118,6 +3158,16 @@ struct MobileFidgetTests {
         for _ in 0..<12 { slow.advance(elapsed: 1.0 / 60) }
         for _ in 0..<24 { fast.advance(elapsed: 1.0 / 120) }
         #expect(abs(slow.offset.dy - fast.offset.dy) < 1e-6 && abs(slow.scale - fast.scale) < 1e-9)
+    }
+
+    /// How far down or across it gets before it is back.
+    private static func furthest(_ pull: MobileFidget.Pull) -> Double {
+        var pull = pull, furthest = max(pull.offset.dx, pull.offset.dy)
+        for _ in 0..<300 where !pull.isStill {
+            pull.advance(elapsed: 1.0 / 60)
+            furthest = max(furthest, pull.offset.dx, pull.offset.dy)
+        }
+        return furthest
     }
 
     /// Pulled there and held until it has grown, the finger still.
