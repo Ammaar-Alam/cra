@@ -546,7 +546,7 @@
 "Close (⌘W)" = "Schließen (⌘W)";
 "Expand (⌘O)" = "Erweitern (⌘O)";
 "Add To Split" = "Zur geteilten Ansicht hinzufügen";
-"Cannot Add New Pane" = "Neuer Bereich kann nicht hinzugefügt werden";
+"Cannot Add New Pane" = "Neue Teilansicht kann nicht hinzugefügt werden";
 "Open this page in %@?" = "Diese Seite in „%@“ öffnen?";
 "Each Profile has different browser data, so this webpage might look a little different." = "Jedes Profil hat eigene Browserdaten. Daher sieht diese Webseite möglicherweise etwas anders aus.";
 "More Spaces" = "Weitere Spaces";
@@ -619,9 +619,9 @@
 "Separate your tabs for life, work, projects, and more." = "Trenne deine Tabs nach Privatleben, Arbeit, Projekten und mehr.";
 "Rename “%@”" = "„%@“ umbenennen";
 "Replace Tab" = "Tab ersetzen";
-"Add Top Split" = "Bereich oben hinzufügen";
-"Add Left Split" = "Bereich links hinzufügen";
-"Add Split Here" = "Bereich hier hinzufügen";
+"Add Top Split" = "Teilansicht oben hinzufügen";
+"Add Left Split" = "Teilansicht links hinzufügen";
+"Add Split Here" = "Teilansicht hier hinzufügen";
 "Side by Side" = "Nebeneinander";
 "One Left, %@ Stacked" = "1 links, %@ übereinander";
 "%@ Stacked, One Right" = "%@ übereinander, 1 rechts";
@@ -636,7 +636,7 @@
 "Six" = "6";
 "Seven" = "7";
 "Eight" = "8";
-"Swap Panes" = "Bereiche tauschen";
+"Swap Panes" = "Teilansichten tauschen";
 "Swap With" = "Tauschen mit";
 "Group" = "Gruppe";
 "Share Group…" = "Gruppe teilen…";
