@@ -67,7 +67,7 @@
 ^(Sources/Cra/Services/SoftwareUpdater|Packages/CraCore/Sources/CraCore/(UpdateRestartHold|UpdateMarker))\.swift	update-restart-asks-pages,updater-relaunch-downloads,home-page-whats-new-version
 ^(Sources/Cra/Services/Import/(SafariImporter|BookmarksFileImporter)|Packages/CraCore/Sources/CraCore/Bookmark(HTML|TextDecoder))\.swift	bookmarks-file-import
 ^(Packages/CraCore/Sources/CraCore/TypedDestination|Sources/Cra/UI/Windows/MainWindowController\+HomePage)\.swift	home-page-follows-routes,home-page-route-locked-space,command-bar-route,command-bar-route-little-window
-^(Sources/Cra/UI/Windows/(DevToolsWindowChrome|EmbeddedDevTools)|Packages/CraCore/Sources/CraCore/DevToolsWindowFrame)\.swift	devtools-undocked-keeps-frame,devtools-docked,devtools-draws,devtools-close-tab
+^(Sources/Cra/UI/Windows/(DevToolsWindowChrome|EmbeddedDevTools)|Packages/CraCore/Sources/CraCore/DevToolsWindowFrame)\.swift	devtools-undocked-keeps-frame,devtools-undocked-red-close,devtools-docked,devtools-draws,devtools-close-tab
 ^(Sources/Cra/UI/(BackForwardMenuView|Windows/(ChromiumHistorySwipe|HistorySwipeMenu))|Packages/CraCore/Sources/CraCore/(HeldHistorySwipe|BackForwardMenu))\.swift	held-history-swipe,swipe-back,back-forward-menu,little-window-swipe-back,peek-swipe-back-closes
 ^(Packages/CraCore/Sources/CraCore/Little(ChromeTint|ChromeTones|StripTones)|Sources/Cra/UI/Windows/LittleToolbarView)\.swift	little-window-strip-theme,little-window-space-color
 ^engine/chromium/patches/cra-(occluded-page-picture|occluded-picture-cap|page-compositor|page-picture)\.patch	covered-page-keeps-picture,covered-tabs-give-gpu-back,covered-windows-keep-two-pictures,hidden-tabs-give-gpu-back

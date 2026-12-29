@@ -986,8 +986,9 @@ extension AppDelegate {
             EmbeddedDevTools.debugDragHandle(page: page, by: CGFloat(d))
             return true
         }
-        // devToolsWindow=<label>[&frame=<x>,<y>,<w>,<h>]: the current tab's undocked DevTools window put there first, as by
-        // its edges and title bar; then "devtools window <label>: <x>,<y> <w>x<h>", or none while it has no window.
+        // devToolsWindow=<label>[&frame=<x>,<y>,<w>,<h>][&close=button]: the current tab's undocked DevTools window put
+        // there first, as by its edges and title bar; then "devtools window <label>: <x>,<y> <w>x<h>", or none while
+        // it has no window. With close=button, clicks its red traffic-light close button.
         if let label = dict["devToolsWindow"] {
             let w = main.currentBrowser?.devToolsWindow.flatMap { $0.isVisible && $0.styleMask.contains(.titled) ? $0 : nil }
             if let f = dict["frame"]?.split(separator: ",").compactMap({ Double($0) }), f.count == 4 {
@@ -995,6 +996,11 @@ extension AppDelegate {
             }
             CraLog.note("devtools window \(label): "
                 + (w.map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "none"))
+            if dict["close"] == "button" {
+                let button = w?.standardWindowButton(.closeButton)
+                button?.performClick(nil)
+                CraLog.note("devtools window \(label) closeButton: \(button == nil ? "none" : "clicked")")
+            }
             return true
         }
         if let label = dict["devToolsShown"] {
