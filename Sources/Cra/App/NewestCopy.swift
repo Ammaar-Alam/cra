@@ -120,6 +120,22 @@ enum NewestCopy {
             && !p.contains("/.Trash/") && !p.contains("/AppTranslocation/")
     }
 
+    /// The team a signature names, not checked: nil for an ad-hoc build, never for one whose signature no longer holds.
+    static func namedTeam(of bundle: URL) -> String? {
+        var code: SecStaticCode?
+        var info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
+    /// Whether the code at `bundle` is signed, by anyone, and unchanged since, on every architecture.
+    static func isUnchanged(_ bundle: URL) -> Bool {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code else { return false }
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources | kSecCSCheckAllArchitectures), nil) == errSecSuccess
+    }
+
     /// The signing team, checked without hashing every resource (Chrome's framework is large);
     /// Gatekeeper checks the whole bundle when it opens. nil for ad-hoc builds.
     static func teamID(of bundle: URL, everyArchitecture: Bool = false) -> String? {

@@ -457,8 +457,12 @@ touch "$STARTED"
 # Downloads land in the data folder's home/Downloads in every run, not only with `home`: a test copy never saves into
 # the real ~/Downloads of whoever runs it (DownloadsFolder in CraCore; away.bin and here.bin, 9 Dec 2026). A scenario's
 # own `env CRA_TEST_DOWNLOADS_DIR=` comes later and wins.
-mkdir -p "$DATA/home/Downloads"
-app_env=(env CRA_TEST_DOWNLOADS_DIR="$DATA/home/Downloads")
+# The throwaway home, beside the data folder: with it inside, the data folder would hold the home's everyday Cra folder, and
+# Cra takes no commands on such a one (TestHooks.areAllowed). A link in the data folder leads there.
+TEST_HOME="$DATA-home"
+mkdir -p "$TEST_HOME/Downloads"
+[ -e "$DATA/home" ] || ln -s "$TEST_HOME" "$DATA/home"   # for seed and expect-file, whose paths start at the data folder
+app_env=(env CRA_TEST_DOWNLOADS_DIR="$TEST_HOME/Downloads")
 # Standard fetches EasyList for its $popup rules (StandardPopupRules). A run doesn't, unless it says which list to use
 # (popup-filter-standard): the download landing mid-run rebuilt the filter set under popup-filter-rules' own rule.
 app_env+=(CRA_STANDARD_POPUP_LISTS=)
@@ -470,7 +474,7 @@ while read -r _ kv; do app_env+=("$kv"); done < <(grep '^env ' "$FILE")
 # previous) and keeps it: ignoring it dropped split-divider-cursor's mouse events (hover=arrow, #1417).
 grep -qE '^(click|drag|requires screen)( |$)' "$FILE" || app_env+=(CRA_TEST_IGNORE_POINTER=1)
 if grep -q '^home$' "$FILE"; then
-  app_env+=(CFFIXED_USER_HOME="$DATA/home")
+  app_env+=(CFFIXED_USER_HOME="$TEST_HOME")
 fi
 # data-symlink: Cra is given a symbolic link to its data folder, as when the folder was moved to another disk and a
 # link left in its place (#906).
@@ -727,8 +731,8 @@ app_args=(-ApplePersistenceIgnoreState YES)
 while read -r _ a; do app_args+=("$(expand "$a")"); done < <(grep '^arg ' "$FILE")
 while read -r _ f; do mkdir -p "$DATA/Extensions" && cp -R "$(expand "$f")" "$DATA/Extensions/"; done < <(grep '^extension ' "$FILE")
 while read -r _ f; do cp -R "$(expand "$f")/." "$DATA/"; done < <(grep '^profile ' "$FILE")
-while read -r _ f; do mkdir -p "$DATA/home/Library/Logs/DiagnosticReports" && cp "$(expand "$f")" "$DATA/home/Library/Logs/DiagnosticReports/"; done < <(grep '^crash-report ' "$FILE")
-while read -r _ f to; do mkdir -p "$(dirname "$DATA/home/$to")" && cp -p "$(expand "$f")" "$DATA/home/$to"; done < <(grep '^home-file ' "$FILE")
+while read -r _ f; do mkdir -p "$TEST_HOME/Library/Logs/DiagnosticReports" && cp "$(expand "$f")" "$TEST_HOME/Library/Logs/DiagnosticReports/"; done < <(grep '^crash-report ' "$FILE")
+while read -r _ f to; do mkdir -p "$(dirname "$TEST_HOME/$to")" && cp -p "$(expand "$f")" "$TEST_HOME/$to"; done < <(grep '^home-file ' "$FILE")
 for i in "${!app_env[@]}"; do app_env[i]="$(expand "${app_env[i]}")"; done
 
 # web-features runs several scenarios at once, and a Cra starting beside too many others stalls its main thread past the
@@ -786,7 +790,7 @@ cleanup() {
   kill "$SERVER" "$STALLER" "$TRICKLER" "$WS_SERVER" 2>/dev/null
   cp "$DATA"/cra*.log "$OUT/" 2>/dev/null
   [ -f "$OUT/app/Cra.app/Contents/Info.plist" ] && chmod 644 "$OUT/app/Cra.app/Contents/Info.plist"
-  [ -n "${CRA_SCENARIO_DATA:-}" ] || rm -rf "$DATA"
+  [ -n "${CRA_SCENARIO_DATA:-}" ] || rm -rf "$DATA" "$TEST_HOME"
 }
 trap cleanup EXIT
 
@@ -990,7 +994,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         elif [ "${2:-}" = "stage" ]; then CRA_COVER_DOCK=1 "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "full" ]; then CRA_COVER_FULL=1 "$OUT/cover" "$PID" 40,40,480,320 >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "front" ]; then "$OUT/cover" "$PID" front >"$OUT/cover.log" 2>&1 & COVER=$!
-        elif [ "${2:-}" = "app" ]; then "$OUT/cover" "$(pgrep -f "$(basename "$DATA")/home/Applications/.*app_mode_loader" | head -1)" >"$OUT/cover.log" 2>&1 & COVER=$!
+        elif [ "${2:-}" = "app" ]; then "$OUT/cover" "$(pgrep -f "$(basename "$TEST_HOME")/Applications/.*app_mode_loader" | head -1)" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "restarted" ]; then CRA_COVER_RESTART=1 "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!
         else "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!; fi
         for _ in $(seq 1 50); do grep -q '^covering' "$OUT/cover.log" && break; sleep 0.2; done

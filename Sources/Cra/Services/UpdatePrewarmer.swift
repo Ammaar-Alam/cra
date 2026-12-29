@@ -159,8 +159,9 @@ final class UpdatePrewarmer {
         return isSignedAsThisCra(app)
     }
 
-    /// The team that signed the Cra that runs, read once.
-    nonisolated private static let ownTeam = NewestCopy.teamID(of: Bundle.main.bundleURL)
+    /// The team the Cra that runs is signed by, read once; nil only for a developer's own build. Taken by name: were this
+    /// copy's signature broken, nil would let any signed copy run.
+    nonisolated private static let ownTeam = NewestCopy.namedTeam(of: Bundle.main.bundleURL)
 
     nonisolated static func isSignedAsThisCra(_ app: URL) -> Bool {
         let helpers = app.appendingPathComponent(UpdatePrewarm.helpersFolder)
@@ -169,6 +170,7 @@ final class UpdatePrewarmer {
         let parts = [app, framework] + UpdatePrewarm.helperExecutables(helpersEntries: entries).map { app.appendingPathComponent($0) }
         return parts.allSatisfy { part in
             guard UpdatePrewarm.isWithin(part, app) || part == app else { return false }
+            guard ownTeam != nil else { return UpdatePrewarm.mayRun(signatureValid: NewestCopy.isUnchanged(part), team: nil, ownTeam: nil) }
             let team = NewestCopy.teamID(of: part, everyArchitecture: true)
             return UpdatePrewarm.mayRun(signatureValid: team != nil, team: team, ownTeam: ownTeam)
         }
