@@ -141,7 +141,9 @@ extension LittleWindowState {
     /// Arc keeps it (#1178), and the space "Open in" names.
     func chromeTones(store: SidebarStore) -> LittleChromeTones {
         let space = store.space(targetSpaceID) ?? store.focusedSpace
-        return LittleChromeTones(openedDark: openedDark, target: space.theme)
+        let tones = LittleChromeTones(openedDark: openedDark, target: space.theme)
+        // Discussion #1806, off by default: the same strip in the space's hue.
+        return store.settings.littleWindowInSpaceColor ? tones.tinted(by: LittleChromeTones.color(of: space.theme, systemDark: openedDark)) : tones
     }
 }
 

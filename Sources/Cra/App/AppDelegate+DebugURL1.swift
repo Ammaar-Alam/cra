@@ -1139,6 +1139,8 @@ extension AppDelegate {
         if let v = dict["sidebarFollowsPage"] { store.settings.sidebarFollowsPage = v == "on"; return true }
         // dialogsInSpaceColor=on|off: Settings ▸ Design ▸ Command Bar ▸ "Dialogs in the space’s color" switched (Discussion #1571).
         if let v = dict["dialogsInSpaceColor"] { store.settings.dialogsInSpaceColor = v == "on"; return true }
+        // littleWindowInSpaceColor=on|off: Settings ▸ Tabs & Links ▸ Views ▸ "Little Window in the space’s color" switched (Discussion #1806).
+        if let v = dict["littleWindowInSpaceColor"] { store.settings.littleWindowInSpaceColor = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
         // intro=skip: Escape pressed during the first launch intro (#1877).
