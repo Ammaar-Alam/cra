@@ -32,6 +32,27 @@ final class LogoTests: BrowserTestCase {
     }
 
     // promise: #3015
+    /// A flick slows down all the way and comes upright with a small bounce. It slowed to a crawl, then whirled through the
+    /// rest of the turn and swung far past upright.
+    func testAFlickSlowsDownAllTheWayAndBouncesALittle() {
+        openEmptyHome()
+        for (from, to) in [(0.2, 0.9), (0.9, 0.2)] {
+            drag(from: from, to: to, velocity: .fast)
+            let angles = drawnAngles(), rest = ((angles.last ?? 0) / turn).rounded() * turn
+            let direction = from < to ? 1.0 : -1
+            // The last flick began where the one before it came to rest.
+            let left = angles.map { (rest - $0) * direction }
+            let halfway = left.lastIndex { $0 > .pi } ?? 0
+            let arrival = left[halfway...].firstIndex { $0 <= 0 } ?? left.count - 1
+            let steps = zip(left[halfway...arrival], left[halfway...].dropFirst()).map { $0 - $1 }
+            XCTAssertLessThan(steps.max() ?? 9, 0.3, "slow in the last half turn, radians a frame: \(steps)")
+            let bounce = -(left[arrival...].min() ?? 0)
+            XCTAssertGreaterThan(bounce, 0.02, "it bounces: \(angles)")
+            XCTAssertLessThan(bounce, 0.15, "and only a little: \(angles)")
+        }
+    }
+
+    // promise: #3015
     /// A finger that lands while the logo settles holds it as it is drawn, and can flick it on from there. It jumped to
     /// where it was going to rest.
     func testGrabbedWhileItSettlesItStaysUnderTheFinger() throws {

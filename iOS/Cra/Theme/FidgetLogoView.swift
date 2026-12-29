@@ -5,11 +5,10 @@ import UIKit
 /// so does this one (`MobileFidget` has the physics).
 final class FidgetLogoView: UIImageView {
     private var angle = 0.0
-    private var speed = 0.0
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
-    /// The upright angle it is settling on, once it has slowed down.
-    private var rest: Double?
+    /// While it turns by itself.
+    private var spin: MobileFidget.Spin?
     /// Nil while the finger is at the centre, where it has no angle.
     private var lastTouchAngle: Double?
     private var lastTouchTime: CFTimeInterval = 0
@@ -72,9 +71,7 @@ final class FidgetLogoView: UIImageView {
         let now = CACurrentMediaTime()
         switch pan.state {
         case .began:
-            link?.invalidate()
-            link = nil
-            rest = nil
+            stop()
             lastTouchAngle = touchAngle(pan)
             lastTouchTime = now
             fingerSpeed = 0
@@ -93,40 +90,41 @@ final class FidgetLogoView: UIImageView {
             lastTouchTime = now
             turn(to: angle + delta)
         case .ended, .cancelled:
-            speed = MobileFidget.launchSpeed(angularVelocity: now - lastTouchTime < 0.1 ? fingerSpeed : 0)
+            spin = MobileFidget.Spin(angle: angle, speed: MobileFidget.launchSpeed(
+                angularVelocity: now - lastTouchTime < 0.1 ? fingerSpeed : 0))
             lastTick = now
-            let link = CADisplayLink(target: self, selector: #selector(spin(_:)))
+            let link = CADisplayLink(target: self, selector: #selector(advance(_:)))
             link.add(to: .main, forMode: .common)
             self.link = link
         default: break
         }
     }
 
-    @objc private func spin(_ link: CADisplayLink) {
+    /// Not a Core Animation spring at the end: a finger catching the logo needs the angle it is drawn at, and in the first
+    /// frame the layer could give the one it rests at (#3015).
+    @objc private func advance(_ link: CADisplayLink) {
+        guard var spin else { return }
         let elapsed = min(0.05, link.timestamp - lastTick)
         lastTick = link.timestamp
-        if let rest { return settle(on: rest, elapsed: elapsed) }
-        guard MobileFidget.isSpinning(speed: speed) else {
-            let rest = MobileFidget.restAngle(from: angle, speed: speed)
-            self.rest = rest
-            return settle(on: rest, elapsed: elapsed)
-        }
-        let next = MobileFidget.step(angle: angle, speed: speed, elapsed: elapsed)
-        speed = next.speed
-        turn(to: next.angle)
-    }
-
-    /// Slow enough: come upright with a small bounce. Not a Core Animation spring: a finger catching the logo needs the
-    /// angle it is drawn at, and in the first frame the layer could give the one it rests at (#3015).
-    private func settle(on rest: Double, elapsed: Double) {
-        (angle, speed) = MobileFidget.settle(angle: angle, speed: speed, rest: rest, elapsed: elapsed)
-        if MobileFidget.isSettled(angle: angle, speed: speed, rest: rest) {
-            (angle, speed) = (rest, 0)
-            self.rest = nil
-            link?.invalidate()
-            link = nil
+        let ticks = !spin.isSettling
+        spin.advance(elapsed: elapsed)
+        if spin.isSettled {
+            angle = spin.rest
+            stop()
+        } else if ticks {
+            self.spin = spin
+            return turn(to: spin.angle)
+        } else {
+            self.spin = spin
+            angle = spin.angle
         }
         draw()
+    }
+
+    private func stop() {
+        link?.invalidate()
+        link = nil
+        spin = nil
     }
 }
 
