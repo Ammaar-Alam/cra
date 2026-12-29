@@ -225,6 +225,12 @@ wins over "Group links you ⌘-click". A loose pinned tab, a favorite and a live
 (`LinkTabPlacement.inPinnedFolder`). New Tab in Group (⌥⌘T) is offered with "Open folders on cards" off as well, so a
 new tab opens in the open tab's folder, a pinned one included, from the keyboard.
 
+Cra's own, pending Victor (nothing we measured shows Arc doing it): a force click on a link, pressing deeper on a Force Touch trackpad,
+opens the Peek a ⇧-click there opens, under the same switch (Settings ▸ Links ▸ "Open a Peek window when clicking on links
+with Shift held"). The click ends as a ⇧-click as the press turns deep, in place of macOS's Look Up. With keys held, off a
+link, and in a Peek or a Little Window (where ⇧-click opens a new window) a force click does what it did
+(`ForceClickPeek`, scenarios peek-force-click and peek-force-click-webkit).
+
 Cra's own, not in Arc (Victor's yes, 22 Dec 2026, #2420): Settings ▸ Tabs & Links ▸ Behavior ▸ "Open pinned tabs in Today",
 off by default. A plain click on a pinned tab opens its saved page in a new, selected Today tab, every time, also with "Reuse
 existing tabs" on, and the pinned tab stays as it was. A click with ⌘, ⇧, ⌃ or ⌥, a favorite and a pinned split keep Arc's

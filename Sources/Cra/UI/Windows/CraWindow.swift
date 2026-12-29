@@ -224,9 +224,13 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     /// A press the window handled on the strip or toolbar keeps its drags and release (TitleStripPress).
     private var stripPress = TitleStripPress()
     var splitButtonClick = PaneBar.SplitButtonClick()
+    /// A force click on a page's link, which opens a Peek (ForceClickPeek), and the press it began with.
+    private var forceClick = ForceClickPeek()
+    private var forceClickPress: NSEvent?
 
     override func sendEvent(_ event: NSEvent) {
         tellKeyIfMismatched(before: event)
+        if forceClickKeeps(event) { return }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
             HiddenPageFocusMemory.shared.noteFocusMutation(in: self)
         }
@@ -303,6 +307,36 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event, commandBarWasOpen: barWasOpen) == true { return }
         (windowController as? MainWindowController)?.activatePageForContextMenu(event)
         super.sendEvent(pressOnLowLight(event) ?? event)
+    }
+
+    /// Whether `event` belongs to a force click on a link and stops here. As the press turns deep, the page gets the
+    /// click's release with Shift held, so the link peeks the way a Shift-click's does on either engine. It goes through
+    /// the app's queue, where PageLastClick reads the click's keys.
+    private func forceClickKeeps(_ event: NSEvent) -> Bool {
+        guard let main = windowController as? MainWindowController else { return false }
+        let step: ForceClickPeek.Step
+        switch event.type {
+        case .leftMouseDown:
+            forceClickPress = event
+            step = .press(link: main.forceClickLink(at: event, pressed: true), at: event.locationInWindow)
+        case .leftMouseDragged: step = .drag(to: event.locationInWindow)
+        case .pressure where event.stage < 2: step = .pressure
+        case .pressure, .quickLook: step = .deep(link: forceClickPress.flatMap { main.forceClickLink(at: $0) })
+        case .leftMouseUp: step = .release
+        default: return false
+        }
+        switch forceClick.answer(step) {
+        case .pass: return false
+        case .keep: return true
+        case .shiftClick:
+            guard let press = forceClickPress,
+                  let release = NSEvent.mouseEvent(with: .leftMouseUp, location: press.locationInWindow, modifierFlags: .shift,
+                                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber, context: nil,
+                                                   eventNumber: press.eventNumber, clickCount: press.clickCount, pressure: 0) else { return true }
+            CraLog.note("force click on a link: ends as a Shift-click")
+            NSApp.postEvent(release, atStart: true)
+            return true
+        }
     }
 
     /// The press the strip took puts the window in use (TitleStripPress.putsWindowInUse), as AppKit does with those it gets.

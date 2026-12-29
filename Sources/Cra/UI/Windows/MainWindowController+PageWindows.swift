@@ -1358,6 +1358,17 @@ extension MainWindowController {
         }
     }
 
+    /// The page's link under a press, where a force click there peeks (ForceClickPeek.link). `pressed`: the press is on
+    /// its way to the page, and WebKit's own force click, its link preview, stays out of the Peek's way.
+    func forceClickLink(at press: NSEvent, pressed: Bool = false) -> String? {
+        guard let id = linkPreviewTabID ?? browsers.visibleTabID, let page = browsers.runtime(for: id)?.browser,
+              let hit = window?.contentView?.superview?.hitTest(press.locationInWindow), hit.isDescendant(of: page.containerView) else { return nil }
+        let link = ForceClickPeek.link(overlay.status, modifiers: press.modifierFlags.rawValue, surface: statusBubble?.surface() ?? .tab,
+                                       peekOnShiftClick: store.settings.peekOnShiftClick)
+        if pressed { (page as? WebKitBrowser)?.webView?.allowsLinkPreview = link == nil }
+        return link
+    }
+
     /// Arc's Peek (PeekTrigger): the link opens over the window and the tab stays put.
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool {
         // Incognito windows peek too, on their off-the-record profile (Arc, #907).
