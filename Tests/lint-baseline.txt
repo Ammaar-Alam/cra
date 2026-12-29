@@ -185,7 +185,7 @@ design-raw-font-size	UI/Sidebar/NowPlayingIsland.swift	3
 design-raw-font-size	UI/Sidebar/SidebarCreationMenu.swift	2
 design-raw-font-size	UI/Sidebar/SidebarMorePanel.swift	2
 design-raw-font-size	UI/Sidebar/SpaceCreationView.swift	1
-design-raw-font-size	UI/Sidebar/SpaceIconPicker.swift	7
+design-raw-font-size	UI/Sidebar/SpaceIconPicker.swift	6
 design-raw-font-size	UI/Sidebar/TabIconPicker.swift	1
 design-raw-font-size	UI/SiteControlCenter.swift	3
 design-raw-font-size	UI/SplitView/InfoBarStrip.swift	1
