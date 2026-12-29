@@ -1493,6 +1493,7 @@ final class SidebarTopBarView: NSView {
                 context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.7, 0.3, 1)
                 back.animator().frame = frame
                 glass.animator().frame = capsule
+                historyGlass.fill?.animator().frame = capsule
             }
         } else {
             back.frame = frame
