@@ -1689,7 +1689,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// window_dialog_sheet_visible, active tabs). Little Windows go to the Library on quit,
     /// so an open one waits too.
     func autoUpdateBlocker() -> String? {
-        if DownloadHistory.shared.hasRunningDownloads { return "a download is in progress" }
+        if let blocker = DownloadList.updateBlocker(DownloadHistory.shared.live) { return blocker }
         if NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.isVisible && $0.attachedSheet != nil }) { return "a dialog is open" }
         if !littleWindows.isEmpty { return "a Little Window is open" }
         // Never saved, so nothing brings it back (Arc: incognito_windows_with_web_contents_exist).

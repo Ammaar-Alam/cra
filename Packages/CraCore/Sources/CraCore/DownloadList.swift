@@ -81,6 +81,13 @@ public enum DownloadList {
         }
     }
 
+    /// Why an automatic update restart waits: it would cancel a download in progress, and drop a held file nobody has
+    /// answered, maybe while no one is at the Mac. Quitting yourself doesn't ask about a held one (#3051).
+    public static func updateBlocker(_ live: [Live]) -> String? {
+        if live.contains(where: \.running) { return "a download is in progress" }
+        return live.contains { $0.hold != nil && !$0.failed && !$0.cancelled } ? "a download waits for Keep or Discard" : nil
+    }
+
     /// How far the downloads still in progress have got together, 0…1, for the ring on the Library
     /// button (#272); nil when none is. One whose size isn't known yet counts as not started.
     public static func progress(_ live: [Live]) -> Double? {

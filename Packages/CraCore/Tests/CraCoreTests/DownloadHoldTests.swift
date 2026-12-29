@@ -77,4 +77,21 @@ struct DownloadHoldTests {
         #expect(MCPDownloadFailure.held(.dangerous).message.contains("dangerous"))
         #expect(MCPDownloadFailure.held(.blocked).message.contains("dangerous"))
     }
+
+    /// An automatic update restart can come while no one is at the Mac, and would drop a held file nobody has answered.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3051"))
+    func anUpdateRestartWaitsForTheAnswer() {
+        var row = DownloadList.Live(id: 1, name: "pack.zip", path: "/tmp/pack.zip", started: .now, received: 5, total: 5, percent: 100, updated: .now)
+        #expect(DownloadList.updateBlocker([]) == nil)
+        #expect(DownloadList.updateBlocker([row]) == "a download is in progress")
+        for hold in DownloadHold.allCases {
+            row.hold = hold
+            #expect(DownloadList.updateBlocker([row]) == "a download waits for Keep or Discard")
+        }
+        row.cancelled = true
+        #expect(DownloadList.updateBlocker([row]) == nil, "discarded: nothing is left to answer")
+        row.cancelled = false
+        row.failed = true
+        #expect(DownloadList.updateBlocker([row]) == nil)
+    }
 }

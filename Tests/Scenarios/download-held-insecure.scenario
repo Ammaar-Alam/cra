@@ -16,7 +16,7 @@ expect-log Download \d+ held: insecure
 cra://debug?downloadState=held
 expect-log download state held: running=false progress=none rows=\["Insecure download"\]
 cra://debug?downloadGuards=held
-expect-log download guards held: quit=none autoUpdate=none installAndRelaunch=none
+expect-log download guards held: quit=none autoUpdate=a download waits for Keep or Discard installAndRelaunch=none
 cra://debug?downloads=1
 until-log cra://debug?downloadsTray=held&running=1 downloads tray held: open=true .* live row: picture=file cancel=none answers=keep,discard$
 cra://debug?downloadsTray=keep&running=keep
@@ -36,4 +36,6 @@ expect-log download control: discard
 expect-log Download \d+ removed from Chrome's list
 cra://debug?downloadState=discarded&partials=1
 expect-log download state discarded: running=false progress=none rows=\[\] .* partials=0$
+cra://debug?downloadGuards=discarded
+expect-log download guards discarded: quit=none autoUpdate=none installAndRelaunch=none
 reject-log fault:

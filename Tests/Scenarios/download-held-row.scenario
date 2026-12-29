@@ -1,7 +1,7 @@
 # promise: #3051
 # A download Chromium holds looked like one that never finished: its bytes, a full ring, Pause. Its row says why it is
-# held and has Keep and Discard (a dangerous one Discard alone, Keep in its menu), it is no running download to the ring,
-# ⌘Q or an update's restart, and a Little Window's card shows the same. The reports are cra://debug?heldDownload's, so
+# held and has Keep and Discard (a dangerous one Discard alone, Keep in its menu), it is no running download to the ring
+# or ⌘Q, and a Little Window's card shows the same. An automatic update restart waits until it is answered. The reports are cra://debug?heldDownload's, so
 # this runs on an engine without the held state; download-held-insecure.scenario has Chromium's own.
 home
 budget rss=900 stalls50=40
@@ -14,7 +14,7 @@ expect-log Download \d+ held: insecure
 cra://debug?downloadState=insecure
 expect-log download state insecure: running=false progress=none rows=\["Insecure download"\]
 cra://debug?downloadGuards=insecure
-expect-log download guards insecure: quit=none autoUpdate=none installAndRelaunch=none
+expect-log download guards insecure: quit=none autoUpdate=a download waits for Keep or Discard installAndRelaunch=none
 cra://debug?downloads=1
 until-log cra://debug?downloadsTray=insecure&running=1 downloads tray insecure: open=true .* live row: picture=file cancel=none answers=keep,discard$
 # The answer reaches the engine, which knows no download by the report's made-up id.

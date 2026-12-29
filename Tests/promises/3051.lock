@@ -1,4 +1,5 @@
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::anEndGoesBeforeTheHold  7d8374b11b37
+#3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::anUpdateRestartWaitsForTheAnswer  acb85a9da8d8
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::itIsNoRunningDownload  96cf74a6ba46
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::theButtonsShade  d115bb3c8bd4
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::theEnginesReasons  aded7945c682
@@ -7,6 +8,6 @@
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::whatAnAgentIsTold  3eca76544ac8
 #3051  Packages/CraCore/Tests/CraCoreTests/DownloadHoldTests.swift::whereKeepAndDiscardAre  b6afd504f661
 #3051  Tests/MCPTransfersTests.swift::testHeldDownload  3273311106d6
-#3051  Tests/Scenarios/download-held-insecure.scenario  0ba9cb2b51e8
-#3051  Tests/Scenarios/download-held-row.scenario  cf28bdfc60e6
+#3051  Tests/Scenarios/download-held-insecure.scenario  06b431f6db49
+#3051  Tests/Scenarios/download-held-row.scenario  1c4024471319
 #3051  Tests/TidyDownloadsServiceTests.swift::heldDownload  ac1caded3ef0
