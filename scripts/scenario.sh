@@ -237,7 +237,8 @@
 # (Tests/Fixtures/PopupLayoutExtension) expand,
 # and ${STALL}, an address on 127.0.0.1 that takes connections and never answers (a download
 # that never ends), and ${TRICKLE}, one that answers with a 10 MB file to save, sends the first
-# 64 KB and holds the rest back (a download that stays in progress).
+# 64 KB and holds the rest back (a download that stays in progress). ${TRICKLE}/named/<file> sends it as <file>, and
+# ${TRICKLE}/finish/<file> the rest of it.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
@@ -664,11 +665,19 @@ s.bind(("127.0.0.1", 0))
 s.listen(16)
 print(s.getsockname()[1], flush=True)
 held = []
+named = {}
 def serve(c):
     try:
-        c.recv(65536)
+        path = (c.recv(65536).split(b" ") + [b""])[1]
+        name = path.rsplit(b"/", 1)[-1]
+        if path.startswith(b"/finish/"):
+            named.pop(name).sendall(b"\0" * (10000000 - 65536))
+            c.sendall(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
+            return c.close()
+        if path.startswith(b"/named/"): named[name] = c
+        else: name = b"trickle.bin"
         c.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 10000000\r\n"
-                  b"Content-Disposition: attachment; filename=\"trickle.bin\"\r\n\r\n" + b"\0" * 65536)
+                  b"Content-Disposition: attachment; filename=\"" + name + b"\"\r\n\r\n" + b"\0" * 65536)
         held.append(c)
     except OSError:
         c.close()

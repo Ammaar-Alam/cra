@@ -78,6 +78,8 @@ typedef NS_ENUM(NSInteger, CraMediaSessionState) {
 };
 
 CRA_EXPORT @interface CraDownloadInfo : NSObject
+/// Unique across profiles while Cra runs and never used again, on every report of one download. Not Chromium's own
+/// number, which is per profile and what chrome.downloads shows extensions (GitHub #3052).
 @property (nonatomic) uint32_t identifier;
 @property (nonatomic, copy) NSString *url;
 @property (nonatomic, copy) NSString *fullPath;

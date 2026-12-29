@@ -2032,7 +2032,7 @@ void ReportDownload(download::DownloadItem* item, bool removed) {
     return;
   }
   CraDownloadInfo* info = [[CraDownloadInfo alloc] init];
-  info.identifier = item->GetId();
+  info.identifier = DownloadId(item);
   info.paused = item->IsPaused();
   info.url = NS(item->GetURL().spec());
   info.fullPath = NS(item->GetTargetFilePath().value());
@@ -4938,20 +4938,20 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
 
 // Whether a download in this agent page is the one its agent asked for (the rest are cancelled).
 - (bool)agentDownloadTakes:(download::DownloadItem*)item {
-  return !_agentFinishedDownloads.count(item->GetId()) && !_agentDownloadCancelled && _agentDownloadActive &&
-         item->GetOriginalUrl() == _agentDownloadURL && (!_agentDownloadID || _agentDownloadID == item->GetId());
+  return !_agentFinishedDownloads.count(cra::DownloadId(item)) && !_agentDownloadCancelled && _agentDownloadActive &&
+         item->GetOriginalUrl() == _agentDownloadURL && (!_agentDownloadID || _agentDownloadID == cra::DownloadId(item));
 }
 
 // Whether a download is the one this agent page asked for, cancelled or not: a cancel that came before Chromium made
 // the item (the server hadn't answered yet) leaves it this page's to cancel and report, or the page never became free
 // to start the next one (#985).
 - (bool)agentDownloadIsOurs:(download::DownloadItem*)item {
-  return _agentDownloadActive && !_agentFinishedDownloads.count(item->GetId()) &&
-         (_agentDownloadID ? _agentDownloadID == item->GetId() : item->GetOriginalUrl() == _agentDownloadURL);
+  return _agentDownloadActive && !_agentFinishedDownloads.count(cra::DownloadId(item)) &&
+         (_agentDownloadID ? _agentDownloadID == cra::DownloadId(item) : item->GetOriginalUrl() == _agentDownloadURL);
 }
 
 - (void)agentDownloadItem:(download::DownloadItem*)item {
-  if (_agentFinishedDownloads.count(item->GetId())) {
+  if (_agentFinishedDownloads.count(cra::DownloadId(item))) {
     return;
   }
   if (![self agentDownloadTakes:item] && ![self agentDownloadIsOurs:item]) {
@@ -4960,7 +4960,7 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
     }
     return;
   }
-  _agentDownloadID = item->GetId();
+  _agentDownloadID = cra::DownloadId(item);
   constexpr int64_t kMax = 64 * 1024 * 1024;
   if (item->GetState() == download::DownloadItem::IN_PROGRESS &&
       (_agentDownloadCancelled || item->GetReceivedBytes() > kMax || item->GetTotalBytes() > kMax)) {
@@ -4968,7 +4968,7 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
     item->Cancel(/*user_cancel=*/false);
   }
   CraDownloadInfo* info = [[CraDownloadInfo alloc] init];
-  info.identifier = item->GetId();
+  info.identifier = cra::DownloadId(item);
   info.url = NS(item->GetURL().spec());
   info.fullPath = NS(item->GetFullPath().value());
   info.suggestedName = NS(item->GetSuggestedFilename());

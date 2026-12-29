@@ -18,8 +18,13 @@ using DownloadUpdated = void (*)(download::DownloadItem* item, bool removed);
 // Once Chrome is up: watches the downloads of every profile loaded now and later, off the record too.
 void StartDownloads(DownloadUpdated updated);
 
+// The download's id in Cra, the one its app gets and gives back: unique across profiles and never used again while Cra
+// runs. Chromium counts downloads per profile, so two profiles each have a download 1 (GitHub #3052); its own number
+// (GetId) stays what chrome.downloads shows extensions. UI thread only, as the item is.
+uint32_t DownloadId(download::DownloadItem* item);
+
 enum class DownloadControl { kPause, kResume, kCancel };
-// False when no download in progress has that id.
+// False when no download in progress has that DownloadId.
 bool ControlDownload(uint32_t id, DownloadControl control);
 
 }  // namespace cra
