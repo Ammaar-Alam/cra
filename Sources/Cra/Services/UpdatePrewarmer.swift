@@ -160,7 +160,7 @@ final class UpdatePrewarmer {
     }
 
     /// The team that signed the Cra that runs, read once.
-    nonisolated private static let ownTeam = signature(of: Bundle.main.bundleURL).team
+    nonisolated private static let ownTeam = NewestCopy.teamID(of: Bundle.main.bundleURL)
 
     nonisolated static func isSignedAsThisCra(_ app: URL) -> Bool {
         let helpers = app.appendingPathComponent(UpdatePrewarm.helpersFolder)
@@ -169,20 +169,9 @@ final class UpdatePrewarmer {
         let parts = [app, framework] + UpdatePrewarm.helperExecutables(helpersEntries: entries).map { app.appendingPathComponent($0) }
         return parts.allSatisfy { part in
             guard UpdatePrewarm.isWithin(part, app) || part == app else { return false }
-            let signed = signature(of: part)
-            return UpdatePrewarm.mayRun(signatureValid: signed.valid, team: signed.team, ownTeam: ownTeam)
+            let team = NewestCopy.teamID(of: part, everyArchitecture: true)
+            return UpdatePrewarm.mayRun(signatureValid: team != nil, team: team, ownTeam: ownTeam)
         }
-    }
-
-    /// Checked without hashing every resource, as NewestCopy does: the code that runs is, on every architecture.
-    nonisolated private static func signature(of bundle: URL) -> (valid: Bool, team: String?) {
-        var code: SecStaticCode?
-        var info: CFDictionary?
-        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
-              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources | kSecCSCheckAllArchitectures), nil) == errSecSuccess,
-              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess
-        else { return (false, nil) }
-        return (true, (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String)
     }
 
     /// Every app bundle in Sparkle's installation folder for this app (a few levels down: Sparkle

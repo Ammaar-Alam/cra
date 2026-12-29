@@ -122,13 +122,17 @@ enum NewestCopy {
 
     /// The signing team, checked without hashing every resource (Chrome's framework is large);
     /// Gatekeeper checks the whole bundle when it opens. nil for ad-hoc builds.
-    private static func teamID(of bundle: URL) -> String? {
+    static func teamID(of bundle: URL, everyArchitecture: Bool = false) -> String? {
         var code: SecStaticCode?
         var info: CFDictionary?
         guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
-              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources), nil) == errSecSuccess,
-              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess
-        else { return nil }
-        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String else { return nil }
+        // The name alone is what the signature says of itself: the certificate Apple gave that team is what counts.
+        var requirement: SecRequirement?
+        guard let text = SigningRequirement.text(team: team),
+              SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess, let requirement else { return nil }
+        let flags = SecCSFlags(rawValue: kSecCSDoNotValidateResources | (everyArchitecture ? kSecCSCheckAllArchitectures : 0))
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess ? team : nil
     }
 }

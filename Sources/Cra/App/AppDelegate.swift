@@ -479,6 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let spaces = Array(self.store.spaces.values)
             DispatchQueue.global(qos: .utility).async {
                 HomeBackgroundFiles.removeUnused(spaces: spaces)
+                SafariImporter.removeLeftovers()
             }
         }
         // Extension welcome pages and chrome.tabs.create land in Cra, not in a Chrome window.

@@ -12,6 +12,21 @@ public enum TestHooks {
         commandFile?.isEmpty == false || scriptingURLs || arguments.contains(where: agentArguments.contains)
     }
 
+    /// The environment variables only tests use, by name or by how it starts.
+    private static let variables: Set<String> = ["CRA_UPDATE_FEED", "CRA_UPDATE_IDLE_SECONDS", "CRA_SHARING_ENDPOINT", "CRA_LIVE_FOLDER_DEBUG",
+                                                 "CRA_AGENT_CONFIG_HOME"]
+    private static let variablePrefixes = ["CRA_TEST_", "CRA_SYNC_", "CRA_UBLOCK_", "CRA_STANDARD_", "CRA_INSTANT_LINKS_", "CRA_TIDY_"]
+    /// These can only take something away from the Cra they are given to, or keep it off the screen.
+    private static let harmless: Set<String> = ["CRA_TEST_BACKGROUND", "CRA_TEST_EVERYDAY_PROFILE", "CRA_TEST_MOCK_KEYCHAIN"]
+
+    /// Which of the variables a launch was given don't count: on the everyday folder, everything that is there for tests.
+    public static func variablesLeftOut(_ names: some Sequence<String>, folderIsOwn: Bool) -> [String] {
+        guard !folderIsOwn else { return [] }
+        return names.filter { name in
+            !harmless.contains(name) && (variables.contains(name) || variablePrefixes.contains { name.hasPrefix($0) })
+        }.sorted()
+    }
+
     /// `dataFolder` and `chromiumFolder` are what this Cra runs on. Neither may be the everyday folder, be inside it or
     /// hold it, whatever link or upper and lower case names it.
     public static func areAllowed(dataFolder: URL, chromiumFolder: URL, everydayFolder: URL) -> Bool {

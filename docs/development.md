@@ -444,6 +444,8 @@ build next to your daily Cra with its own data folder and a command file:
     CRA_DATA_DIR=/tmp/cra-test CRA_COMMAND_FILE=/tmp/cra-test.cmd build/Cra.app/Contents/MacOS/Cra &
     echo "cra://action/newTab" >> /tmp/cra-test.cmd
 
+The everyday data folder takes neither this nor the other variables that are there for tests (`TestHooks.variablesLeftOut`).
+
 Every line appended to `CRA_COMMAND_FILE` is handled like a `cra://` URL, including the
 scripting hosts below. It works only with a data folder of its own: on the everyday folder (or a
 dev build's), or on a profile that opens with Cra's Keychain key (a copy of the everyday one), Cra

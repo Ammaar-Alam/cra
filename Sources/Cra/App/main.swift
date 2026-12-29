@@ -86,6 +86,12 @@ if let refusal = HeadlessLaunch.refusal(headless: HeadlessLaunch.isHeadless(argu
     exit(1)
 }
 
+// The everyday folder takes none of the variables that are there for tests (`TestHooks`), whoever started Cra.
+for name in TestHooks.variablesLeftOut(ProcessInfo.processInfo.environment.keys, folderIsOwn: AppPaths.allowsTestHooks) {
+    NSLog("Cra: \(name) ignored: it needs a data folder of its own (CRA_DATA_DIR)")
+    unsetenv(name)
+}
+
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
     AutoFillHeuristics.install()

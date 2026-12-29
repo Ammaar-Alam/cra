@@ -1191,7 +1191,8 @@ extension MCPServer {
         guard asking[id] == nil else { return }
         let dialog = AppDialog(title: L10n.tr("Let \u{201C}\(name)\u{201D} use Cra?"),
                                message: MCPAgents.approvalMessage(via: via, path: path, signingID: signingID),
-                               actions: [DialogAction(L10n.tr("Allow")), DialogAction(L10n.tr("Don\u{2019}t Allow"), role: .cancel)])
+                               actions: [DialogAction(L10n.tr("Allow")), DialogAction(L10n.tr("Don\u{2019}t Allow"), role: .cancel)],
+                               needsClick: true)  // it can come up while the user types: Return isn't an answer to it
         asking[id] = dialog
         let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard let self else { return }
