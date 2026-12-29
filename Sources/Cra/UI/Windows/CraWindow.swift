@@ -334,6 +334,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber, context: nil,
                                                    eventNumber: press.eventNumber, clickCount: press.clickCount, pressure: 0) else { return true }
             CraLog.note("force click on a link: ends as a Shift-click")
+            PageLastClick.nextIsForceClick = true
             NSApp.postEvent(release, atStart: true)
             return true
         }

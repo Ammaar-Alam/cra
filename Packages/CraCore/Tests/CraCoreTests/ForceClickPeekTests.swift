@@ -1,5 +1,6 @@
 import CoreGraphics
 import CraCore
+import Foundation
 import Testing
 
 struct ForceClickPeekTests {
@@ -44,9 +45,34 @@ struct ForceClickPeekTests {
             == [.pass, .pass, .shiftClick])
     }
 
+    @Test func itsSwitchAndShiftClicksAreIndependent() throws {
+        for force in [true, false] {
+            for shift in [true, false] {
+                var settings = AppSettings()
+                settings.peekOnForceClick = force
+                settings.peekOnShiftClick = shift
+                func opens(forceClick: Bool) -> Bool {
+                    PeekTrigger.opens(Self.link, from: "https://example.com/", shiftClick: true, forceClick: forceClick, newTab: false,
+                                      fromPinned: false, settings: settings)
+                }
+                #expect(opens(forceClick: true) == force)
+                #expect(opens(forceClick: false) == shift)
+            }
+        }
+    }
+
+    @Test func itsSwitchIsOnUntilTurnedOffAndIsSaved() throws {
+        #expect(AppSettings().peekOnForceClick)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"peekOnShiftClick": false}"#.utf8)).peekOnForceClick)
+        var settings = AppSettings()
+        settings.peekOnForceClick = false
+        #expect(try !JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).peekOnForceClick)
+        #expect(UsageStats.reportedSettings.contains("peekOnForceClick"))
+    }
+
     @Test func onlyWhereAShiftClickPeeks() {
         func link(_ status: String = Self.link, _ modifiers: UInt = 0, _ surface: LinkPreview.Surface = .tab, on: Bool = true) -> String? {
-            ForceClickPeek.link(status, modifiers: modifiers, surface: surface, peekOnShiftClick: on)
+            ForceClickPeek.link(status, modifiers: modifiers, surface: surface, enabled: on)
         }
         #expect(link() == Self.link)
         #expect(link(Self.link, Self.capsLock) == Self.link)

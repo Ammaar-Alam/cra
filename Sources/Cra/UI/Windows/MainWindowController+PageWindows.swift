@@ -1364,7 +1364,7 @@ extension MainWindowController {
         guard let id = linkPreviewTabID ?? browsers.visibleTabID, let page = browsers.runtime(for: id)?.browser,
               let hit = window?.contentView?.superview?.hitTest(press.locationInWindow), hit.isDescendant(of: page.containerView) else { return nil }
         let link = ForceClickPeek.link(overlay.status, modifiers: press.modifierFlags.rawValue, surface: statusBubble?.surface() ?? .tab,
-                                       peekOnShiftClick: store.settings.peekOnShiftClick)
+                                       enabled: store.settings.peekOnForceClick)
         if pressed { (page as? WebKitBrowser)?.webView?.allowsLinkPreview = link == nil }
         return link
     }
@@ -1372,9 +1372,10 @@ extension MainWindowController {
     /// Arc's Peek (PeekTrigger): the link opens over the window and the tab stays put.
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool {
         // Incognito windows peek too, on their off-the-record profile (Arc, #907).
-        guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick, newTab: newTab,
-                                               fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }
         let page = browsers.runtimes[tabID]?.browser
+        guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick,
+                                forceClick: page.map { PageLastClick.wasForceClick(in: $0.containerView) } ?? false, newTab: newTab,
+                                fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }
         let session = PeekPage.startsWithTheTabsSession(newTab: newTab, shiftClick: shiftClick, webKit: page is WebKitBrowser) ? page : nil
         app.openPeek(url: url, over: self, fromTab: tabID, session: session)
         return true

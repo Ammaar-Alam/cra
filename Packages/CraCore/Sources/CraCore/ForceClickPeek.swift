@@ -4,11 +4,12 @@ import CoreGraphics
 /// own: nothing in docs/arc-reverse-engineering.md says Arc did it.
 ///
 /// The page already has the press by the time it turns deep, so the click ends there and then as a Shift-click, and
-/// everything after it (which engine, which frame, incognito, Settings ▸ Links' switch) is a Shift-click's. What the
-/// finger still sends until it lifts is kept from the page: its release would be a second click.
+/// everything after it (which engine, which frame, incognito) is a Shift-click's, except its switch: Settings ▸ Links ▸
+/// "Force Touch to Peek" (PeekTrigger.opens). What the finger still sends until it lifts is kept from the page: its
+/// release would be a second click.
 public struct ForceClickPeek: Equatable, Sendable {
     public enum Step: Equatable, Sendable {
-        /// The left button goes down; `link` is what `link(_:modifiers:surface:peekOnShiftClick:)` says is under it.
+        /// The left button goes down; `link` is what `link(_:modifiers:surface:enabled:)` says is under it.
         case press(link: String?, at: CGPoint)
         case drag(to: CGPoint)
         /// The press reached the trackpad's second stage, or macOS asked for the Look Up a force click also opens.
@@ -71,13 +72,13 @@ public struct ForceClickPeek: Equatable, Sendable {
     }
 
     /// The link a force click peeks: `status` (what the page reports for the link under the pointer) where a Shift-click
-    /// opens a Peek. Nil with keys held, which already say what the click does, and in a Peek or a Little Window, where
-    /// a Shift-click opens a new window.
-    public static func link(_ status: String, modifiers: UInt, surface: LinkPreview.Surface, peekOnShiftClick: Bool) -> String? {
+    /// can open a Peek, with "Force Touch to Peek" on (`enabled`). Nil with keys held, which already say what the click
+    /// does, and in a Peek or a Little Window, where a Shift-click opens a new window.
+    public static func link(_ status: String, modifiers: UInt, surface: LinkPreview.Surface, enabled: Bool) -> String? {
         let keys: KeyChord.Modifiers = [.shift, .control, .option, .command]
         guard KeyChord.Modifiers(rawValue: modifiers).isDisjoint(with: keys),
               LinkPreview.click(status, modifiers: KeyChord.Modifiers.shift.rawValue, surface: surface,
-                                peekOnShiftClick: peekOnShiftClick) == .peek else { return nil }
+                                peekOnShiftClick: enabled) == .peek else { return nil }
         return status
     }
 }
