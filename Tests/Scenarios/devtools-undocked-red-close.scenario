@@ -26,7 +26,6 @@ expect-log devtools window red-close closeButton: clicked$
 wait 2
 cra://debug?devToolsShown=after-close
 expect-log tab devtools after-close: windows=0 open=0
-expect-log tab devtools after-close host windows: 0$
 
 # Switching to tab 1 and back to tab 2 must not reopen DevTools.
 cra://debug?selectTab=n=first
@@ -35,11 +34,11 @@ cra://debug?selectTab=n=second
 wait 1
 cra://debug?devToolsShown=after-switch
 expect-log tab devtools after-switch: windows=0 open=0
-expect-log tab devtools after-switch host windows: 0$
 cra://debug?devToolsWindow=after-switch
 expect-log devtools window after-switch: none$
 
 # The first ⌥⌘I (cra://action/devTools) reopens DevTools immediately.
+# One host window then: macOS 26 keeps a closed titled one in the list until the next opens, however it was closed.
 cra://action/devTools
 wait 6
 cra://debug?devToolsShown=reopened
