@@ -61,7 +61,6 @@ struct SpaceIconPicker: View {
     @State private var tonesOf: EmojiCatalog.Entry?
     /// What was picked here, highlighted instead of the icon it opened with: a space's picker stays open after a pick (#2320).
     @State private var picked: SpaceIcon?
-    @FocusState private var searchFocused: Bool
 
     private var columns: [GridItem] {
         Array(repeating: GridItem(.fixed(31), spacing: 0), count: IconPickerWidth.columns(in: width))
@@ -94,10 +93,10 @@ struct SpaceIconPicker: View {
             }
             .padding(.top, 13.5)
             if tab == 0 {
-                IconPickerSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 8).padding(.top, 9.5)
+                IconPickerSearchField(text: $query).padding(.horizontal, 8).padding(.top, 9.5)
                 emojiGrid
             } else if tab == 1 {
-                SpaceSymbolGrid(current: shownSymbol, query: $symbolQuery, searchFocused: $searchFocused,
+                SpaceSymbolGrid(current: shownSymbol, query: $symbolQuery,
                                 suggestions: symbolSuggestions, artwork: symbolArtwork, suggested: suggested, columnCount: columns.count, onPick: { pick(.symbol($0)) },
                                 onReturn: onReturn)
             } else {
@@ -113,14 +112,8 @@ struct SpaceIconPicker: View {
             query = ""
             symbolQuery = ""
         }, showsTones: tonesOf != nil, closeTones: { tonesOf = nil }))
-        .onAppear {
-            tab = currentImage != nil ? 2 : (currentSymbol == nil ? 0 : 1)
-            searchFocused = true
-        }
-        .onChange(of: tab) { _, tab in
-            tonesOf = nil
-            searchFocused = tab != 2
-        }
+        .onAppear { tab = currentImage != nil ? 2 : (currentSymbol == nil ? 0 : 1) }
+        .onChange(of: tab) { tonesOf = nil }
         .onChange(of: picked, initial: true) { Self.chosenShown = shownSymbol ?? (shownEmoji.isEmpty ? "none" : shownEmoji) }
     }
 
@@ -388,6 +381,9 @@ final class IconPickerEscapeView: NSView {
         return "popover=\(size(content)) picker=\(size(open)) tabs=\(Int(across.minX.rounded()))-\(Int(across.maxX.rounded()))"
     }
 
+    /// `cra://debug?iconPickerKeys=`: whether the open picker's search field has the keyboard, so letters land in it (#3049).
+    static var searchHasKeys: Bool { ((shownWindow?.firstResponder as? NSTextView)?.isFieldEditor) == true }
+
     /// `cra://debug?iconPickerTab=<n>`: the nth of Emoji | Icon | Image, as picked there.
     static func pickTab(_ n: Int) -> Bool {
         guard let tabs = shownPicker.flatMap(parts(of:))?.tabs, (0..<tabs.segmentCount).contains(n) else { return false }
@@ -410,23 +406,94 @@ final class IconPickerEscapeView: NSView {
     static var shownWindow: NSWindow? { all.allObjects.lazy.compactMap(\.window).first { $0.isVisible } }
 }
 
-/// The Emoji and Icon tabs' search field. Only one is on screen at a time, so they share the focus.
+/// The Emoji and Icon tabs' search field, which takes the keyboard as its tab is shown (IconPickerTextField).
 struct IconPickerSearchField: View {
     @Binding var text: String
-    var focused: FocusState<Bool>.Binding
     var onSubmit: () -> Void = {}
+    @State private var focused = false
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-            TextField(L10n.tr("Search"), text: $text).textFieldStyle(.plain).font(.system(size: 13)).focused(focused)
-                .onSubmit(onSubmit)
+            IconPickerSearchText(text: $text, focused: $focused, onSubmit: onSubmit)
         }
         .padding(.horizontal, 8)
         .frame(height: 27)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.07)))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(Color.accentColor.opacity(focused.wrappedValue ? 0.75 : 0), lineWidth: 3))
+            .strokeBorder(Color.accentColor.opacity(focused ? 0.75 : 0), lineWidth: 3))
+    }
+}
+
+private struct IconPickerSearchText: NSViewRepresentable {
+    @Binding var text: String
+    @Binding var focused: Bool
+    let onSubmit: () -> Void
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: IconPickerSearchText
+        init(_ parent: IconPickerSearchText) { self.parent = parent }
+
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField, parent.text != field.stringValue else { return }
+            parent.text = field.stringValue
+        }
+
+        func controlTextDidEndEditing(_ note: Notification) { parent.focused = false }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+            parent.onSubmit()
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> IconPickerTextField {
+        let field = IconPickerTextField()
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 13)
+        field.placeholderString = L10n.tr("Search")
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.stringValue = text
+        field.delegate = context.coordinator
+        field.onFocus = { [weak coordinator = context.coordinator] in coordinator?.parent.focused = true }
+        return field
+    }
+
+    func updateNSView(_ field: IconPickerTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+    }
+}
+
+/// AppKit's own field, not SwiftUI's with a FocusState: switching from Emoji to Icon swaps one field for another, and the
+/// flag, still on from the first, moved nothing. Letters typed on the Icon tab went nowhere until its field was clicked, so
+/// its search was easy to miss (#3049). Setting the flag again later, or a flag per field, only worked some of the time.
+final class IconPickerTextField: NSTextField {
+    var onFocus: () -> Void = {}
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Next turn: SwiftUI takes the other tab's field out in this one.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            window.makeFirstResponder(self)
+        }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus() }
+        return took
     }
 }
 
@@ -437,7 +504,6 @@ struct IconPickerSearchField: View {
 struct SpaceSymbolGrid: View {
     let current: String?
     @Binding var query: String
-    var searchFocused: FocusState<Bool>.Binding
     /// The grid before anything is typed. Search results are always SF Symbols.
     let suggestions: [String]
     /// What draws a suggestion that isn't an SF Symbol (Arc's folder glyphs), and its name.
@@ -469,12 +535,11 @@ struct SpaceSymbolGrid: View {
 
     private let columnCount: Int
 
-    init(current: String?, query: Binding<String>, searchFocused: FocusState<Bool>.Binding,
+    init(current: String?, query: Binding<String>,
          suggestions: [String] = SpaceSymbolGrid.symbols, artwork: @escaping (String) -> (image: NSImage, title: String)? = { _ in nil },
          suggested: FolderIconSuggestions? = nil, columnCount: Int = 8, onPick: @escaping (String) -> Void, onReturn: @escaping () -> Void = {}) {
         self.current = current
         _query = query
-        self.searchFocused = searchFocused
         self.suggestions = suggestions
         self.artwork = artwork
         self.suggested = suggested
@@ -493,7 +558,7 @@ struct SpaceSymbolGrid: View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 // Return picks the first match of a search.
-                IconPickerSearchField(text: $query, focused: searchFocused) {
+                IconPickerSearchField(text: $query) {
                     guard let pick = catalog.returnPick(query: query, scope: scope, suggestions: suggestions) else { return }
                     onPick(pick)
                     onReturn()
