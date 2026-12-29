@@ -139,6 +139,7 @@ feature	camera and microphone permission	scenarios permission-doubled-request,pe
 feature	MIDI permission	scenarios permission-card	navigator.requestMIDIAccess
 feature	window management permission	scenarios page-permission-prompts	window.getScreenDetails
 feature	permission waits for its tab	scenarios permission-waits-for-its-tab,peek-permission-card,tab-permission-space-switch	a background tab's request
+feature	permission prompt ignores a click as it appears	scenarios permission-accept-delay	a prompt raised under the pointer of someone clicking
 feature	HTTP sign-in	scenarios page-dialog-sign-in,page-dialog-sign-in-tab-closed	a page behind HTTP Basic, Digest or NTLM
 feature	password save	scenarios page-save-password	"Save password?" after a sign-in form
 feature	select menu	scenarios page-pickers	<select>

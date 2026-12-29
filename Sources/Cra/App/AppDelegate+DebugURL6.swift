@@ -1161,9 +1161,11 @@ extension AppDelegate {
         }
         // permissionCard[=<button>]: the permission card up, where it sits on its page and
         // whether it took the window's key, then presses that button (#371), with click=1 by a click on it through the event
-        // queue (a card, #2494). label=<label>: then how many cards are on screen.
+        // queue (#2494), made `after` seconds from when the prompt came up when that is given.
+        // label=<label>: then how many cards are on screen.
         if let button = dict["permissionCard"] {
-            CraLog.note(PermissionPopover.debug(press: button.isEmpty || button == "1" ? nil : button, click: dict["click"] == "1"))
+            CraLog.note(PermissionPopover.debug(press: button.isEmpty || button == "1" ? nil : button, click: dict["click"] == "1",
+                                                after: dict["after"].flatMap(TimeInterval.init)))
             if let label = dict["label"] { CraLog.note("permission card panels \(label): \(PermissionPopover.panelsShown)") }
             return true
         }
