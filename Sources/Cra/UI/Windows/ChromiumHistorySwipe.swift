@@ -69,7 +69,10 @@ enum ChromiumHistorySwipe {
               let arrow = class_getInstanceMethod(cls, show), let touch = class_getInstanceMethod(cls, process),
               let bar = class_getInstanceMethod(cls, progress), class_getInstanceMethod(cls, HistorySwipeMenu.cancel) != nil,
               class_getInstanceMethod(cls, HistorySwipeMenu.removeArrow) != nil,
-              class_getInstanceMethod(cls, delegate) != nil else { return }
+              class_getInstanceMethod(cls, delegate) != nil else {
+            CraLog.note("history swipe: Chromium's HistorySwiper has changed, holding a swipe doesn't open the history")
+            return
+        }
         let originalShow = unsafeBitCast(method_getImplementation(arrow), to: Show.self)
         let originalProcess = unsafeBitCast(method_getImplementation(touch), to: Process.self)
         let ready = unsafeBitCast(method_getImplementation(bar), to: Ready.self)
