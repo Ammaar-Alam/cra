@@ -46,6 +46,8 @@ public enum DownloadList {
         public var cancelled = false
         /// Paused from its menu (#272): still in progress for Chromium, so quitting would cancel it.
         public var paused = false
+        /// Chromium has all its bytes and waits for Keep or Discard (#3051).
+        public var hold: DownloadHold?
         /// When Chromium last reported on it.
         public var updated: Date
         /// When it last received bytes (Chromium reports a stalled one again and again, unchanged).
@@ -70,10 +72,11 @@ public enum DownloadList {
             moved = updated
         }
 
-        /// Still in progress, paused or not.
-        public var running: Bool { !failed && !cancelled }
+        /// Still in progress, paused or not. A held one isn't: nothing more happens until it is answered.
+        public var running: Bool { !failed && !cancelled && hold == nil }
         public var row: DownloadRow.State {
-            failed ? .failed : cancelled ? .cancelled : paused ? .paused
+            if let hold, !failed, !cancelled { return .held(hold) }
+            return failed ? .failed : cancelled ? .cancelled : paused ? .paused
                 : .downloading(received: received, total: total, bytesPerSecond: bytesPerSecond)
         }
     }
@@ -134,6 +137,11 @@ public enum DownloadList {
         public var trayShowsAge: Bool {
             if case .finished = self { return true }
             return false
+        }
+
+        public var live: Live? {
+            if case .live(let l) = self { return l }
+            return nil
         }
 
         public var id: String {

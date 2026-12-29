@@ -39,12 +39,13 @@ extension AppDelegate {
         }
         if let mode = dict["coverWindow"] { main.debugCoverWindow(mode); return true }
         if let mode = dict["missionControl"] { main.debugMissionControl(mode); return true }
-        // littleDownload=<label>[&hover=1|0][&cancel=1] (#1928): the newest Little Window's download card, after the pointer
-        // goes over it or off it, or its ✕ is pressed.
+        // littleDownload=<label>[&hover=1|0][&cancel=1][&answer=keep|discard] (#1928, #3051): the newest Little Window's download card, after the pointer
+        // goes over it or off it, or its ✕ or a held one's button is pressed.
         if let label = dict["littleDownload"] {
             guard let w = littleWindows.last else { CraLog.note("little download \(label): no Little Window"); return true }
             if let hover = dict["hover"] { w.downloadCard.debugHover(hover == "1") }
-            let pressed = dict["cancel"] == "1" ? (w.downloadCard.debugPressCancel() ? " cancel pressed" : " no cancel") : ""
+            let pressed = (dict["cancel"] == "1" ? (w.downloadCard.debugPressCancel() ? " cancel pressed" : " no cancel") : "")
+                + (dict["answer"].map { w.downloadCard.debugAnswer($0) ? " \($0) pressed" : " no \($0)" } ?? "")
             CraLog.note("little download \(label):\(pressed) \(w.downloadCard.readout(page: w.debugPageOnScreen))")
             return true
         }

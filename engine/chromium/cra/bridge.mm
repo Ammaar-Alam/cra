@@ -19,6 +19,7 @@
 #include "cra/adaptive_dark_policy.h"
 #include "cra/bridge.h"
 #include "cra/CraContentBlocker.h"
+#include "cra/download_hold.h"
 #include "cra/downloads.h"
 #include "cra/extension_install_prompt.h"
 #include "cra/password_prompt.h"
@@ -2052,7 +2053,8 @@ void ReportDownload(download::DownloadItem* item, bool removed) {
       info.state = CraDownloadStateInterrupted;
       break;
     default:
-      info.state = CraDownloadStateInProgress;
+      info.hold = static_cast<CraDownloadHold>(cra::HoldOn(item));
+      info.state = info.hold == CraDownloadHoldNone ? CraDownloadStateInProgress : CraDownloadStateHeld;
   }
   if (removed) {
     info.state = CraDownloadStateRemoved;
@@ -4982,7 +4984,8 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   } else if (item->GetState() == download::DownloadItem::INTERRUPTED) {
     info.state = CraDownloadStateInterrupted;
   } else {
-    info.state = CraDownloadStateInProgress;
+    info.hold = static_cast<CraDownloadHold>(cra::HoldOn(item));
+    info.state = info.hold == CraDownloadHoldNone ? CraDownloadStateInProgress : CraDownloadStateHeld;
   }
   if (_agentDownloadUpdate) {
     _agentDownloadUpdate(info);
@@ -4990,6 +4993,11 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   if (info.state != CraDownloadStateInProgress) {
     _agentDownloadActive = NO;
     _agentDownloadUpdate = nil;
+  }
+  if (info.state == CraDownloadStateHeld) {
+    // An agent has no row to keep it from (#3051): told why, it is over.
+    _agentFinishedDownloads.insert(info.identifier);
+    item->Cancel(/*user_cancel=*/false);
   }
 }
 // Chrome keys the setting by the page that opens the pop-up.
@@ -6627,9 +6635,11 @@ class HeldTaskRunner : public base::TaskRunner {
   g_download_destination_handler = [handler copy];
 }
 + (BOOL)controlDownload:(uint32_t)identifier action:(CraDownloadControl)action {
-  cra::DownloadControl control = action == CraDownloadControlPause    ? cra::DownloadControl::kPause
-                                 : action == CraDownloadControlResume ? cra::DownloadControl::kResume
-                                                                      : cra::DownloadControl::kCancel;
+  cra::DownloadControl control = action == CraDownloadControlPause     ? cra::DownloadControl::kPause
+                                 : action == CraDownloadControlResume  ? cra::DownloadControl::kResume
+                                 : action == CraDownloadControlKeep    ? cra::DownloadControl::kKeep
+                                 : action == CraDownloadControlDiscard ? cra::DownloadControl::kDiscard
+                                                                       : cra::DownloadControl::kCancel;
   return cra::ControlDownload(identifier, control);
 }
 + (void)setProcessEventHandler:(void (^)(NSString*, NSString*, NSString* _Nullable))handler {

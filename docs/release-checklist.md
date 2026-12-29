@@ -502,6 +502,10 @@ built release app with a test profile. Note anything that fails in the release's
 - **#774:** the same two displays: a click on a link that downloads (with and without Ask Where to
   Save), a page's file picker and an alert leave the primary display on its full-screen Space,
   and only Cra's download flight shows, no arrow of Chromium's.
+- **#3051:** a download Safe Browsing calls dangerous (testsafebrowsing.appspot.com, a download warning) says
+  "Dangerous download" in the list over the Library button and on Library ▸ Downloads, with Discard alone in the row and
+  Keep Download in its right-click menu. Discard leaves nothing in the Downloads folder, Keep Download saves the file.
+  The verdict needs the real service; an insecure one is `download-held-insecure.scenario`'s.
 - **#231:** with Keep Cra in the menu bar on, the C shows in the menu bar in light and dark.
   ⌘Q takes the windows and the Dock icon away, and focus goes to the app behind. A full-screen
   window leaves its Space first. ⌥⌘N from another app opens a Little Window at once, with the

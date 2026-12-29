@@ -15,6 +15,7 @@
 #include "chrome/browser/profiles/profile_observer.h"
 #include "components/download/public/common/download_item.h"
 #include "content/public/browser/download_manager.h"
+#include "cra/download_hold.h"
 
 namespace cra {
 namespace {
@@ -55,6 +56,10 @@ class Downloads : public ProfileManagerObserver,
         case DownloadControl::kCancel:
           item->Cancel(/*user_cancel=*/true);
           break;
+        case DownloadControl::kKeep:
+          return KeepHeld(item);
+        case DownloadControl::kDiscard:
+          return DiscardHeld(item);
       }
       return true;
     }
