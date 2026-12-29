@@ -609,6 +609,9 @@ built release app with a test profile. Note anything that fails in the release's
 - **#203:** import a store extension from Arc, open a page, then reload the extension in
   `chrome://extensions`: it stays on and shows as from the Web Store. "Add to Chrome" puts
   nothing in `~/Downloads` and shows no save panel.
+- **Imported extension data:** import from Arc with Arc running, with an extension that is set up and signed in there (a
+  password manager, Tampermonkey). After the restart it has its settings and is signed in or asks only to unlock, and Arc's
+  own still works.
 - **#43:** Load unpacked in `chrome://extensions`. The extension shows in the open Extensions
   popover within about 1 s, and so does an on/off switch.
 - **#41:** on a test copy, `Extensions.triggerAction` on a turned-off extension answers "No
