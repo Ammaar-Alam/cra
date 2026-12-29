@@ -952,6 +952,9 @@ extension AppDelegate {
             CraLog.note("key window \(label): app says \(NSApp.keyWindow === main.window ? "main" : NSApp.keyWindow == nil ? "none" : "another"), window says \(main.window?.isKeyWindow == true ? "key" : "not key")")
             return true
         }
+        // littleKeyNews=once: a Little Window told that it is key before Cra is in front isn't told again by AppKit, as
+        // happens now and then (EarlyKeyNews, #3060); any other value: as AppKit does.
+        if let news = dict["littleKeyNews"] { LittleWindow.dropsSecondKeyNews = news == "once"; return true }
         // reopen=1: the reopen event a Dock click or a launcher (Raycast, `open -a`) sends Cra while it runs, once it has
         // brought Cra forward (a scenario's `cover link`). The window with the keyboard comes in front. &behind=1 first
         // sends that window behind the others, as a Raycast hotkey left it behind the other app's (#1789).
