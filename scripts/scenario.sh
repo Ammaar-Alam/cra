@@ -175,7 +175,9 @@
 #                               a helper that is starting (crash-helper-app-replaced); fails unless it exits in 10 s
 #                               without a signal. The scenario runs its own copy of the app, as replace-app does. With
 #                               `folder` at the end the whole folder goes, right after the helper loaded the framework
-#                               (scripts/helper-folder-gone); not for the Aperitif helpers, which load it before main
+#                               (scripts/helper-folder-gone); not for the Aperitif helpers, which load it before main.
+#                               `plist` takes the helper's own Info.plist instead, and `bare`, last, runs it with
+#                               --version and no --type, as the update warm-up does (UpdatePrewarm)
 #   second-launch <address>     starts Cra's binary again on the scenario's own data folder with <address>, as `open -n --args`
 #                               and a launcher do; fails unless that one ends by itself within 15 s, without an error
 #   app-framework-gone          starts a second Cra from the scenario's copy (a data folder of its own) while the
@@ -1283,7 +1285,10 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         [ "$hs" -eq 0 ] || problem "the second launch exited $hs"
       fi ;;
     helper-framework-gone)
-      suffix="${line#helper-framework-gone }"; whole=
+      suffix="${line#helper-framework-gone }"; whole=; run=--type=renderer
+      case "$suffix" in *" bare") suffix="${suffix% bare}"; run=--version ;; esac
+      # `plist`: only the helper's own Info.plist is gone, the first file it reads.
+      plist=; case "$suffix" in *" plist") suffix="${suffix% plist}"; plist=1 ;; esac
       case "$suffix" in *" folder") suffix="${suffix% folder}"; whole=1 ;; esac
       helper="Cra Helper ($suffix)"
       version="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current"
@@ -1299,10 +1304,11 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       else
         if [ -n "$whole" ]; then
           CRA_TEST_GONE_FROM="$version" CRA_TEST_GONE_TO="$version.gone" DYLD_INSERT_LIBRARIES="$OUT/gone.dylib" \
-            "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+            "$exe" "$run" >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
         else
+          [ -n "$plist" ] && icu="$version/Helpers/$helper.app/Contents/Info.plist"
           mv "$icu" "$icu.gone"
-          "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+          "$exe" "$run" >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
         fi
         for _ in $(seq 1 50); do kill -0 "$hp" 2>/dev/null || break; sleep 0.2; done
         if kill -0 "$hp" 2>/dev/null; then kill -9 "$hp" 2>/dev/null; wait "$hp" 2>/dev/null; hs=-1; else wait "$hp"; hs=$?; fi
