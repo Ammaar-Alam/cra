@@ -952,8 +952,7 @@ final class SidebarTopBarView: NSView {
 
     private func needsNarrowRow(_ width: CGFloat) -> Bool {
         if glassNavigation && (navRow || devNav) {
-            let menu = devNav ? SidebarHeaderLayout.Glass.menuWidth : 0
-            return width < SidebarHeaderLayout.Glass.narrowBelow + menu
+            return SidebarHeaderLayout.Glass.isNarrow(width: Double(width), fullscreen: fullscreen, developer: devNav)
         }
         return SidebarHeaderLayout.isNarrow(width: Double(width))
     }
@@ -1369,11 +1368,11 @@ final class SidebarTopBarView: NSView {
 
     func sidebarToggleFrame(_ toggle: SidebarGlyphButton) -> NSRect {
         // With the traffic lights hidden in fullscreen, the toggle takes their place.
-        let afterLights: CGFloat = fullscreen ? 13 : CGFloat(SidebarHeaderLayout.toggleAfterLights)
+        let afterLights: CGFloat = CGFloat(fullscreen ? SidebarHeaderLayout.toggleInFullscreen : SidebarHeaderLayout.toggleAfterLights)
         let size = glassNavigation ? CGFloat(SidebarHeaderLayout.Glass.size) : toggle.size.width
         if glassNavigation {
             toggle.glyphDrop = 0
-            let x = fullscreen ? afterLights : CGFloat(SidebarHeaderLayout.Glass.toggleX)
+            let x = CGFloat(SidebarHeaderLayout.Glass.toggleX(fullscreen: fullscreen))
             return NSRect(x: x, y: rowCenter - size / 2, width: size, height: size)
         }
         // Leave 2 pt before the navigation buttons when they are also in the header.
@@ -1403,7 +1402,7 @@ final class SidebarTopBarView: NSView {
         let paired = hasHistory && !nav[1].isHidden
         if narrow || (glassNavigation && (navRow || devNav)) {
             let boxes = glassNavigation
-                ? SidebarHeaderLayout.Glass.navButtons(width: Double(w), canGoForward: paired, developer: chevron != nil)
+                ? SidebarHeaderLayout.Glass.navButtons(width: Double(w), canGoForward: paired, developer: chevron != nil, fullscreen: fullscreen)
                 : SidebarHeaderLayout.navButtons(width: Double(w))
             for (b, box) in zip(nav, boxes) {
                 let frame = NSRect(x: box.x, y: rowCenter - box.size / 2, width: box.size, height: box.size)

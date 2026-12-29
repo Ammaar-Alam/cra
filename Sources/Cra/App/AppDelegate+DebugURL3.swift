@@ -1113,7 +1113,10 @@ extension AppDelegate {
                 func buttons(_ v: NSView) -> [SidebarGlyphButton] {
                     ((v as? SidebarGlyphButton).flatMap { $0.isHiddenOrHasHiddenAncestor ? nil : [$0] } ?? []) + v.subviews.flatMap(buttons)
                 }
-                let row = buttons(content).filter { abs($0.convert($0.bounds, to: nil).midY - lights) < 12 }
+                // Full screen moves the lights to a window of their own, so there the header's own buttons are the row (#3056).
+                let fullscreen = w.styleMask.contains(.fullScreen)
+                let row = buttons(content)
+                    .filter { fullscreen ? $0.superview is SidebarTopBarView : abs($0.convert($0.bounds, to: nil).midY - lights) < 12 }
                     .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
                 if dict["material"] != nil {
                     let material = (row.first?.superview as? SidebarTopBarView)?.debugNavigationGlass ?? "none"
