@@ -2033,7 +2033,7 @@ void ReportDownload(download::DownloadItem* item, bool removed) {
     return;
   }
   CraDownloadInfo* info = [[CraDownloadInfo alloc] init];
-  info.identifier = DownloadId(item);
+  info.identifier = cra::DownloadId(item);
   info.paused = item->IsPaused();
   info.url = NS(item->GetURL().spec());
   info.fullPath = NS(item->GetTargetFilePath().value());
