@@ -612,6 +612,10 @@ built release app with a test profile. Note anything that fails in the release's
 - **Imported extension data:** import from Arc with Arc running, with an extension that is set up and signed in there (a
   password manager, Tampermonkey). After the restart it has its settings and is signed in or asks only to unlock, and Arc's
   own still works.
+- **External installs:** on a test copy whose data folder has `Chromium/External Extensions/<id>.json` with the
+  store's `external_update_url` for an imported store extension, open a page, then quit and reopen Cra twice. The
+  extension stays in the toolbar, the Extensions menu and Settings ▸ Extensions (`Secure Preferences` has it at
+  location 6 by then). The store's download needs the real Web Store, which no scenario has.
 - **#43:** Load unpacked in `chrome://extensions`. The extension shows in the open Extensions
   popover within about 1 s, and so does an on/off switch.
 - **#41:** on a test copy, `Extensions.triggerAction` on a turned-off extension answers "No
