@@ -1,3 +1,4 @@
+# promise: #3061
 # Clicking the red close button on an undocked DevTools window closes DevTools instead of only hiding the window:
 # AppKit's _close: calls -[NSWindow close] directly, bypassing CraDevToolsHostWindow.performClose:. Without forwarding
 # the close, switching away and back popped the window back open, and ⌥⌘I needed two presses to reopen DevTools.

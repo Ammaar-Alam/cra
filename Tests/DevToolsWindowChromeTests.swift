@@ -48,6 +48,7 @@ enum DevToolsWindowChromeTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
 
+    // promise: #3061
     @MainActor
     private static func redCloseButtonForwardsToPerformCloseAfterCloseReturns() {
         let (parent, host) = makeWindows()
@@ -74,6 +75,7 @@ enum DevToolsWindowChromeTests {
         expect(host.performCloseCount == 1, "repeated close() forwards to performClose: only once, got \(host.performCloseCount)")
     }
 
+    // promise: #3061
     @MainActor
     private static func orderOutDoesNotPerformClose() {
         let (parent, host) = makeWindows()
