@@ -11,7 +11,7 @@ struct SpaceIconPicker: View {
     let currentSymbol: String?
     /// The user's own picture (Space.iconImage), if that is the space's icon (not in Arc).
     var currentImage: Data? = nil
-    /// The Image tab (a space's own picture, not in Arc). A split's picker has Arc's two tabs (#600).
+    /// The Image tab (the user's own picture, not in Arc). A folder's picker has Arc's two tabs.
     var showsImage: Bool = true
     let onPick: (String) -> Void
     let onPickSymbol: (String) -> Void
