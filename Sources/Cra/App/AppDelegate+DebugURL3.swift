@@ -986,6 +986,17 @@ extension AppDelegate {
             EmbeddedDevTools.debugDragHandle(page: page, by: CGFloat(d))
             return true
         }
+        // devToolsWindow=<label>[&frame=<x>,<y>,<w>,<h>]: the current tab's undocked DevTools window put there first, as by
+        // its edges and title bar; then "devtools window <label>: <x>,<y> <w>x<h>", or none while it has no window.
+        if let label = dict["devToolsWindow"] {
+            let w = main.currentBrowser?.devToolsWindow.flatMap { $0.isVisible && $0.styleMask.contains(.titled) ? $0 : nil }
+            if let f = dict["frame"]?.split(separator: ",").compactMap({ Double($0) }), f.count == 4 {
+                w?.setFrame(NSRect(x: f[0], y: f[1], width: f[2], height: f[3]), display: true)
+            }
+            CraLog.note("devtools window \(label): "
+                + (w.map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "none"))
+            return true
+        }
         if let label = dict["devToolsShown"] {
             for (i, l) in littleWindows.enumerated() { CraLog.note("little devtools \(label): little\(i) \(l.debugDevTools)") }
             // drawn: the frontend draws in Cra's window, which then holds the layer its frames come in
