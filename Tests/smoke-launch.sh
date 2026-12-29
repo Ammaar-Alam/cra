@@ -163,6 +163,33 @@ while :; do
   done
   echo "Smoke: starting over from a new data folder (attempt $attempt of 3)"
 done
+
+# On the everyday data folder (here one in a home of its own) Cra reads no commands from outside: a program that starts it
+# with CRA_COMMAND_FILE would otherwise drive every signed-in page (CraCore TestHooks).
+EVERYDAY="$TEST_DIR/home/Library/Application Support/Cra"
+mkdir -p "$EVERYDAY"
+cp "$DATA/settings.json" "$DATA/windows.json" "$EVERYDAY/"
+CRA_DATA_DIR="$EVERYDAY" CFFIXED_USER_HOME="$TEST_DIR/home" CRA_COMMAND_FILE="$TEST_DIR/refused" CRA_TEST_BACKGROUND=1 \
+  "$APP/Contents/MacOS/$EXE" > "$TEST_DIR/run-everyday.log" 2>&1 &
+PID=$!
+for _ in $(seq 120); do
+  grep -qE 'CRA_COMMAND_FILE ignored|reads commands from CRA_COMMAND_FILE' "$TEST_DIR/run-everyday.log" && break
+  kill -0 "$PID" 2>/dev/null || fail "everyday folder: the app exited while starting"
+  sleep 0.5
+done
+grep -q 'CRA_COMMAND_FILE ignored' "$TEST_DIR/run-everyday.log" || fail "everyday folder: Cra takes commands from CRA_COMMAND_FILE"
+[ ! -e "$TEST_DIR/refused" ] || fail "everyday folder: Cra opened the command file"
+sleep 2
+helper "$PID" > /dev/null || fail "everyday folder: the app did not take the quit event"
+for _ in $(seq 60); do
+  kill -0 "$PID" 2>/dev/null || break
+  sleep 0.5
+done
+kill -0 "$PID" 2>/dev/null && fail "everyday folder: still running 30 s after quitting"
+wait "$PID" || true
+PID=""
+echo "Smoke: no commands from outside on the everyday folder"
+
 sleep 3  # ReportCrash writes a moment after the process is gone
 CRASHES="$(find "$REPORTS" -maxdepth 1 -name "$EXE*.ips" -newer "$TEST_DIR/started" 2>/dev/null || true)"
 [ -z "$CRASHES" ] || fail "crash reports were written:"$'\n'"$CRASHES"

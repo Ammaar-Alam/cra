@@ -443,7 +443,8 @@ build next to your daily Cra with its own data folder and a command file:
     echo "cra://action/newTab" >> /tmp/cra-test.cmd
 
 Every line appended to `CRA_COMMAND_FILE` is handled like a `cra://` URL, including the
-scripting hosts below.
+scripting hosts below. It works only with a data folder of its own: on the everyday folder (or a
+dev build's) Cra ignores it and says so in the log.
 
 To measure smoothness, add `CRA_HITCH_LOG=/tmp/cra-hitch.log`: every main-thread stall of
 8 ms or more is logged (`<seconds> stall <ms>`), with each command-file line as a
@@ -598,9 +599,9 @@ Cra registers the `cra://` scheme so it can be driven from a shell:
 
 Links from other apps and browsers only reach `commandbar`, `dismiss` and `open` with an
 http(s) URL; pages inside Cra reach none of them. The rest (`action`, `navigate`, `key`,
-`import`, `debug`) run scripts and DevTools Protocol commands, so they need either
-`defaults write dk.kildahl.cra scriptingURLs -bool YES` or a test instance's
-`CRA_COMMAND_FILE`. See `AppDelegate.isUserFacing` before adding a host.
+`import`, `debug`) run scripts and DevTools Protocol commands, so they need a Cra with a data
+folder of its own (`CRA_DATA_DIR`) and either its `CRA_COMMAND_FILE` or
+`defaults write dk.kildahl.cra scriptingURLs -bool YES`. See `AppDelegate.isUserFacing` before adding a host.
 
 ## Rendering calibration
 
