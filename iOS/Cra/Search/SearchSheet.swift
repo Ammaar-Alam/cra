@@ -29,6 +29,15 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     weak var delegate: SearchSheetDelegate?
 
     let field = SearchField()
+    /// The open field's shape, whose edges cut off the texts riding through it.
+    private let fieldClip = UIView()
+    /// The text beside the field's own while the suggestions are between two rows (`MobileSuggestions.Scroll.ride`).
+    private let neighborText = UILabel()
+    private var ride = MobileSuggestions.Scroll.Ride.resting
+    /// The field's place in `fieldClip` at rest.
+    private var fieldPlace = CGRect.zero
+    /// For `-CraTraceSuggestionRide`: `offset,y,neighbor y` for every step of the list, as they were laid out.
+    private let rideTrace = UIView()
     private let surface = UIView()
     /// The 2025 sheet warms a shade toward the keyboard (`Palette.sheetBottom`).
     private let surfaceTint = CAGradientLayer()
@@ -157,7 +166,19 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         field.delegate = self
         field.addTarget(self, action: #selector(textChanged), for: .editingChanged)
         field.accessibilityIdentifier = "search-field"
-        addSubview(field)
+        fieldClip.clipsToBounds = true
+        neighborText.isAccessibilityElement = false
+        neighborText.isHidden = true
+        fieldClip.addSubview(neighborText)
+        fieldClip.addSubview(field)
+        addSubview(fieldClip)
+        if LaunchOptions.value("CraTraceSuggestionRide") == "YES" {
+            rideTrace.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+            rideTrace.isAccessibilityElement = true
+            rideTrace.accessibilityIdentifier = "suggestion-ride-trace"
+            rideTrace.accessibilityValue = ""
+            addSubview(rideTrace)
+        }
 
         clearButton.addTarget(self, action: #selector(clearText), for: .touchUpInside)
         clearButton.accessibilityLabel = L10n.tr("Clear text")
@@ -485,18 +506,38 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         if scrollView === list, scrollView.isDragging { rowViews.forEach { $0.closeSwipe() } }
-        guard scrollView === list, !showsFavorites || passedRows > 0 else { return }
+        guard scrollView === list else { return }
+        rideField()
+        guard !showsFavorites || passedRows > 0 else { return }
         let passed = MobileSuggestions.Scroll.passedRows(offset: scrollView.contentOffset.y, rowHeight: MobileSearchSheet.rowHeight, count: rows.count)
         guard passed != passedRows else { return }
         passedRows = passed
-        // The field takes the row's text with a quick crossfade (Arc Search morphs the changing part).
-        let fade = CATransition()
-        fade.type = .fade
-        fade.duration = 0.15
-        field.layer.add(fade, forKey: "scroll-text")
         field.text = MobileSuggestions.Scroll.fieldText(typed: typedText, rows: rows, offset: scrollView.contentOffset.y, rowHeight: MobileSearchSheet.rowHeight)
         UISelectionFeedbackGenerator().selectionChanged()
         updateAccessories()
+    }
+
+    /// Moves the field's text, and the one beside it, to where the list has them.
+    private func rideField() {
+        ride = showsFavorites && passedRows == 0 ? .resting : MobileSuggestions.Scroll.ride(
+            typed: typedText, rows: rows, offset: list.contentOffset.y, rowHeight: MobileSearchSheet.rowHeight)
+        neighborText.isHidden = ride.neighbor == nil
+        if let neighbor = ride.neighbor {
+            neighborText.text = neighbor.text
+            neighborText.font = field.font
+            neighborText.textColor = field.textColor
+        }
+        field.tintColor = ride.showsCaret ? Palette.accent : .clear
+        placeField()
+        if rideTrace.superview != nil {
+            let beside = ride.neighbor == nil ? "-" : "\(neighborText.frame.minY)"
+            rideTrace.accessibilityValue? += "\(list.contentOffset.y),\(field.frame.minY),\(beside) "
+        }
+    }
+
+    private func placeField() {
+        field.frame = fieldPlace.offsetBy(dx: 0, dy: ride.shift)
+        neighborText.frame = fieldPlace.offsetBy(dx: 0, dy: ride.neighbor?.shift ?? 0)
     }
 
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
@@ -867,9 +908,10 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         // "Search..." and the caret at the field's right end (#1243).
         let reserve = MobileSearchSheet.textTrailingReserve(incognitoWordWidth: word, maskWidth: IncognitoEyesView.size.width,
                                                             micShown: MobileSearchSheet.accessories(hasText: !text.isEmpty, incognito: isIncognito).contains(.mic))
-        field.frame = CGRect(x: frame.minX + textInset, y: frame.minY,
-                             width: max(0, frame.width - textInset - reserve), height: frame.height)
-        field.alpha = morph
+        fieldClip.frame = frame
+        fieldPlace = CGRect(x: textInset, y: 0, width: max(0, frame.width - textInset - reserve), height: frame.height)
+        placeField()
+        fieldClip.alpha = morph
         let accessory = MobileSearchSheet.accessoryFrame(field: frame)
         place(clearSlot, accessory)
         // Off or with its "Incognito" label, the toggle's glyph keeps one place (#654). It swaps

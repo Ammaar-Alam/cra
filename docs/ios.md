@@ -72,6 +72,7 @@ Launch arguments put the app in a state for a screenshot or a test:
 | `-CraTraceNewTabDrawer YES` | Keeps the new tab drawer's rise, field morph, material, side-button state and plus visibility in hidden `new-tab-drawer-trace` and `new-tab-drawer-drag-trace` elements, for UI tests |
 | `-CraReadCardPictures YES` | Each card of the tab row says in its accessibility value whether it holds its page's picture, for UI tests |
 | `-CraTracePrivateDisk YES` | Lists, in a hidden `private-disk-trace` element, every file written since launch that names an open incognito tab's id or site, and whether its icon and picture are in memory, for UI tests |
+| `-CraTraceSuggestionRide YES` | Lists, in a hidden `suggestion-ride-trace` element, `offset,y,neighbor` for every step of the suggestions' scrolling: the list's offset, how far the field's text is from its place, and the text beside it (`-` for none), in points, for UI tests |
 
 Writing a UI test (`iOS/CraUITests`): pages are `data:` addresses passed with `-CraOpenURL`, so
 no test needs the network. The exceptions are the tests that need a real http(s) page (`PopupTests`' form POSTs, `PlainHTTPTests`, `CertificateTests`, `ExternalLinkTests`, `TabSwitcherIconTests`):

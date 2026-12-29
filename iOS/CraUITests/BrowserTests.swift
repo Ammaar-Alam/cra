@@ -3772,6 +3772,35 @@ final class SuggestionScrollTests: BrowserTestCase {
         sleep(1)
         XCTAssertEqual(field.value as? String, "ovens", "back at the top, what was typed")
     }
+
+    // promise: #3042
+    /// Dragged up and back, the suggestions carry their texts through the field: each step of the list moves the
+    /// field's text by as much, with the next one a row's height away, and both rest where they started.
+    func testTheTextsRideThroughTheFieldWithTheSuggestions() {
+        launch(["-CraFakeSuggestions", "YES", "-CraTraceSuggestionRide", "YES"])
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("ovens")
+        XCTAssertTrue(app.descendants(matching: .any)["suggestion-9"].waitForExistence(timeout: 5), "ten rows are listed")
+        let list = app.scrollViews["suggestion-list"]
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        start.press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+        keep("suggestion-ride-rest")
+
+        let trace = app.descendants(matching: .any)["suggestion-ride-trace"].value as? String ?? ""
+        let steps = trace.split(separator: " ").map { $0.split(separator: ",").map { Double($0) } }
+        let between = steps.filter { $0[2] != nil }
+        XCTAssertGreaterThan(between.count, 10, "the list was seen between two rows: \(trace)")
+        for step in between {
+            guard let offset = step[0], let text = step[1], let neighbor = step[2] else { continue }
+            let row = (offset / 56).rounded()
+            XCTAssertEqual(text, row * 56 - offset, accuracy: 0.4, "the field's text is as far off as the list, at \(offset)")
+            XCTAssertEqual(abs(neighbor - text), 56, accuracy: 0.4, "the text beside it is a row away, at \(offset)")
+        }
+        XCTAssertEqual(steps.last?[1], 0, "the text rests in its place: \(trace.suffix(80))")
+        XCTAssertNil(steps.last?[2] ?? nil, "with none beside it")
+    }
 }
 
 final class SuggestionSteadyTests: BrowserTestCase {
