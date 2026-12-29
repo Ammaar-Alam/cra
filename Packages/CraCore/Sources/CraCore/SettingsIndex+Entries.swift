@@ -88,6 +88,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Dark websites", detail: "Light-only sites are drawn dark too.", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Sites kept light", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Sites…", detail: "", marked: false),
+        SettingsEntry(tab: .design, page: .pages, section: "", title: "Normalize space icon sizes", detail: "Emojis, symbols and pictures look equally large.", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Allow websites to get your theme data", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Enable Boosts on websites you visit", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .appIcon, section: "", title: "Icon", detail: "", marked: true),

@@ -319,8 +319,16 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         let wasCollapsed = collapsed
         observation.track({
             guard let space = store.space(spaceID) else { return }
+            let normalize = store.settings.normalizeSpaceIconSize
             emoji.stringValue = space.emoji
-            symbol.image = SpaceIconImage.glyph(for: space, points: 13)
+            let emojiSize: CGFloat = if normalize, !space.emoji.isEmpty {
+                SpaceIconImage.normalizedEmojiFontSize(for: space.emoji, target: SpaceIconSize.headerTarget)
+            } else {
+                14
+            }
+            if emoji.font?.pointSize != emojiSize { emoji.font = .systemFont(ofSize: emojiSize) }
+            symbol.image = SpaceIconImage.glyph(for: space, points: normalize ? SpaceIconSize.headerTarget : 13,
+                                                normalized: normalize)
             title.stringValue = space.title
             blank = space.standaloneWindowID != nil
             colors = SidebarColors(ui.shownPalette(of: space))

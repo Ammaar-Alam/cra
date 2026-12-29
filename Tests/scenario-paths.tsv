@@ -62,7 +62,7 @@
 ^Sources/Cra/Services/PasswordSavePrompts\.swift	page-save-password,password-save-dialog-drawn
 ^Sources/Cra/Services/ExtensionInstallPrompts\.swift	extension-dialogs,extension-install-dialog-drawn
 ^Sources/Cra/Services/TranslatedSitePrompts\.swift	settings-translate-reset
-^(Packages/CraCore/Sources/CraCore/SpaceIconTint|Sources/Cra/UI/SpaceIconImage)\.swift	space-picture-tint
+^(Packages/CraCore/Sources/CraCore/SpaceIcon(Tint|Size)|Sources/Cra/UI/SpaceIconImage)\.swift	space-picture-tint,space-icon-normalize
 ^(Packages/CraCore/Sources/CraCore/LittleWindow(Raise|Activation)|Sources/Cra/UI/Windows/LittleShellView)\.swift	little-window-leaves-browser,little-window-no-browser-flash,link-that-never-comes,little-window-activates-on-desktop,little-window-stage-manager,little-window-stage-manager-click
 ^(Sources/Cra/Services/SoftwareUpdater|Packages/CraCore/Sources/CraCore/(UpdateRestartHold|UpdateMarker))\.swift	update-restart-asks-pages,updater-relaunch-downloads,home-page-whats-new-version
 ^(Sources/Cra/Services/Import/(SafariImporter|BookmarksFileImporter)|Packages/CraCore/Sources/CraCore/Bookmark(HTML|TextDecoder))\.swift	bookmarks-file-import
