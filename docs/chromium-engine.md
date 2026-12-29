@@ -869,3 +869,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     Expired visits and other devices' visits are left out, and so is the page the ✕ in ⌘T deletes, which keeps its
     archived tabs (#779). Chromium says nothing of a range without a visit of its own. Scenarios
     `history-deleted-by-extension` and `command-bar-delete-keeps-archived`.
+- 29 Dec 2026: **engine-159.0.8154.113-42**: Dark websites lightens large dark drawings (#3072), a Blink patch only.
+  - Chrome 159 leaves every SVG over 64 px as it is under force dark, so Wikipedia's formulas stayed black on a page turned
+    dark. `cra-dark-drawings.patch` looks at what such an SVG paints: only dark fills and lines on no background of its own,
+    and it is lightened as the text is. A light fill, light text, a gradient or pattern, a picture, or a dark rectangle over
+    most of it, and it keeps its colours, as in Chrome. A light line alone doesn't count: a chart's orange curve stays and
+    its black axes are lightened. An inline SVG whose script changes the answer later is painted again. Scenario
+    `dark-websites-drawings`.
