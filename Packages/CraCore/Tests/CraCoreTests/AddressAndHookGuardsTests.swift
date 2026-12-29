@@ -150,11 +150,46 @@ struct AddressAndHookGuardsTests {
     }
 }
 
+/// An address field names the site whose page is shown: only a "www." in front of the host may be left out. Taken out anywhere
+/// in it, one site's host reads as another's.
+struct ShownHostTests {
+    private static let lookalikes = [("https://awww.pple.com/login", "awww.pple.com"), ("https://paypal.www.com/", "paypal.www.com"),
+                                     ("https://paypal.cwww.om/", "paypal.cwww.om"), ("https://www.awww.pple.com/", "awww.pple.com")]
+
+    @Test(arguments: lookalikes) func aSiteNeverReadsAsAnother(url: String, shown: String) {
+        #expect(AppSettings.siteKey(for: url) == shown)
+        #expect(WebHost.shown(for: url) == shown)
+        let tab = TabData(url: url, title: "")
+        #expect(tab.sidebarSubtitle(developerMode: true) == shown)
+    }
+
+    @Test func aLeadingWWWIsStillLeftOut() {
+        #expect(WebHost.shown(for: "https://www.example.com/a") == "example.com")
+        #expect(AppSettings.siteKey(for: "https://WWW.Example.com/a") == "example.com")
+        #expect(WebHost.shown(for: "https://www.xn--90afbaegsvtbbvj3lm.xn--p1ai/") == "мысдобройодежды.рф")
+        #expect(WebHost.shown(for: "about:blank") == nil)
+        #expect(WebHost.shown(for: "") == nil)
+    }
+}
+
 /// A program on the Mac can copy the everyday data folder and start Cra on the copy: a folder "of its own", but one that opens
 /// with Cra's Keychain key. So a Cra something outside may drive never uses that key, and a folder that needs it takes no driver.
 struct OutsideControlTests {
     private func control(hooks: Bool = false, switches: Bool = false, own: Bool = true, everyday: Bool = false, keychain: Bool = false) -> OutsideControl {
         OutsideControl(wantsHooks: hooks, wantsSwitches: switches, folderIsOwn: own, profileIsEveryday: everyday, opensWithKeychainKey: keychain)
+    }
+
+    /// Launch arguments that let agents in without asking, or let them do more, drive Cra as much as a command file does.
+    @Test(arguments: ["mcpApprovesAgents", "mcpAllowsRepl", "mcpAllowsScripts", "mcpAllowsHistory"])
+    func anArgumentThatLetsAgentsInIsAHook(argument: String) {
+        #expect(TestHooks.areAsked(commandFile: nil, scriptingURLs: false, arguments: [argument, "AppleLanguages"]))
+    }
+
+    @Test func ordinaryArgumentsAreNoHook() {
+        #expect(!TestHooks.areAsked(commandFile: nil, scriptingURLs: false, arguments: ["AppleLanguages", "NSDocumentRevisionsDebugMode", "mcpEnabled"]))
+        #expect(!TestHooks.areAsked(commandFile: "", scriptingURLs: false, arguments: []))
+        #expect(TestHooks.areAsked(commandFile: "/tmp/commands", scriptingURLs: false, arguments: []))
+        #expect(TestHooks.areAsked(commandFile: nil, scriptingURLs: true, arguments: []))
     }
 
     @Test func anOrdinaryLaunchTakesNoDriverAndKeepsItsKey() {

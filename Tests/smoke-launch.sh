@@ -172,7 +172,7 @@ refuses() {
   mkdir -p "$data"
   cp "$DATA/settings.json" "$DATA/windows.json" "$data/"
   CRA_DATA_DIR="$data" CFFIXED_USER_HOME="$home" CRA_COMMAND_FILE="$TEST_DIR/refused" CRA_TEST_BACKGROUND=1 CRA_TEST_MOCK_KEYCHAIN=1 \
-    "$APP/Contents/MacOS/$EXE" --remote-debugging-port=0 > "$log" 2>&1 &
+    "$APP/Contents/MacOS/$EXE" --remote-debugging-port=0 -mcpApprovesAgents YES > "$log" 2>&1 &
   PID=$!
   for _ in $(seq 120); do
     grep -qE 'CRA_COMMAND_FILE ignored|reads commands from CRA_COMMAND_FILE' "$log" && break
@@ -183,6 +183,7 @@ refuses() {
   [ ! -e "$TEST_DIR/refused" ] || fail "$label: Cra opened the command file"
   grep -q "left out on $folder: --remote-debugging-port=0" "$log" || fail "$label: Chromium got --remote-debugging-port"
   sleep 2
+  grep -q -- '-mcpApprovesAgents ignored' "$log" || fail "$label: agents get in without a question"
   [ ! -e "$data/Chromium/DevToolsActivePort" ] || fail "$label: a debugging port is open"
   helper "$PID" > /dev/null || fail "$label: the app did not take the quit event"
   for _ in $(seq 60); do

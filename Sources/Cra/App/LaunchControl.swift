@@ -9,7 +9,8 @@ enum LaunchControl {
         || environment("CRA_TEST_EVERYDAY_PROFILE") == "1"
 
     static let current = OutsideControl(
-        wantsHooks: environment("CRA_COMMAND_FILE") != nil || UserDefaults.standard.bool(forKey: "scriptingURLs"),
+        wantsHooks: TestHooks.areAsked(commandFile: environment("CRA_COMMAND_FILE"), scriptingURLs: UserDefaults.standard.bool(forKey: "scriptingURLs"),
+                                       arguments: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain).keys),
         wantsSwitches: ChromiumArguments.asksForControl(ProcessInfo.processInfo.arguments),
         folderIsOwn: AppPaths.allowsTestHooks,
         profileIsEveryday: profileIsEveryday,

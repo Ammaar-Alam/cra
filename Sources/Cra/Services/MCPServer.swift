@@ -418,9 +418,12 @@ extension MCPServer {
         set { settings.sidebarMark = newValue }
     }
 
-    /// A YES/NO launch argument (-key YES), never a saved preference.
+    /// A YES/NO launch argument (-key YES), never a saved preference. Only where a test may drive Cra from outside
+    /// (`TestHooks.agentArguments`): on the everyday folder the user's own answers count.
     private static func launchArgument(_ key: String) -> Bool {
-        UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[key] != nil && UserDefaults.standard.bool(forKey: key)
+        guard UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[key] != nil, UserDefaults.standard.bool(forKey: key) else { return false }
+        if !LaunchControl.current.hooks { CraLog.note("-\(key) ignored: it needs a data folder of its own (CRA_DATA_DIR)") }
+        return LaunchControl.current.hooks
     }
 
     private nonisolated static var settingsFile: URL { AppPaths.file("mcp.json") }
