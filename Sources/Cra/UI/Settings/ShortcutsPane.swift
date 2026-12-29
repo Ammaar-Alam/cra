@@ -522,6 +522,8 @@ enum ShortcutDescriptions {
         "pinTab": L10n.key("Pin the tab or unpin it."),
         "nextTab": L10n.key("Switch to the next tab."),
         "previousTab": L10n.key("Switch to the previous tab."),
+        TabReorder.up: L10n.key("Move the current tab one place up in its list."),
+        TabReorder.down: L10n.key("Move the current tab one place down in its list."),
         "recentTab": L10n.key("Open the tab switcher and cycle through recent tabs, like ⌘Tab for apps."),
         "recentTabBackward": L10n.key("Cycle backwards through recent tabs in the tab switcher."),
         "recentTabAllSpaces": L10n.key("Open the tab switcher on recent tabs from every space. Picking one goes to its space; a quick tap goes back."),

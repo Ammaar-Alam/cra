@@ -2341,6 +2341,17 @@ extension SidebarStore {
         if !wasPinned, it.isTab, it.title == nil, !isIncognito(item: id), case .pinned? = rootContainerKind(newParent) { tabPinned(id) }
     }
 
+    /// Move Tab Up / Down (#3087, TabReorder): the row the tab is in goes one place in its own list; a pane takes its
+    /// split along. A live folder keeps its own order. False when it stays where it is.
+    @discardableResult
+    func moveRow(of tab: UUID, down: Bool) -> Bool {
+        let row = splitContaining(tab)?.id ?? tab
+        guard let list = items[row]?.parentID, liveFolder(containing: row) == nil,
+              let gap = TabReorder.gap(for: row, in: items[list]?.children ?? [], down: down) else { return false }
+        moveItem(row, to: list, index: gap)
+        return true
+    }
+
     /// Moves several items so they end up next to each other, in the given
     /// order, starting at `index` (appended when nil).
     func moveItems(_ ids: [UUID], to newParent: UUID, index: Int?) {

@@ -4100,6 +4100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "readerMode": main.toggleReader()
         case "nextTab": main.cycleTab(1)
         case "previousTab": main.cycleTab(-1)
+        case TabReorder.up, TabReorder.down:
+            if let c = current { store.moveRow(of: c, down: id == TabReorder.down) }
         // ⌃Tab lists every space's recent tabs, as Arc 1.177's does, unless "⌃Tab stays in the current Space" (#1526).
         case "recentTab", "recentTabBackward", "recentTabAllSpaces", "recentTabAllSpacesBackward":
             main.cycleRecentTabs(id.hasSuffix("Backward") ? -1 : 1, event: NSApp.currentEvent,

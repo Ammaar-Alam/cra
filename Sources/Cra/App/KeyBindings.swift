@@ -422,6 +422,9 @@ extension KeyBindingRegistry {
             // Arc: Next Tab ⌥⌘↓ and ⌘}, Previous Tab ⌥⌘↑ and ⌘{ (Settings ▸ Shortcuts).
             KeyAction(id: "nextTab", name: L10n.key("Next Tab"), section: .tabs, shortcuts: [Shortcut(Shortcut.down, cmdOpt), Shortcut("]", cmdShift)], inCommandBar: false),
             KeyAction(id: "previousTab", name: L10n.key("Previous Tab"), section: .tabs, shortcuts: [Shortcut(Shortcut.up, cmdOpt), Shortcut("[", cmdShift)], inCommandBar: false),
+            // Not in Arc (#3087): Next and Previous Tab's keys with ⇧. ⇧⌘↑ and ⇧⌘↓ add a split.
+            KeyAction(id: TabReorder.up, name: L10n.key("Move Tab Up"), section: .tabs, shortcuts: [Shortcut(Shortcut.up, cmdOptShift)], inCommandBar: false),
+            KeyAction(id: TabReorder.down, name: L10n.key("Move Tab Down"), section: .tabs, shortcuts: [Shortcut(Shortcut.down, cmdOptShift)], inCommandBar: false),
             // Arc: Tabs ▸ Reveal Tab in Sidebar; Reveal Current Tab ⌃Space.
             KeyAction(id: "revealTab", name: L10n.key("Reveal Tab in Sidebar"), section: .tabs, shortcuts: [Shortcut(Shortcut.space, .control)], triggers: ["reveal", "find tab"]),
             KeyAction(id: "recentTab", name: L10n.key("Next Recent Tab"), section: .tabs, shortcuts: [Shortcut(Shortcut.tab, .control)], inCommandBar: false),

@@ -163,6 +163,7 @@ enum StoreTests {
             { folderSystemSymbols() },
             { moveTabToSpace() },
             { pinnedTabKeepsItsPageWhenMoved() },
+            { moveTabUpAndDown() },
             { moveTabToFolder() },
             { moveFolderToSpace() },
             { dropOnTheItemsOwnSpace() },
@@ -5873,6 +5874,32 @@ enum StoreTests {
 
         expect(!store.moveTabToFolder(tab.id, folder: UUID()) && store.item(tab.id)?.parentID == release.id, "a folder that isn't there does nothing")
         expect(!store.moveTabToFolder(blandet.id, folder: local.id), "only tabs move this way")
+    }
+
+    // promise: #3087
+    @MainActor
+    private static func moveTabUpAndDown() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.focusedSpaceID
+        let today = store.space(space)!.todayContainerID, pinnedList = store.space(space)!.pinnedContainerID
+        let c = store.createTab(url: "https://example.com/c"), b = store.createTab(url: "https://example.com/b"), a = store.createTab(url: "https://example.com/a")
+        let mine = Set([a.id, b.id, c.id])
+        func order(_ list: UUID) -> [UUID] { store.children(of: list).map(\.id).filter { list != today || mine.contains($0) } }
+        store.moveItems([a.id, b.id, c.id], to: today, index: 0)
+        store.selectTab(a.id)
+        expect(store.moveRow(of: a.id, down: true) && order(today) == [b.id, a.id, c.id], "Move Tab Down goes past one row")
+        expect(store.selectedTabID == a.id, "and the tab stays open")
+        expect(store.moveRow(of: a.id, down: false) && order(today) == [a.id, b.id, c.id], "Move Tab Up brings it back")
+        expect(!store.moveRow(of: a.id, down: false) && order(today) == [a.id, b.id, c.id], "the top of Today is the end: it isn't pinned")
+
+        let p = store.createTab(url: "https://example.com/p", pinned: true), q = store.createTab(url: "https://example.com/q", pinned: true)
+        store.moveItems([p.id, q.id], to: pinnedList, index: 0)
+        expect(store.moveRow(of: p.id, down: true) && order(pinnedList).prefix(2) == [q.id, p.id] && store.isPinned(p.id), "a pinned tab moves among the pinned ones")
+
+        let split = store.createSplit(with: [b.id, c.id])!
+        store.moveItems([a.id, split.id], to: today, index: 0)
+        expect(store.moveRow(of: c.id, down: false) && store.children(of: today).prefix(2).map(\.id) == [split.id, a.id]
+               && store.children(of: split.id).map(\.id) == [b.id, c.id], "a pane takes its whole split along")
     }
 
     /// A pinned tab on another page than its own, dragged to another place in Pinned, had that page as its pinned page
