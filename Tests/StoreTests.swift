@@ -279,6 +279,7 @@ enum StoreTests {
             { archiveTabsBelow() },
             { archiveTabsAboveAndOthers() },
             { splitIconAndReset() },
+            { splitPictureIcon() },
             { numberedSidebarItems() },
             { collapsedShortcutTabs() },
             { clearTodayKeepsSelectedAndPlaying() },
@@ -12777,6 +12778,23 @@ enum StoreTests {
         store.setSplitIcon(a.id, .emoji("🙃"))
         expect(store.item(a.id)?.split == nil, "a tab takes no split icon")
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
+    }
+
+    /// A split's icon can be a picture too: Duplicate keeps it, and Reset Name and Icon takes it away.
+    @MainActor
+    private static func splitPictureIcon() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Pictures", emoji: "🧩").id
+        let a = store.createTab(url: "https://a.example/", in: sid, select: false)
+        let b = store.createTab(url: "https://b.example/", in: sid, select: false)
+        guard let split = store.createSplit(with: [a.id, b.id]) else { return expect(false, "the split is made") }
+        let picture = SpaceIcon.image(Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]))
+        store.setSplitIcon(split.id, .emoji("😀"))
+        store.setSplitIcon(split.id, picture)
+        expect(store.item(split.id)?.split?.icon == picture && store.item(split.id)?.split?.emoji == nil, "a picture replaces the emoji")
+        expect(store.duplicateSplit(split.id)?.split?.icon == picture, "its copy keeps the picture")
+        store.resetSplitNameAndIcon(split.id)
+        expect(store.item(split.id)?.split?.icon == SpaceIcon.none, "Reset Name and Icon takes the picture away")
     }
 
     /// An incognito window's pages all load in one off-the-record context, whatever profile its

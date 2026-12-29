@@ -1278,8 +1278,8 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   shows a trash button.
 - [O live] Share Split View… shows the share warning sheet: "Send this Split View to anyone, on any browser.",
   "Anyone with this link can view your Split View. …", Cancel / Copy Link to Split View (offline, no link made).
-- Cra (#600): SidebarMenus.split follows these rows; SplitData.emoji/symbol hold the icon (SpaceIconPicker without
-  its Image tab); the share link is FolderShareLink's, toast "Copied Folder URL".
+- Cra (#600): SidebarMenus.split follows these rows; SplitData.emoji/symbol hold the icon, or
+  iconImage a picture (Cra's own; the picker is a tab's, TabIconPicker); the share link is FolderShareLink's, toast "Copied Folder URL".
 
 ### Clear cookies / cache (Arc 1.171, 30 Oct)
 - [O] Command bar: "clear" lists Clear Cache and Refresh (selected, above the typed row), then "clear", then
