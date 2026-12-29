@@ -153,3 +153,20 @@ import Testing
                       "/private/tmp/own/mcp-exports/page.pdf"])
     func otherFilesDo(path: String) { #expect(allows(path)) }
 }
+
+@Suite struct ShownPageAddressTests {
+    @Test func theNextAddressWaitsForItsPage() {
+        #expect(!ShownPageAddress.showsNow("https://bank.example/", committed: "https://evil.example/"))
+        #expect(ShownPageAddress.showsNow("https://evil.example/#more", committed: "https://evil.example/#more"), "a page's own change")
+        #expect(ShownPageAddress.showsNow("https://bank.example/", committed: nil), "a new tab has no other page to mix it up with")
+        // window.open's empty page is one its opener can write in.
+        #expect(!ShownPageAddress.showsNow("https://bank.example/", committed: "about:blank"))
+    }
+
+    @Test func aPagesMenuNamesThePageThatIsThere() {
+        let page = URL(string: "https://evil.example/"), next = URL(string: "https://bank.example/")
+        #expect(ShownPageAddress.whileLoading(next, page: page, isLoading: true) == page)
+        #expect(ShownPageAddress.whileLoading(next, page: next, isLoading: false) == next)
+        #expect(ShownPageAddress.whileLoading(next, page: nil, isLoading: true) == next)
+    }
+}

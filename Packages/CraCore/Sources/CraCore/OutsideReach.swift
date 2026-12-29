@@ -66,3 +66,15 @@ public enum SigningRequirement {
         return "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
     }
 }
+
+/// The address a tab shows while it goes from one page to another, on Safari's engine (the Mac's tabs, the iPhone's): the
+/// old page's until the new one is there, as Chromium does. WebKit names the next page as soon as it is asked for, and a
+/// page that sends the tab to a site that never answers would stand under that site's name.
+public enum ShownPageAddress {
+    /// Whether `address`, which WebKit has just named, is shown now. `committed`: the page in the tab, nil when there is
+    /// none yet or this macOS doesn't say.
+    public static func showsNow(_ address: String, committed: String?) -> Bool { committed == nil || committed == address }
+
+    /// The address for a page's own menu. `page`: the page in the tab's list of pages.
+    public static func whileLoading(_ address: URL?, page: URL?, isLoading: Bool) -> URL? { isLoading ? page ?? address : address }
+}

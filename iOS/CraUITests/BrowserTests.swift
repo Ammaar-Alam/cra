@@ -3301,6 +3301,10 @@ final class PageBasicsTests: BrowserTestCase {
         app.webViews.buttons["Leave"].tap()
         XCTAssertTrue(app.alerts["127.0.0.1"].waitForExistence(timeout: 8), app.alerts.firstMatch.label)
         app.alerts.buttons["Cancel"].tap()
+        // The page's menu too: the other site hasn't answered yet (CraCore `ShownPageAddress`).
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.staticTexts["menu-host"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["menu-host"].label, "127.0.0.1")
     }
 }
 

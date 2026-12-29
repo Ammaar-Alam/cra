@@ -2295,11 +2295,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            browser.executeJavaScript("chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true})")
+            browser.executeJavaScript(CrxPackage.developerModeOn)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak browser] in
                 guard let browser else { return }
                 PageFileDrop.drop(file.path, on: browser.containerView)
                 CraLog.note("crx install: \(file.lastPathComponent): dropped on chrome://extensions")
+                // Chrome has the package: its own question and checks don't need the mode any more.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak browser] in
+                    guard let browser, browser.currentURL.hasPrefix("chrome://extensions") else { return }
+                    browser.executeJavaScript(CrxPackage.developerModeBack)
+                }
             }
         }
     }
