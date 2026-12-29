@@ -31,3 +31,10 @@ expect-log space dock pictures two-again: image picture,
 cra://debug?spaceEmoji=🍎
 cra://debug?spaceDockPictures=emoji
 expect-log space dock pictures emoji: 🍎, 
+
+# Change Space Icon… on a space with a picture shows it Closed and Open.
+cra://debug?spaceIconImage=${FIXTURES}/../../brand/cra-segments.svg
+cra://debug?listMenu=picker&run=Change%20Space%20Icon%E2%80%A6
+until-log cra://debug?iconPickerStage=space icon picker stage space: closed and open$
+cra://debug?key=%1B,53,0
+until-log cra://debug?iconPicker=stage-closed icon picker stage-closed: closed$

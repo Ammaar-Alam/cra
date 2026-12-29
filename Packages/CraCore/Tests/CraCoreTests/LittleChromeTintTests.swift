@@ -33,6 +33,12 @@ struct LittleChromeTintTests {
         #expect(red.left != teal.left && red.button != teal.button)
     }
 
+    @Test func aMutedSpaceKeepsAMutedStrip() {
+        let green = Self.tones(Self.theme(["#6E9A72"]), dark: false)
+        #expect(DialogPalette.chroma(green.left) < 0.1, "without the limit #C0FCC6, a neon mint: \(green.left)")
+        #expect(abs(Self.hue(green.left) - 125) < 5)
+    }
+
     @Test func aGreySpaceGivesAGreyStrip() {
         let grey = Self.tones(Self.theme(["#8A8A8A"]), dark: true)
         for c in [grey.left, grey.right, grey.button] { #expect(DialogPalette.chroma(c) < 0.001) }

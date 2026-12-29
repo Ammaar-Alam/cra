@@ -41,7 +41,7 @@ enum TabIconPicker {
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
                                      onPickImage: { set(.image($0)) }, onRemove: { set(.none) },
                                      suggested: item.isFolder ? FolderIconSuggestionService.shared.suggestions(for: id, store: store) : nil,
-                                     footer: look.map { AnyView($0) })
+                                     footer: look.map { AnyView($0) }, showsDockStates: false)
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
         host.preferredContentSize = picker.size

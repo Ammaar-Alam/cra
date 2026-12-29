@@ -14,12 +14,14 @@ extension LittleChromeTones {
     }
 
     /// These tones in `color`'s hue; as they are without one. The padlock keeps its orange, and the space's name is in
-    /// the space's colour already.
+    /// the space's colour already. No tone is more saturated than the space's colour: Arc's near-white light strip is nearly
+    /// fully saturated, which made a muted green space's strip neon.
     public func tinted(by color: RGB?) -> LittleChromeTones {
         guard let color else { return self }
-        let hue = ToastTones.hsl(color).h, share = min(1, DialogPalette.chroma(color) / DialogPalette.fullChroma)
+        let (hue, saturation, _) = ToastTones.hsl(color)
+        let share = min(1, DialogPalette.chroma(color) / DialogPalette.fullChroma)
         var t = self
-        for path in Self.tintedPaths { t[keyPath: path] = DialogPalette.recoloured(self[keyPath: path], hue: hue, share: share) }
+        for path in Self.tintedPaths { t[keyPath: path] = DialogPalette.recoloured(self[keyPath: path], hue: hue, share: share, most: saturation) }
         return t
     }
 

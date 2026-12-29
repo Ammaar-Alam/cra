@@ -206,6 +206,9 @@ extension AppDelegate {
             CraLog.note("icon picker keys \(label): \(IconPickerEscapeView.searchHasKeys ? "search field" : "elsewhere")")
             return true
         }
+        // iconPickerStage=<label>: what its Image tab shows: "drop", "closed and open" for a space's picture, "picture" for
+        // a tab's, or "none" on the other tabs.
+        if let label = dict["iconPickerStage"] { CraLog.note("icon picker stage \(label): \(IconPickerEscapeView.stageReadout)"); return true }
         // iconPickerTab=<n>: the nth of its tabs (Emoji, Icon, Image), as picked there.
         if let n = dict["iconPickerTab"].flatMap(Int.init) {
             CraLog.note("icon picker tab \(n): \(IconPickerEscapeView.pickTab(n) ? "picked" : "none")")

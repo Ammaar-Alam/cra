@@ -28,9 +28,6 @@ struct SpaceIconPicker: View {
     var palette: SpacePalette? = nil
     /// Settings ▸ Design ▸ Pages ▸ Normalize space icon sizes: reflected in the Image studio's dock preview.
     var normalizeImageSize: Bool = false
-    /// Whether the Image tab shows the picture as the dock does, Closed and Open: only a space's icon has those two. A
-    /// tab's, a group's or a split's shows once, as it is.
-    var showsDockStates: Bool = true
     /// The Icon tab's grid before anything is typed, and what draws a cell that isn't an SF Symbol: a folder's opens on
     /// Arc's folder glyphs (FolderIconPick.pickerSuggestions), as Arc's folder picker does.
     var symbolSuggestions: [String] = SpaceSymbolGrid.symbols
@@ -42,6 +39,9 @@ struct SpaceIconPicker: View {
     var footer: AnyView? = nil
     /// The width the footer's control needs.
     var footerWidth: CGFloat = 0
+    /// Whether the Image tab shows the picture as the dock does, Closed and Open: only a space's icon has those two. A
+    /// tab's, a group's or a split's shows once, as it is.
+    var showsDockStates: Bool = true
 
     /// Compact popover size (tabs, folders, splits, dialogs).
     static let size = NSSize(width: 272, height: 272)
@@ -112,7 +112,7 @@ struct SpaceIconPicker: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Self.trashGap) {
-                IconPickerTabBar(tab: $tab, showsImage: showsImage)
+                IconPickerTabBar(tab: $tab, showsImage: showsImage, stage: stageShown)
                 IconPickerRemoveButton(enabled: canRemove, action: onRemove)
             }
             .padding(.horizontal, barInset)
@@ -146,6 +146,9 @@ struct SpaceIconPicker: View {
         .onChange(of: tab) { tonesOf = nil }
         .onChange(of: picked, initial: true) { Self.chosenShown = shownSymbol ?? (shownEmoji.isEmpty ? "none" : shownEmoji) }
     }
+
+    /// What the Image tab shows: the drop pad, a space's picture Closed and Open, or another's once.
+    private var stageShown: String { tab != 2 ? "none" : shownImage == nil ? "drop" : showsDockStates ? "closed and open" : "picture" }
 
     /// `cra://debug?spaceIconPick=`: the icon highlighted in the open picker, or "closed", and a click on one in its grid.
     static var chosenReadout: String { IconPickerEscapeView.shownWindow == nil ? "closed" : chosenShown }
@@ -248,6 +251,8 @@ struct SpaceIconPicker: View {
 private struct IconPickerTabBar: View {
     @Binding var tab: Int
     let showsImage: Bool
+    /// For `IconPickerEscapeView.stageReadout`.
+    let stage: String
     private let ink = Color.primary
     @Namespace private var ns
     @State private var hovered: Int?
@@ -298,7 +303,7 @@ private struct IconPickerTabBar: View {
         .padding(3)
         .frame(height: 28)
         .background(Capsule().fill(ink.opacity(0.07)))
-        .background(IconPickerTabsMarker(count: tabs.count) { tab = $0 })
+        .background(IconPickerTabsMarker(count: tabs.count, stage: stage) { tab = $0 })
         .animation(ReduceMotion.isOn ? nil : .easeOut(duration: Design.Motion.hover), value: hovered)
     }
 }
@@ -329,18 +334,21 @@ private struct IconPickerTabLayout: Layout {
 /// Where the tab bar is, for `IconPickerEscapeView`'s readouts: SwiftUI draws the capsules, so there is no view of theirs to find.
 private struct IconPickerTabsMarker: NSViewRepresentable {
     let count: Int
+    let stage: String
     let pick: (Int) -> Void
 
     func makeNSView(context: Context) -> IconPickerTabsMarkerView { IconPickerTabsMarkerView() }
 
     func updateNSView(_ view: IconPickerTabsMarkerView, context: Context) {
         view.count = count
+        view.stage = stage
         view.pick = pick
     }
 }
 
 final class IconPickerTabsMarkerView: NSView {
     var count = 0
+    var stage = ""
     var pick: (Int) -> Void = { _ in }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -572,6 +580,9 @@ final class IconPickerEscapeView: NSView {
 
     /// `cra://debug?iconPickerKeys=`: whether the open picker's search field has the keyboard, so letters land in it (#3049).
     static var searchHasKeys: Bool { ((shownWindow?.firstResponder as? NSTextView)?.isFieldEditor) == true }
+
+    /// `cra://debug?iconPickerStage=`: what the open picker's Image tab shows (SpaceIconPicker.stageShown).
+    static var stageReadout: String { shownPicker.flatMap(parts(of:))?.tabs.stage ?? "closed" }
 
     /// `cra://debug?iconPickerTab=<n>`: the nth of Emoji | Icon | Image, as picked there.
     static func pickTab(_ n: Int) -> Bool {

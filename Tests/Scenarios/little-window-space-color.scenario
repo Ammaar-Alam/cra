@@ -12,11 +12,11 @@ cra://debug?littleShown=off
 expect-log little shown off: windows=1 space=Work .* gradient=#EBECFE-#FEF5F5 name=#577E5B padlock=
 cra://debug?littleWindowInSpaceColor=on
 cra://debug?littleShown=work
-expect-log little shown work: windows=1 space=Work .* gradient=WORK name=#577E5B padlock=
+expect-log little shown work: windows=1 space=Work .* gradient=#E8EFE9-#F5F8F5 name=#577E5B padlock=
 cra://debug?littleCommit=home
 expect-log little commit home: Focus on Home
 cra://debug?littleShown=home
-expect-log little shown home: windows=1 space=Home .* gradient=HOME name=#907206 padlock=
+expect-log little shown home: windows=1 space=Home .* gradient=#FCEDBA-#FCF7E4 name=#907206 padlock=
 cra://debug?littleWindowInSpaceColor=off
 cra://debug?littleShown=again
 expect-log little shown again: windows=1 space=Home .* gradient=#EBECFE-#FEF5F5 name=#907206 padlock=
