@@ -1664,6 +1664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillShutdown() {
+        SoftwareUpdater.shared.prewarmer.craQuits()
         memoryPressureSource?.cancel()
         memoryPressureSource = nil
         commandFileWatcher?.stop()
