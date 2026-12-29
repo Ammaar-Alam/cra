@@ -165,7 +165,7 @@ MainActor.assumeIsolated {
     var scopes = extensions.profiles
     if profileIsFree {
         do {
-            paths.append(try ChromiumFilterLists.install())
+            paths.append(try ChromiumFilterLists.install(restoreRules: delegate.store.settings.craBlocks(on: .chromium)))
             scopes = scopes.map { $0 + ",*" }
         } catch { CraLog.note("network filter setup failed: " + error.localizedDescription) }
     }
