@@ -64,12 +64,12 @@ enum TestRoot { case today }
     /// The pop-ups a case's `$popup` rules stop, by address, and the page each was asked from (PopupFilters).
     var stoppedPopups: Set<String> = []
     private(set) var popupOpeners: [String] = []
-    func blocksPopup(url: String, opener: String) -> Bool {
+    func blocksPopup(url: String, opener: String, on engine: PageEngine) -> Bool {
         popupOpeners.append(opener)
         return stoppedPopups.contains(url)
     }
-    func style(for host: String) -> String { styles[host] ?? "" }
-    func procedural(for host: String) -> [String] { procedurals[host] ?? [] }
+    func style(for host: String, on engine: PageEngine) -> String { styles[host] ?? "" }
+    func procedural(for host: String, on engine: PageEngine) -> [String] { procedurals[host] ?? [] }
 }
 /// The filter lists' page scripts (#845): the selectors named, so a case can see which ran.
 @MainActor enum FilterPageScripts {
