@@ -28,6 +28,9 @@ struct SpaceIconPicker: View {
     var palette: SpacePalette? = nil
     /// Settings ▸ Design ▸ Pages ▸ Normalize space icon sizes: reflected in the Image studio's dock preview.
     var normalizeImageSize: Bool = false
+    /// Whether the Image tab shows the picture as the dock does, Closed and Open: only a space's icon has those two. A
+    /// tab's, a group's or a split's shows once, as it is.
+    var showsDockStates: Bool = true
     /// The Icon tab's grid before anything is typed, and what draws a cell that isn't an SF Symbol: a folder's opens on
     /// Arc's folder glyphs (FolderIconPick.pickerSuggestions), as Arc's folder picker does.
     var symbolSuggestions: [String] = SpaceSymbolGrid.symbols
@@ -126,7 +129,7 @@ struct SpaceIconPicker: View {
                                 onPick: { pick(.symbol($0)) }, onReturn: onReturn)
             } else {
                 SpaceImageTab(current: shownImage, palette: palette,
-                              normalizeSize: normalizeImageSize, inset: barInset,
+                              normalizeSize: normalizeImageSize, showsDockStates: showsDockStates, inset: barInset,
                               onPick: { pick(.image($0)) }, onChoosing: onChoosingImage)
             }
             if let footer {
@@ -968,6 +971,7 @@ struct SpaceImageTab: View {
     let current: Data?
     var palette: SpacePalette? = nil
     var normalizeSize: Bool = false
+    var showsDockStates: Bool = true
     var inset: CGFloat = 14
     let onPick: (Data) -> Void
     var onChoosing: ((Bool) -> Void)? = nil
@@ -1012,12 +1016,16 @@ struct SpaceImageTab: View {
             } else {
                 Color.primary.opacity(0.05)
             }
-            HStack(spacing: 0) {
-                dockPreviewSide(data: data, open: false, points: iconPoints)
-                Rectangle()
-                    .fill(stageInk.opacity(0.12))
-                    .frame(width: 0.5, height: 56)
-                dockPreviewSide(data: data, open: true, points: iconPoints)
+            if showsDockStates {
+                HStack(spacing: 0) {
+                    dockPreviewSide(data: data, open: false, points: iconPoints)
+                    Rectangle()
+                        .fill(stageInk.opacity(0.12))
+                        .frame(width: 0.5, height: 56)
+                    dockPreviewSide(data: data, open: true, points: iconPoints)
+                }
+            } else if let image = SpaceIconImage.picture(data, points: 64) {
+                Image(nsImage: image).foregroundStyle(stageInk)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1048,7 +1056,7 @@ struct SpaceImageTab: View {
         .editorPointer(.link)
         .help(L10n.tr("Click or drop a PNG or SVG to replace"))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.tr("Space image preview. Click to replace."))
+        .accessibilityLabel(L10n.tr("Image preview. Click to replace."))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { chooseImage() }
     }
