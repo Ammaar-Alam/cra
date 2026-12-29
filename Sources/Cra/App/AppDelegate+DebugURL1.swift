@@ -1250,6 +1250,13 @@ extension AppDelegate {
                            FavoritesGridView.debugTilesFit(ui: main.sidebarUI) ?? "tiles=none"].joined(separator: " "))
             return true
         }
+        // boxCorners=<label>: "box corners <label>: box=<r>/<height> space=<r>/<side> library=<r>/<side> plus=<r>/<side>", the
+        // corners of a colored group's box and of the dock's highlights as drawn, over the side they have to fit (#3076).
+        if let label = dict["boxCorners"] {
+            CraLog.note("box corners \(label): " + [SpaceListView.debugBoxCorner(ui: main.sidebarUI) ?? "box=none",
+                                                    SpaceDockView.debugCorners(ui: main.sidebarUI) ?? "space=none"].joined(separator: " "))
+            return true
+        }
         // nameBand=<label>: "name band <label>: x=<left> width=<w> column=<w> clipped=0|1", the band that shows under a tab
         // dragged onto the space's name, from edge to edge of the sidebar's column.
         if let label = dict["nameBand"] {
