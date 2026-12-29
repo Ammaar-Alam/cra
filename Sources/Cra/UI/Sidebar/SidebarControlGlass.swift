@@ -151,7 +151,8 @@ final class SidebarControlGlass {
 
     var navigationReadout: String {
         guard let frame = background?.frame else { return "none" }
-        return "\(Int(frame.width))x\(Int(frame.height))@\(styleReadout)"
+        let filled = fill.map { $0.frame == frame ? "+filled" : "+misplaced" } ?? ""
+        return "\(Int(frame.width))x\(Int(frame.height))@\(styleReadout)\(filled)"
     }
 
     func fit(to frame: CGRect) {
