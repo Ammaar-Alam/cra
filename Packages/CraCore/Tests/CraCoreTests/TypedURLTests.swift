@@ -278,10 +278,11 @@ struct TypedURLTests {
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/3130"), arguments: [
-        "ABOUT:blank", "View-Source:https://example.com/Ab", "DATA:text/plain,Hello", "File:/tmp/Test",
+        ("ABOUT:blank", "about:blank"), ("View-Source:https://example.com/Ab", "view-source:https://example.com/Ab"),
+        ("DATA:text/plain,Hello", "data:text/plain,Hello"), ("File:/tmp/Test", "file:/tmp/Test"), ("FILE:///tmp/Test", "file:///tmp/Test"),
     ])
-    func schemeCasePreservesTheAddress(input: String) {
-        #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == input)
+    func schemeCasePreservesTheAddress(input: String, opens: String) {
+        #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == opens)
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/3082"), arguments: ["LOCALHOST", "LocalHost/Admin?Key=Value"])

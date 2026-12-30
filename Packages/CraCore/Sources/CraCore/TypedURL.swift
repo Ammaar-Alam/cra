@@ -103,7 +103,7 @@ public enum TypedURL {
         if t.range(of: fullAddress, options: .regularExpression) != nil { return true }
         if !isLocalhost(t), let host = oneWordHost(t) { return t.hasSuffix("/") || typedHosts().contains(host) }
         if isLocalhost(t) { return true }
-        if t.range(of: #"^(about|view-source|data|file):"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        if plainScheme(t) != nil { return true }
         if isIPv4(t) || isIPv6(t) || isOneWordHostWithPort(t) { return true }
         // host.tld[.][:port][/path|?query|#frag]: Chromium opens a host with a known TLD whatever follows it
         // (autocomplete_input.cc), so "example.com?q=1", "example.com#top" and "example.com." are addresses.
@@ -122,7 +122,7 @@ public enum TypedURL {
             let path = t.hasPrefix("~") ? home + t.dropFirst() : t
             return URL(fileURLWithPath: path, isDirectory: path.hasSuffix("/")).absoluteString
         }
-        if t.range(of: fullAddress, options: .regularExpression) != nil { return t.replacingOccurrences(of: " ", with: "%20") }
+        if t.range(of: fullAddress, options: .regularExpression) != nil { return lowercasedScheme(t).replacingOccurrences(of: " ", with: "%20") }
         // Before the bare-scheme check: "localhost:3000" is a host and port, not a "localhost:" URL.
         // A one-word host answers on the local network or to an extension, over HTTP (#2344), and so
         // does a name on it ("nas.local", #2958).
@@ -133,8 +133,20 @@ public enum TypedURL {
         if t.range(of: "^" + dottedHost + #":\d+([/?#].*)?$"#, options: .regularExpression) != nil {
             return "https://" + t
         }
-        if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*:"#, options: .regularExpression) != nil { return t }
+        if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*:"#, options: .regularExpression) != nil { return lowercasedScheme(t) }
         return "https://" + t
+    }
+
+    /// The schemes that make an address without a host, in any case (#3130): the range of the one `t` starts with.
+    private static func plainScheme(_ t: String) -> Range<String.Index>? {
+        t.range(of: #"^(about|view-source|data|file):"#, options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// Cra compares these schemes in lower case ("about:blank" is an empty tab), so "ABOUT:blank" opens as that. What
+    /// follows the colon stays as typed (#3130).
+    private static func lowercasedScheme(_ t: String) -> String {
+        guard let scheme = plainScheme(t) else { return t }
+        return t[scheme].lowercased() + t[scheme.upperBound...]
     }
 
     /// The page a command bar "go to" row opens on Return. While the typed text is still what the
