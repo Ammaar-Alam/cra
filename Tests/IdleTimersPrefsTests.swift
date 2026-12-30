@@ -243,6 +243,7 @@ enum IdleTimersPrefsTests {
         testUpdateIsNotedAsCraStarts()
         testOnlyTheUpdatedCraTakesTheUpdateNote()
         testAutomaticRestartWaitsForPagesAndDownloads()
+        testAutomaticRestartWaitsOutADarkWake()
         testTranslatedSitePromptsResetCoversContainers()
         print("Idle timers and prefs: \(checks) checks passed")
     }
@@ -1152,29 +1153,12 @@ enum IdleTimersPrefsTests {
         let updater = SoftwareUpdater()
         updater.start(app: app)
         updater.automaticallyUpdates = true
-        let display = DisplaySleepMonitor.shared
-        let readHardwareState = display.readHardwareState
-        defer {
-            display.readHardwareState = readHardwareState
-            display.setForTests(nil)
-        }
-        display.setForTests(true)
         var installs = 0
         let item = SUAppcastItem()
         (item.displayVersionString, item.versionString) = ("9.9.9", "999")
         _ = updater.updater(SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: updater, delegate: updater),
                             willInstallUpdateOnQuit: item) { installs += 1 }
 
-        clock.advance(by: 1)
-        expect(app.pageQuestions.isEmpty && installs == 0, "sleep defers the automatic restart before asking pages")
-        display.readHardwareState = { .unknown }
-        display.setForTests(nil)
-        clock.advance(by: 1)
-        expect(app.pageQuestions.isEmpty, "an unavailable display snapshot defers the restart")
-        display.readHardwareState = { .asleep }
-        clock.advance(by: 1)
-        expect(app.pageQuestions.isEmpty, "sleep detected before the notification also defers the restart")
-        display.readHardwareState = { .awake }
         clock.advance(by: 1)
         expect(app.pageQuestions.count == 1 && installs == 0, "the pages are asked before the restart")
         clock.advance(by: 5)
@@ -1197,11 +1181,6 @@ enum IdleTimersPrefsTests {
         clock.advance(by: 10)
         expect(app.pageQuestions.count == 1, "ten minutes on, the pages are asked")
 
-        display.setForTests(true)
-        app.pageQuestions.removeFirst()(false)
-        expect(installs == 0 && app.relaunches == 0, "sleep while pages answer prevents relaunch")
-        display.setForTests(false)
-        clock.advance(by: 1)
         updater.automaticallyUpdates = false
         app.pageQuestions.removeFirst()(false)
         expect(installs == 0, "switched off meanwhile, Cra never restarts by itself")
@@ -1209,6 +1188,46 @@ enum IdleTimersPrefsTests {
         clock.advance(by: 1)
         app.pageQuestions.removeFirst()(false)
         expect(installs == 1 && app.relaunches == 1, "with nothing to lose the update restarts Cra")
+    }
+
+    /// In a dark wake macOS refuses the Keychain, so a Cra restarted then can't read its cookies' key (PR #3107): the
+    /// update waits for a full wake, also when the Mac fell asleep while the pages answered.
+    @MainActor
+    private static func testAutomaticRestartWaitsOutADarkWake() {
+        setenv("CRA_UPDATE_IDLE_SECONDS", "0", 1)
+        let read = SoftwareUpdater.systemCapabilities
+        // GitHub's virtual Macs may not say.
+        expect(read() != nil || ProcessInfo.processInfo.environment["CI"] != nil, "this Mac says what it has awake")
+        expect(!UpdateRestartHold.isDarkWake(capabilities: read()), "and it is fully awake while the tests run")
+        defer {
+            unsetenv("CRA_UPDATE_IDLE_SECONDS")
+            SoftwareUpdater.systemCapabilities = read
+            for key in ["automaticUpdateWillRelaunchApp", "updateSummaryPendingBuild"] { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let clock = ManualScheduler()
+        let app = AppDelegate(clock: clock)
+        let updater = SoftwareUpdater()
+        updater.start(app: app)
+        updater.automaticallyUpdates = true
+        var installs = 0
+        let item = SUAppcastItem()
+        (item.displayVersionString, item.versionString) = ("9.9.9", "999")
+        SoftwareUpdater.systemCapabilities = { 0b1001 }
+        _ = updater.updater(SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: updater, delegate: updater),
+                            willInstallUpdateOnQuit: item) { installs += 1 }
+
+        clock.advance(by: 5)
+        expect(app.pageQuestions.isEmpty && installs == 0, "a dark wake holds the restart, before the pages are asked")
+        SoftwareUpdater.systemCapabilities = { 0b1111 }
+        clock.advance(by: 1)
+        expect(app.pageQuestions.count == 1, "the next full wake goes on with it")
+        SoftwareUpdater.systemCapabilities = { 0b1001 }
+        app.pageQuestions.removeFirst()(false)
+        expect(installs == 0 && app.relaunches == 0, "asleep and in a dark wake by the time they answered, it waits again")
+        SoftwareUpdater.systemCapabilities = { 0b1111 }
+        clock.advance(by: 1)
+        app.pageQuestions.removeFirst()(false)
+        expect(installs == 1 && app.relaunches == 1, "and restarts Cra at the wake after")
     }
 
     @MainActor

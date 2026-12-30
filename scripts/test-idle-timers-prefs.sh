@@ -18,8 +18,6 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Sources/Cra/Perf/Perf.swift \
   Sources/Cra/Services/Persistence.swift \
   Sources/Cra/Services/CraLog.swift \
-  Sources/Cra/Services/ObserverBag.swift \
-  Sources/Cra/Services/DisplaySleepMonitor.swift \
   Sources/Cra/Services/Scheduler.swift \
   Sources/Cra/Services/ProfileLoads.swift \
   Sources/Cra/Services/DarkWebsitesSetting.swift \

@@ -63,9 +63,6 @@ final class DisplaySleepMonitor {
         isAsleep = AppHiddenPages.nextDisplaySleep(current: false, event: .initial(initial))
     }
 
-    /// A sleep notification can precede the hardware change, or still be queued behind a timer.
-    var hasAwakeDisplay: Bool { !isAsleep && effectiveState() == .awake }
-
     func recheckWakeIfAsleep() {
         guard isAsleep else { return }
         let settled = sleptAt.map { clock.now.timeIntervalSince($0) >= Self.sleepSettleDelay } ?? true

@@ -593,10 +593,7 @@ extension SoftwareUpdater {
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let background = inactiveSince.map { Date().timeIntervalSince($0) } ?? 0
         let q = quickRestart
-        guard (background >= q ?? 600 && idle >= q ?? 120) || idle >= q ?? 1800 else { return false }
-        // A dark wake can run the timer while Chromium cannot read the Keychain on relaunch.
-        // Check again after the pages answer, before handing the update to Sparkle.
-        return DisplaySleepMonitor.shared.hasAwakeDisplay
+        return (background >= q ?? 600 && idle >= q ?? 120) || idle >= q ?? 1800
     }
 
     private func considerAutoRestart() {
@@ -616,6 +613,7 @@ extension SoftwareUpdater {
 
     /// Why the automatic restart waits, as far as Cra knows without asking the pages.
     private func restartBlocker(_ app: AppDelegate, media: Bool = true) -> String? {
+        if UpdateRestartHold.isDarkWake(capabilities: Self.systemCapabilities()) { return "the Mac is only half awake (dark wake)" }
         if let reason = app.autoUpdateBlocker() { return reason }
         if media, Self.holdsPowerAssertion { return "a page is playing media" }
         if UpdateRestartHold.downloadsSettling(lastEnded: DownloadHistory.shared.lastEnded, now: app.composition.clock.now) { return "a download just ended" }
@@ -646,6 +644,15 @@ extension SoftwareUpdater {
         guard let app = NSApp.delegate as? AppDelegate else { return }
         if let reason = restartBlocker(app, media: false) { return CraLog.note("restart hold \(label): \(reason)") }
         askPages(app) { CraLog.note("restart hold \(label): \($0 ?? "none")") }
+    }
+
+    /// What the Mac has awake now, for UpdateRestartHold.isDarkWake. Replaced in tests.
+    static var systemCapabilities: () -> Int? = {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        return IORegistryEntryCreateCFProperty(service, "System Capabilities" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Int
     }
 
     /// Chromium holds a power assertion while a page plays audio or video and while a
