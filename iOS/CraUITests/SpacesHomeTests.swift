@@ -194,6 +194,36 @@ final class SpacesHomeTests: BrowserTestCase {
                        "the Mac's file is untouched")
     }
 
+    // promise: #3127
+    /// Edit… saved with the name untouched asks the Mac for nothing: the tab keeps following its page's title.
+    func testSavingAnUntouchedNameAsksForNothing() throws {
+        let folder = try macFolder()
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", folder.path])
+        waitForPage("First")
+        openSpacesFromTheTabRow()
+        passSharePrompt()
+        let inbox = app.buttons["space-tab-Inbox"]
+        XCTAssertTrue(inbox.waitForExistence(timeout: 8))
+        inbox.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["space-tab-edit"].waitForExistence(timeout: 5))
+        app.buttons["space-tab-edit"].tap()
+        XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(inbox.exists)
+        // A name that is typed goes, and it is the only request: the untouched one never went.
+        inbox.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["space-tab-edit"].waitForExistence(timeout: 5))
+        app.buttons["space-tab-edit"].tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("2")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["space-tab-Inbox2"].waitForExistence(timeout: 5))
+        XCTAssertEqual(try requests(in: folder).map(\.title), ["Inbox2"])
+    }
+
     /// This phone's requests beside the Mac's bundle, once there are `count` of them (or after a few seconds).
     private func requests(in folder: URL, count: Int = 1) throws -> [PhonePins.Request] {
         let decoder = JSONDecoder()

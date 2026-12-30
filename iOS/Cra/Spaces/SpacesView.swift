@@ -88,9 +88,9 @@ final class SpacesModel: ObservableObject {
         SyncedSidebar.removeTab(tab) { [weak self] document in withAnimation(.easeInOut(duration: 0.25)) { self?.state = .spaces(document) } }
     }
 
-    func rename(_ tab: UUID, to name: String) {
+    func rename(_ tab: UUID, from shown: String, to name: String) {
         guard MobileSpaces.canEdit(tab, in: spaces) else { return }
-        SyncedSidebar.renameTab(tab, to: name) { [weak self] in self?.state = .spaces($0) }
+        SyncedSidebar.renameTab(tab, from: shown, to: name) { [weak self] in self?.state = .spaces($0) }
     }
 
     /// "Set up" keeps the prompt behind the how-to sheet (Arc's pushed-back card shows it) until
@@ -124,6 +124,8 @@ struct SpacesView: View {
     @Environment(\.colorScheme) private var scheme
     /// The tab whose name is being edited, and the name as typed.
     @State private var renamed: UUID?
+    /// The name the box opened on: saved untouched, it changes nothing (#3127).
+    @State private var renamedFrom = ""
     @State private var name = ""
 
     /// Measured on the 440 pt screen: name and close disc centred 40 pt below the sheet's top,
@@ -186,7 +188,7 @@ struct SpacesView: View {
         .alert(L10n.tr("Rename"), isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } }), presenting: renamed) { tab in
             TextField(L10n.tr("Name"), text: $name)
             Button(L10n.tr("Cancel"), role: .cancel) {}
-            Button(L10n.tr("Save")) { model.rename(tab, to: name) }
+            Button(L10n.tr("Save")) { model.rename(tab, from: renamedFrom, to: name) }
         }
         // The box has the tab's name in it: it goes as the tab's Space locks.
         .onChange(of: renamed.map { MobileSpaces.canEdit($0, in: spaces) }) { _, can in if can == false { renamed = nil } }
@@ -298,7 +300,7 @@ struct SpacesView: View {
             .buttonStyle(.plain)
             .contextMenu {
                 if row.isEditable {
-                    Button { name = row.title; renamed = row.id } label: { Label(L10n.tr("Edit…"), systemImage: "pencil") }
+                    Button { name = row.title; renamedFrom = row.title; renamed = row.id } label: { Label(L10n.tr("Edit…"), systemImage: "pencil") }
                         .accessibilityIdentifier("space-tab-edit")
                     Button(role: .destructive) { model.remove(row.id) } label: { Label(L10n.tr("Remove"), systemImage: "trash") }
                         .accessibilityIdentifier("space-tab-remove")

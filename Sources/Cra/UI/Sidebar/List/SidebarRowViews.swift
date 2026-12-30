@@ -2225,6 +2225,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     var debugTitleInk: NSColor? { titleLabel.textColor }
     private let subtitleLabel = NSTextField.sidebarLabel(size: 11)
     private var renameField: NSTextField?
+    /// The name the field opened on (TabRenameDialog.outcome, #3127).
+    private var renameShown = ""
     private var accessories: [NSView] = []
     private var focusRing: FocusRingLayer?
     private var developerBacking: FocusRingLayer?
@@ -3076,6 +3078,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         f.delegate = self
         f.cell?.isScrollable = true
         renameField = f
+        renameShown = text
         addSubview(f)
         titleLabel.isHidden = true
         subtitleLabel.isHidden = true
@@ -3106,10 +3109,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private func commitRename() {
         guard let m = model, let list, list.ui.renamingID == m.id, let f = renameField else { return }
         let typed = f.stringValue
-        list.store.rename(m.id, to: typed)
+        // The name the field opened on, not the row's now: the page's title can have moved on since (#3127).
+        let outcome = TabRenameDialog.outcome(typed, shown: renameShown, hasOwnName: m.customTitle)
+        if case .rename(let name) = outcome { list.store.rename(m.id, to: name) }
         list.ui.renamingID = nil
         // Whether typed keys reached the field (#424), without the name itself.
-        CraLog.note(typed == m.renameText ? "sidebar rename: name unchanged" : "sidebar rename: new name, \(typed.count) characters")
+        CraLog.note(outcome == .keep ? "sidebar rename: name unchanged" : "sidebar rename: new name, \(typed.count) characters")
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {

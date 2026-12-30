@@ -20,4 +20,14 @@ struct TabRenameDialogTests {
         #expect(TabRenameDialog.outcome("  ", shown: "Mail", hasOwnName: true) == .rename(nil))
         #expect(TabRenameDialog.outcome("", shown: "Inbox", hasOwnName: false) == .keep)
     }
+
+    /// GitHub #3127: a rename ended with nothing typed made a live title (a price) the tab's own name, and it stood still.
+    /// The space around a page's title isn't something the user typed.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3127"))
+    func anUntouchedTitleIsNeverTheTabsOwnName() {
+        for shown in ["BTCUSD 45,175 ▲ +0.4%", " BTCUSD 45,175 ▲ +0.4% "] {
+            #expect(TabRenameDialog.outcome(shown, shown: shown, hasOwnName: false) == .keep)
+        }
+        #expect(TabRenameDialog.outcome("BTCUSD", shown: "BTCUSD 45,175 ▲ +0.4%", hasOwnName: false) == .rename("BTCUSD"))
+    }
 }

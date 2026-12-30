@@ -432,6 +432,22 @@ struct PhonePinsTests {
             == [.rename(s.mail.id, String(repeating: "a", count: PhonePins.maximumTitleLength))])
     }
 
+    /// GitHub #3127: Save with the name untouched asked the Mac to make the page's title the tab's own name, and a title
+    /// that keeps moving stood still.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3127"))
+    func anUntouchedNameAsksTheMacForNothing() {
+        let s = Sidebar()
+        var pins = PhonePins()
+        pins.rename(tabID: s.mail.id, to: "BTCUSD 45,175", shown: "BTCUSD 45,175", in: s.doc, now: now)
+        #expect(pins.requests.isEmpty)
+        pins.rename(tabID: s.mail.id, to: "Bitcoin", shown: "BTCUSD 45,175", in: s.doc, now: now)
+        #expect(pins.requests.map(\.title) == ["Bitcoin"])
+        pins.rename(tabID: s.mail.id, to: "Bitcoin", shown: "Bitcoin", in: s.doc, now: now)
+        #expect(pins.requests.map(\.title) == ["Bitcoin"], "the name still waiting for the Mac stays")
+        pins.rename(tabID: s.mail.id, to: "", shown: "Bitcoin", in: s.doc, now: now)
+        #expect(pins.requests.map(\.title) == [nil], "emptied: the page's own title again")
+    }
+
     /// A pin made on the phone and not yet on a Mac can be named and removed as well.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2866"))
     func aWaitingPinIsNamedAndRemovedToo() {

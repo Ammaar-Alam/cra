@@ -174,8 +174,9 @@ enum SyncedSidebar {
         ask({ $0.remove(tabID: id, in: $1, now: Date()) }, shown: shown)
     }
 
-    static func renameTab(_ id: UUID, to name: String, shown: @escaping (SidebarDocument) -> Void) {
-        ask({ $0.rename(tabID: id, to: name, in: $1, now: Date()) }, shown: shown)
+    /// `from`: the name Edit's box opened on.
+    static func renameTab(_ id: UUID, from: String, to name: String, shown: @escaping (SidebarDocument) -> Void) {
+        ask({ $0.rename(tabID: id, to: name, shown: from, in: $1, now: Date()) }, shown: shown)
     }
 
     /// Changes this phone's requests, given the Mac's sidebar with them in it, and shows the result everywhere.

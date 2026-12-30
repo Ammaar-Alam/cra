@@ -376,8 +376,10 @@ public struct PhonePins: Codable, Equatable {
     }
 
     /// A tab's name given on the phone (#2866): the last one typed is the one a Mac gets, and an empty one gives the tab
-    /// the page's own title back.
-    public mutating func rename(tabID: UUID, to typed: String, in document: SidebarDocument, now: Date) {
+    /// the page's own title back. `shown` is the name the box opened on: saved as it was, it asks for nothing, so the page's
+    /// title isn't made the tab's own and goes on following the page (TabRenameDialog, #3127).
+    public mutating func rename(tabID: UUID, to typed: String, shown: String? = nil, in document: SidebarDocument, now: Date) {
+        if let shown, TabRenameDialog.outcome(typed, shown: shown, hasOwnName: true) == .keep { return }
         guard Self.pinnedPlace(of: tabID, in: document) != nil || Self.todayPlace(of: tabID, in: document) != nil else { return }
         requests.removeAll { $0.action == .rename && $0.tabID == tabID }
         requests.append(.rename(tabID: tabID, title: Self.name(typed), at: now))
