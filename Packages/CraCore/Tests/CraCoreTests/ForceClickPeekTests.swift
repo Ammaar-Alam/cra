@@ -79,6 +79,13 @@ struct ForceClickPeekTests {
         #expect(!ForceClickPeek.isOn(setting: false, system: nil))
     }
 
+    /// The switch looked on and did nothing with force clicks off in macOS (shiroemons, #3123).
+    @Test(.bug("https://github.com/crabrowser/cra/pull/3123")) func settingsSaysWhenMacOSHasForceClicksOff() {
+        #expect(ForceClickPeek.offNote(system: true) == nil)
+        #expect(ForceClickPeek.offNote(system: nil) == nil, "macOS starts with force clicks on")
+        #expect(ForceClickPeek.offNote(system: false)?.contains("Trackpad settings") == true)
+    }
+
     @Test func onlyWhereAShiftClickPeeks() {
         func link(_ status: String = Self.link, _ modifiers: UInt = 0, _ surface: LinkPreview.Surface = .tab, on: Bool = true) -> String? {
             ForceClickPeek.link(status, modifiers: modifiers, surface: surface, enabled: on)

@@ -553,9 +553,10 @@ struct SettingsSwitchRow<Picture: View, Below: View>: View {
         self.below = below()
     }
 
-    init(_ title: String, detail: String, isOn: Binding<Bool>, enabled: Bool = true,
+    /// `instead`: shown in place of `detail` while something outside Cra keeps the setting from working, and says what.
+    init(_ title: String, detail: String, instead: String? = nil, isOn: Binding<Bool>, enabled: Bool = true,
          @ViewBuilder picture: () -> Picture, @ViewBuilder below: () -> Below = { EmptyView() }) {
-        self.init(title, detail: Text(L10n.lookup(detail)), isOn: isOn, enabled: enabled, picture: picture, below: below)
+        self.init(title, detail: Text(instead ?? L10n.lookup(detail)), isOn: isOn, enabled: enabled, picture: picture, below: below)
     }
 
     var body: some View {

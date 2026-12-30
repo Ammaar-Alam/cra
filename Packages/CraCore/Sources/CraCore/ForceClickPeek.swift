@@ -82,6 +82,12 @@ public struct ForceClickPeek: Equatable, Sendable {
         setting && system != false
     }
 
+    /// What Settings says under "Force Touch to Peek" in place of what it does, while macOS has force clicks off: the
+    /// switch does nothing then and didn't say why (#3123). Nil while they are on.
+    public static func offNote(system: Bool?) -> String? {
+        system == false ? L10n.tr("Set Look up to Force Click in macOS’ Trackpad settings to use this.") : nil
+    }
+
     /// The link a force click peeks: `status` (what the page reports for the link under the pointer) where a Shift-click
     /// can open a Peek, with force clicks on (`enabled`, `isOn`). Nil with keys held, which already say what the click
     /// does, and in a Peek or a Little Window, where a Shift-click opens a new window.
