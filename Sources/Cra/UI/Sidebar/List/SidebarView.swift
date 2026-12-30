@@ -29,6 +29,10 @@ final class SidebarView: NSView {
     private let tabs = FlippedView()
     private let topBar: SidebarTopBarView
     var titleAreaHeight: CGFloat { topBar.titleAreaHeight }
+    /// The header for the window's new state now, not at the next turn of the run loop (WindowFullscreenLayout.laysOutAtOnce).
+    func layOutHeaderAtOnce() { topBar.layOutAtOnce() }
+    /// Where the header's sidebar toggle starts, nil while it has none (cra.log as the window leaves full screen, #3111).
+    var sidebarToggleX: CGFloat? { topBar.sidebarToggleX }
 
     /// The URL field's sliders button (screen rect), nil while the toolbar has it.
     var siteControlsButtonFrameOnScreen: NSRect? { topBar.siteControlsButtonFrameOnScreen }
@@ -1160,6 +1164,17 @@ final class SidebarTopBarView: NSView {
     private func sync() {
         observation.track({ apply() }) { [weak self] in self?.sync() }
     }
+
+    func layOutAtOnce() {
+        sync()
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        displayIfNeeded()
+        // On its way to the window server before AppKit goes on.
+        CATransaction.flush()
+    }
+
+    var sidebarToggleX: CGFloat? { sidebarToggleButton.flatMap { $0.superview === self && !$0.isHidden ? $0.frame.minX : nil } }
 
     private func button(_ key: String, symbol: String, help: String, size: CGFloat, height: CGFloat, iconSize: CGFloat,
                         weight: NSFont.Weight = .regular, active: Bool?, enabled: Bool = true, animated: Bool = false,

@@ -468,6 +468,10 @@ extension MainWindowController {
         let fullscreen = fullscreenLayout.fullscreen
         if sidebarUI.windowFullscreen != fullscreen { sidebarUI.windowFullscreen = fullscreen }
         if shell.windowFullscreen != fullscreen { shell.windowFullscreen = fullscreen }
+        if WindowFullscreenLayout.laysOutAtOnce(event), let sidebar = shell.sidebarHost as? SidebarView {
+            sidebar.layOutHeaderAtOnce()
+            CraLog.note("full screen: leaving, sidebar toggle at \(sidebar.sidebarToggleX.map { String(Int($0)) } ?? "-")")
+        }
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
