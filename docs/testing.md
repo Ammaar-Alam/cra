@@ -222,6 +222,9 @@ in `build/fuzz/crash-input`. One job builds the release app and the sixteen scen
 per backdrop) share it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`) and keeps its
 logs as `scenario-logs.tar.gz` (`scripts/pack-scenario-logs.sh`).
 
+A run for a push to main builds what changed since the last commit whose run passed (`scripts/ci-base.sh`), so it makes
+up the builds of a run that was cancelled or got no runner. The daily run builds everything.
+
 On a pull request, CI's debug build also runs the scenarios the change adds or edits, and for MCP
 code (`Sources/Cra/Services/MCP*`, CraCore's `MCP*`, `Sources/CraCLI/`) the real-app suites
 `Tests/mcp_integration.py`, `mcp_extended.py`, `mcp_agent.py`, `mcp_events.py` and `mcp_cli.py`

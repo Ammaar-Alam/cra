@@ -6,6 +6,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,6 +105,7 @@ class CIChangesTests(unittest.TestCase):
     def test_the_workflow_itself_runs_everything(self):
         self.assertEqual(needs(".github/workflows/ci.yml"), {"app": True, "ios": True, "arch": True})
         self.assertEqual(needs("scripts/ci-changes.sh"), {"app": True, "ios": True, "arch": True})
+        self.assertEqual(needs("scripts/ci-base.sh"), {"app": True, "ios": True, "arch": True})
 
     def test_ci_yml_gates_the_jobs_on_it_and_never_the_tests(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
@@ -254,6 +256,84 @@ class PullRequestBaseTests(unittest.TestCase):
                 self.assertIsNotNone(base, expression)
                 changed = self.git(repo, "diff", "--name-only", base, "HEAD").split()
                 self.assertEqual(changed, ["Tests/Scenarios/space-creation.scenario"], expression)
+
+
+class MainBaseTests(unittest.TestCase):
+    """A push to main compared itself with the push before it, so when that one's run was cancelled or got no runner, no
+    run ever made up its builds: on 30 Dec 2026 none built the iPhone app with the CraCore code of c28e05820..6eba9c4d5.
+    It compares with the last commit whose run passed. These run ci.yml's own step, with a stand-in for `gh`."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = Path(folder.name) / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.passed = self.commit("README", "a run that passed")
+        self.cancelled = self.commit("iOS/Cra/App.swift", "its run was cancelled")
+        self.head = self.commit("Sources/Cra/UI/PaneToolbarView.swift", "the newest push")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, path, message):
+        (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / path).write_text(message)
+        self.git("add", path)
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def builds(self, event, runs):
+        """The builds the "Files changed" step asks for at HEAD. `runs` is what GitHub lists as passed, newest first, as
+        "<event> <commit>"; None when the list can't be read."""
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        script = textwrap.dedent(step(ci, "Files changed").split("        run: |\n", 1)[1].split("\n\n  test:")[0])
+        self.assertNotIn("${{", script)
+        tools = self.repo.parent / "bin"
+        tools.mkdir(exist_ok=True)
+        (tools / "runs").write_text("".join(run + "\n" for run in runs or []))
+        (tools / "gh").write_text("#!/bin/bash\n" + ("exit 1\n" if runs is None else f'cat "{tools}/runs"\n'))
+        (tools / "gh").chmod(0o755)
+        if not (self.repo / "scripts").exists():
+            (self.repo / "scripts").symlink_to(ROOT / "scripts")
+        output = self.repo.parent / "output"
+        output.write_text("")
+        env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(output), "EVENT": event,
+               "BASE": "HEAD^1" if event == "pull_request" else "", "GH_REPO": "o/r", "GH_TOKEN": "none"}
+        subprocess.run(["bash", "-e", "-c", script], cwd=self.repo, env=env, check=True, capture_output=True)
+        out = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        return {name for name in ("app", "ios", "arch") if out[name] == "true"}
+
+    def test_a_push_builds_what_a_cancelled_run_left_out(self):
+        self.assertEqual(self.builds("push", [f"push {self.passed}"]), {"app", "ios"})
+
+    def test_a_push_after_a_run_that_passed_builds_only_its_own_change(self):
+        self.assertEqual(self.builds("push", [f"push {self.cancelled}", f"push {self.passed}"]), {"app"})
+
+    def test_only_mains_own_earlier_runs_count(self):
+        # A fork's pull request from its branch "main" is in GitHub's list for main (notm1ke, 29 Dec 2026); a run of this
+        # same commit covers nothing before it; a commit that isn't in main's history can't be a base.
+        self.git("checkout", "-q", "-b", "elsewhere", self.passed)
+        elsewhere = self.commit("docs/x.md", "not on main")
+        self.git("checkout", "-q", "main")
+        runs = [f"push {self.head}", f"pull_request {self.cancelled}", f"push {elsewhere}", f"schedule {self.passed}"]
+        self.assertEqual(self.builds("push", runs), {"app", "ios"})
+
+    def test_everything_builds_when_it_cannot_tell(self):
+        for runs in (None, [], ["push " + "1" * 40]):
+            with self.subTest(runs=runs):
+                self.assertEqual(self.builds("push", runs), {"app", "ios", "arch"})
+
+    def test_the_daily_run_builds_everything_and_a_pull_request_its_own_change(self):
+        self.assertEqual(self.builds("schedule", [f"push {self.cancelled}"]), {"app", "ios", "arch"})
+        self.assertEqual(self.builds("pull_request", [f"push {self.passed}"]), {"app"})
+
+    def test_the_job_may_read_the_runs(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = ci[ci.index("\n  changes:\n"):ci.index("\n  test:\n")]
+        self.assertRegex(job, r"permissions:\n      contents: read\n      actions: read\n")
+        self.assertIn("runs?branch=main&status=success", job)
 
 
 class ReleaseDSYMTests(unittest.TestCase):
