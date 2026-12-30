@@ -3,6 +3,15 @@ import CraCore
 import Testing
 
 struct HeldHistorySwipeTests {
+    /// Nothing opened on a held swipe, a held Back or a right-click, and cra.log didn't say why.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3109"))
+    func theLogSaysWhyNoHistoryOpened() {
+        #expect(BackForwardMenu.logLine(.back, rows: nil, error: "no DevTools session for this page")
+            == "back-forward menu: back, no history from the page (no DevTools session for this page)")
+        #expect(BackForwardMenu.logLine(.forward, rows: nil, error: nil) == "back-forward menu: forward, no history from the page (no reason given)")
+        #expect(BackForwardMenu.logLine(.back, rows: 2, error: nil) == "back-forward menu: back, 2 rows")
+    }
+
     @Test(arguments: [BackForwardMenu.Direction.back, .forward])
     func everyPageCanBePickedInAShortWindowAtEitherEdge(direction: BackForwardMenu.Direction) {
         let count = BackForwardMenu.maxRows
