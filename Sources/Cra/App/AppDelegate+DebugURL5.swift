@@ -777,8 +777,9 @@ extension AppDelegate {
                     }
                 }
             }
-            // nowPlaying=volume: drive the visible controls through AppKit and read the player model after the action.
-            if op == "volume" {
+            // nowPlaying=volumeAccess: drive the visible controls as VoiceOver does and read the player model after the action.
+            // Its own name: "volume" above presses the button itself, so each reading opened or folded the drawer.
+            if op == "volumeAccess" {
                 let controls = (main.shell.sidebarHost.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }
                 if let button = controls.first(where: { $0.accessibilityRole() == .button && $0.accessibilityLabel() == "Adjust Tab Volume" }),
                    dict["action"] == "press" {
