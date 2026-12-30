@@ -33,7 +33,7 @@ extension AppDelegate {
                 return true
             }
             SpaceIconImage.setPicture(data, space: id, in: store)
-            CraLog.note("space icon image: one colour=\(store.space(id)?.iconImageTinted == true)")
+            CraLog.note("space icon image: colours=\(SpaceIconImage.colors(of: data)) tinted=\(store.space(id)?.iconImageTinted == true)")
             return true
         }
         // spaceEmoji=<emoji>: the current space's icon, as Change Space Icon… ▸ Emoji sets it.
@@ -46,6 +46,12 @@ extension AppDelegate {
         // cell shows, its picture only while it's on screen.
         if let label = dict["spaceDockPictures"] {
             CraLog.note("space dock pictures \(label): \(SpaceDockView.debugPictures(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
+        // spaceHeaderPicture=<label>: how the shown space's header draws its icon: "tinted" in the ink, or "own colours".
+        if let label = dict["spaceHeaderPicture"] {
+            let header = ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView
+            CraLog.note("space header picture \(label): \(header?.pictureLabel ?? "none")")
             return true
         }
         // favoriteBadges=<label>: the favorite tiles wearing a Peek's favicon badge, in grid order,
