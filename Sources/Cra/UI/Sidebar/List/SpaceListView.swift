@@ -2991,7 +2991,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         return sequence(first: hit, next: \.superview).lazy.compactMap { ($0 as? TabRowView)?.model?.id ?? ($0 as? FavoriteTileView)?.itemID }.first
     }
 
-    func clickTab(_ id: UUID, event: NSEvent) {
+    func clickTab(_ id: UUID, event: NSEvent, clickCount: Int) {
         let flags = event.modifierFlags
         let modified = !flags.intersection([.command, .shift, .control, .option]).isEmpty
         if store.openPinnedTabInToday(id, modified: modified, window: ui.windowID) {
@@ -3004,7 +3004,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         // What the tab menu's Open in Split View needs (SidebarMenus.tab): a tab with a page open in this space.
         let canSplit = open.map { store.item($0)?.isEmptyTab == false && store.spaceID(ofItem: id) == store.focusedSpaceID(window: ui.windowID) } ?? false
         switch SidebarRowPress.tabClick(command: flags.contains(.command), shift: flags.contains(.shift), option: flags.contains(.option),
-                                        clickCount: event.clickCount, isOpen: id == open, canSplit: canSplit) {
+                                        clickCount: clickCount, isOpen: id == open, canSplit: canSplit) {
         case .pick(let range):
             ui.pick(id, range: range, in: store)
         case .rename:
