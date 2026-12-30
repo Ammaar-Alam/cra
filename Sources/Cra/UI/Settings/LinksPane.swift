@@ -65,6 +65,11 @@ struct LinksPane: View {
                                           detail: "⇧-click opens a link in a Peek over the page.",
                                           isOn: $store.settings.peekOnShiftClick) { SettingsArt.peekOnShiftClick }
                         SettingsCardDivider()
+                        // Not in Arc: a force click peeks, on or off apart from Shift-click (ForceClickPeek).
+                        SettingsSwitchRow("Force Touch to Peek",
+                                          detail: "Press deeper on a link to open it in a Peek over the page.",
+                                          isOn: $store.settings.peekOnForceClick) { SettingsArt.peekOnForceClick }
+                        SettingsCardDivider()
                         SettingsSwitchRow("Open a Peek window when clicking on links to other sites",
                                           detail: "Links to other sites from pinned tabs open in a Peek.",
                                           isOn: $store.settings.peekLinksToOtherSites) { SettingsArt.peekLinksToOtherSites }

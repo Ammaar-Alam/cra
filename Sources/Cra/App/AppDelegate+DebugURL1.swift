@@ -655,6 +655,11 @@ extension AppDelegate {
             TestGesture.openMenu(at: NSPoint(x: g[0], y: w.frame.height - g[1]), in: w, right: dict["button"] == "right")
             return true
         }
+        // forceClickAt=x,y: a force click there, its finger lifted half a second later (ForceClickPeek).
+        if let g = dict["forceClickAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2, let w = main.window {
+            TestGesture.forceClick(at: NSPoint(x: g[0], y: w.frame.height - g[1]), in: w)
+            return true
+        }
         // contextMenu=<label>&at=x,y[&pick=<row>]: the rows of the menu a right-click there gets, without showing it
         // ("(off)": can't be picked), then that row picked as a click on it does (#2646).
         if let label = dict["contextMenu"], let g = dict["at"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,

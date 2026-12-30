@@ -166,6 +166,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Little Window in the space’s color", detail: "The toolbar takes the color of the space it opens into.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Archive Little Windows after", detail: "Unused Little Windows close after this long.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Open a Peek window when clicking on links with Shift held", detail: "⇧-click opens a link in a Peek over the page.", marked: true),
+        SettingsEntry(tab: .tabs, page: .views, section: "", title: "Force Touch to Peek", detail: "Press deeper on a link to open it in a Peek over the page.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Open a Peek window when clicking on links to other sites", detail: "Links to other sites from pinned tabs open in a Peek.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Peek at links to other sites in every tab", detail: "Today’s tabs open other sites’ links in a Peek too.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "⌘-click Expand opens in the tab", detail: "⌘-click Expand to open the page in the tab you peeked from.", marked: true),

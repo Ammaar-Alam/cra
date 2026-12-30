@@ -4612,6 +4612,9 @@ enum PageMiddleClick {
 /// here (GroupLinkClick).
 @MainActor
 enum PageLastClick {
+    /// The next left click is a force click ending as a Shift-click (CraWindow, ForceClickPeek).
+    static var nextIsForceClick = false
+    private static var isForceClick = false
     private static weak var view: NSView?
     private static var time: TimeInterval = -1
     private static var modifiers: UInt = 0
@@ -4623,7 +4626,9 @@ enum PageLastClick {
             let click = event.type == .leftMouseUp
             // Return and the keypad's Enter open a focused link as a click does.
             guard click || event.keyCode == 36 || event.keyCode == 76, let window = event.window else { return event }
+            isForceClick = click && nextIsForceClick
             if click {
+                nextIsForceClick = false
                 let root = window.contentView?.superview ?? window.contentView
                 view = root?.hitTest(event.locationInWindow)
             } else {
@@ -4640,6 +4645,11 @@ enum PageLastClick {
     static func last(in page: NSView) -> (age: TimeInterval, modifiers: UInt) {
         guard time >= 0, let view, view.isDescendant(of: page) else { return (-1, 0) }
         return (ProcessInfo.processInfo.systemUptime - time, modifiers)
+    }
+
+    /// Whether the last click in `page` was a force click, just now.
+    static func wasForceClick(in page: NSView) -> Bool {
+        isForceClick && (0...LinkSplitClick.freshness).contains(last(in: page).age)
     }
 
     /// One click, one tab.

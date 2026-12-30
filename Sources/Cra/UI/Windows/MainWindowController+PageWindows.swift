@@ -1358,12 +1358,26 @@ extension MainWindowController {
         }
     }
 
+    /// The page's link under a press, where a force click there peeks (ForceClickPeek.link). `pressed`: the press is on
+    /// its way to the page, and WebKit's own force click, its link preview, stays out of the Peek's way.
+    func forceClickLink(at press: NSEvent, pressed: Bool = false) -> String? {
+        guard let id = linkPreviewTabID ?? browsers.visibleTabID, let page = browsers.runtime(for: id)?.browser,
+              let hit = window?.contentView?.superview?.hitTest(press.locationInWindow), hit.isDescendant(of: page.containerView) else { return nil }
+        // Read at each press, so a change in System Settings counts at once.
+        let system = UserDefaults.standard.object(forKey: ForceClickPeek.systemPreference) as? NSNumber
+        let link = ForceClickPeek.link(overlay.status, modifiers: press.modifierFlags.rawValue, surface: statusBubble?.surface() ?? .tab,
+                                       enabled: ForceClickPeek.isOn(setting: store.settings.peekOnForceClick, system: system?.boolValue))
+        if pressed { (page as? WebKitBrowser)?.webView?.allowsLinkPreview = link == nil }
+        return link
+    }
+
     /// Arc's Peek (PeekTrigger): the link opens over the window and the tab stays put.
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool {
         // Incognito windows peek too, on their off-the-record profile (Arc, #907).
-        guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick, newTab: newTab,
-                                               fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }
         let page = browsers.runtimes[tabID]?.browser
+        guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick,
+                                forceClick: page.map { PageLastClick.wasForceClick(in: $0.containerView) } ?? false, newTab: newTab,
+                                fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }
         let session = PeekPage.startsWithTheTabsSession(newTab: newTab, shiftClick: shiftClick, webKit: page is WebKitBrowser) ? page : nil
         app.openPeek(url: url, over: self, fromTab: tabID, session: session)
         return true
