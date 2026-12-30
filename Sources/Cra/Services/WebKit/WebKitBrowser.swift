@@ -621,6 +621,17 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         if let url = hover.pageCommitted() { delegate?.browser(self, didChangeStatusMessage: url) }
     }
 
+    /// Back or Forward within one page (a site that changes its address without loading): `url` was named before the page had
+    /// it, so it wasn't told (ShownPageAddress), and nothing commits after.
+    @objc(_webView:navigation:didSameDocumentNavigation:)
+    func webView(_ webView: WKWebView, navigation: WKNavigation?, didSameDocumentNavigation type: Int) {
+        MainActor.assumeIsolated {
+            guard !closed, let url = webView.url?.absoluteString, url != reportedAddress,
+                  ShownPageAddress.showsNow(url, committed: Self.committedAddress(of: webView)) else { return }
+            reportAddress(url)
+        }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !closed else { return }
         let url = webView.url?.absoluteString ?? pendingURL
