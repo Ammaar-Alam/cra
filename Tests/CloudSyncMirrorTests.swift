@@ -9,6 +9,7 @@ enum CloudSyncMirrorTests {
     private static let easelID = UUID(uuidString: "6F1C2D8E-0B5A-4C1F-9E77-1A2B3C4D5E6F")!
 
     static func main() async throws {
+        try await aPinMadeDuringRefreshWins()
         try await twoMacsRoundTrip()
         try await bothChangedDownloadsBeforeUploading()
         try await aSaveAnotherMacBeatSavesNothing()
@@ -40,6 +41,53 @@ enum CloudSyncMirrorTests {
             exit(1)
         }
         checks += 1
+    }
+
+    private actor SlowPhoneZone: SidebarZone {
+        private var started: CheckedContinuation<Void, Never>?
+        private var saving = false
+        private(set) var saved: [Data] = []
+
+        func files(_ names: [String]) async throws -> [MobileCloudSidebar.File] { [] }
+
+        func waitForFirstSave() async {
+            if !saving { await withCheckedContinuation { started = $0 } }
+        }
+
+        func save(_ file: MobileCloudSidebar.File) async throws {
+            if !saving {
+                saving = true
+                started?.resume()
+                try await Task.sleep(nanoseconds: 150_000_000)
+            }
+            saved.append(file.data)
+        }
+    }
+
+    private static func aPinMadeDuringRefreshWins() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("bundle")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent(SettingsSync.manifestName))
+        let zone = SlowPhoneZone()
+        let phone = SidebarBundle(folder: folder, zone: zone)
+        let name = PhonePins.fileName(device: "phone")
+        let file = folder.appendingPathComponent(name)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let request = PhonePins.Request.pin(url: "https://example.org", title: "Page", spaceID: UUID(), at: Date())
+        let first = try encoder.encode(PhonePins(requests: [request]))
+        let latest = try encoder.encode(PhonePins(requests: []))
+        try first.write(to: file)
+        let refresh = Task { await phone.sendPins(name) }
+        await zone.waitForFirstSave()
+        try latest.write(to: file, options: .atomic)
+        await phone.sendPins(name)
+        await refresh.value
+        check(await zone.saved == [first, latest], "clearing the last pin during a save reaches the zone last")
+        await phone.sendPins(name)
+        check(await zone.saved.count == 2, "the sent hash belongs to the latest pins")
     }
 
     private final class Mac {
