@@ -4463,6 +4463,12 @@ extension SidebarStore {
 
     func removeFromArchive(_ id: UUID) { removeFromArchive([id]) }
 
+    /// A closed tab ⇧⌘T must not bring back, from an incognito window too: it would only download its file again (#3135).
+    func forgetClosedTab(_ id: UUID) {
+        closedIncognito.forget(tab: id)
+        removeFromArchive(id)
+    }
+
     /// Several at once, with one save (the command bar's Delete Suggestion on an archived tab, #779).
     func removeFromArchive(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }

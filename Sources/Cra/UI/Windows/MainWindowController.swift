@@ -1821,6 +1821,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         downloadWatchdog.report(download.identifier, active: placed && download.state == .inProgress && !download.paused)
+        if !reportFromCra, let sourceTab, let sourceBrowser {
+            if downloadTabs[download.identifier] == nil { downloadTabs[download.identifier] = sourceTab }
+            closeTabThatOnlyDownloads(download, tab: sourceTab, browser: sourceBrowser)
+        }
+    }
+
+    /// The tab each download's first report came from. Later ones come from the page used last once that tab is gone.
+    private var downloadTabs: [UInt32: UUID] = [:]
+
+    /// A new tab that never showed a page, only its download, goes, as in Chrome (DownloadTab, #3135). The tab it came
+    /// from is shown first: once the tab is gone, the engine reports the download to the profile's page used last
+    /// (bridge.mm DownloadPage). A WebKit page carries its own downloads, so its tab stays.
+    private func closeTabThatOnlyDownloads(_ download: CraDownloadInfo, tab id: UUID, browser: CraBrowser) {
+        // Its page goes a moment after the tab, and may report once more.
+        guard store.item(id) != nil, !browser.isAgent, !(browser is WebKitBrowser),
+              DownloadTab.closes(placed: !download.fullPath.isEmpty, cancelled: download.state == .cancelled,
+                                 startedHere: downloadTabs[download.identifier] == id, loading: browser.isLoading,
+                                 pinned: store.isPinned(id), canGoBack: browser.canGoBack, committedLoad: browser.hasCommittedLoad,
+                                 navigationStarts: browser.navigationStarts,
+                                 anotherPage: browsers.hasPage(besides: id, sharingProfileOf: browser)) else { return }
+        // Typing in a field of Cra's (a rename, the command bar in the window) goes on: the next report closes the tab.
+        let shown = selectedTabID == id
+        if shown, ownFieldHasKeys { return }
+        CraLog.note("Download \(download.identifier): its new tab never showed a page and closes")
+        if shown, case .close(let referrer) = store.backStep(id, canGoBack: false) {
+            store.closeToReferrer(id, referrer: referrer, window: windowID)
+        } else {
+            closeTab(id)
+        }
+        store.forgetClosedTab(id)
+        if shown { currentBrowser?.setFocused(true) }
     }
 
     lazy var downloadWatchdog = DownloadWatchdog(history: .shared) { [weak self] t, ending, size in
