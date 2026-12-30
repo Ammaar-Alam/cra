@@ -1251,7 +1251,9 @@ extension AppDelegate {
         // favoriteLayers=<label>: each favorite tile's size and any view or layer in it at another size, in grid order.
         if let label = dict["favoriteLayers"] {
             let tiles = visibleFavoriteTiles()
-            NSLog("Cra favorite layers %@: %@", label, tiles.enumerated().map { "tile\($0 + 1) \($1.debugOddFrames)" }.joined(separator: ", "))
+            // In cra.log, which a relaunched copy still writes (its standard output goes nowhere).
+            let layers = tiles.enumerated().map { "tile\($0 + 1) \($1.debugOddFrames)" }.joined(separator: ", ")
+            CraLog.note("Cra favorite layers \(label): \(layers)")
             return true
         }
         // favoriteClear=<label>: under Glass style ▸ Clear, each open favorite tile's ring and wash, "tile1 ring=<icon|soft|none>
