@@ -545,7 +545,10 @@ icon", off by default. Arc shows an extension's popup in a detached titled windo
 switch on it is a popover as in Safari and Chrome: the system's popover material, 12 pt corners, a 20 × 10 pt arrow whose
 tip is under the middle of the extension's button, the body centred under it and kept 4 pt inside the screen, no title
 bar, and it stays where it opened. It covers Chrome's popups and the window a popup's page opens in on a WebKit page or
-with no page (`ExtensionPopover`, scenario extension-popup-popover). Off, popups are Arc's window.
+with no page (`ExtensionPopover`, scenario extension-popup-popover). Off, popups are Arc's window. With the toolbar hidden
+(Victor's yes, 30 Dec 2026, GitHub #2434), an extension picked in the menu bar's Extensions menu has its popover under that
+menu's title (scenario extension-popup-extensions-menu-title). Its shortcut and the command bar have nothing to point at
+then, nor has the menu in full screen or with the menu bar hidden, so there it opens as Arc's window.
 
 Cra's own, not in Arc (after Dia, from Toni's screenshot of 30 Nov 2026): Settings ▸ Tabs ▸ "Tab card on hover"
 (`tabHoverCard`), off by default. A pointer resting on a tab row, the open one too, opens a card right of the sidebar,

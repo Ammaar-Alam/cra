@@ -403,7 +403,8 @@ focus, #2350; `key=…&page=1&target=focused` sends keys to whichever `RenderWid
 already holds `firstResponder`), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
 above its page" switched), `sidePanelLook=<label>` (the panel's look and parts in the content area from its top left:
 `side panel look <label>: setting=… look=… panel=… header=… card=… page=… round=… gap=…`),
-`extensionPopupsAttachedOn=1|0` (Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" switched, #1379; a
+`extensionsMenuPick=<id>[&menuTitle=1]` (the extension's row in the menu bar's Extensions menu picked; with `menuTitle=1`
+the menu's title is on screen, as macOS only says for the app in front, #2434), `extensionPopupsAttachedOn=1|0` (Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" switched, #1379; a
 popover's `extensionPopup=<step>` geometry reads `popover tip=dx,dy left=… right=… bottom=… top=… corners=…` and its
 `tip:` line names the pinned button under the arrow), `extensionPageWindow=<label>` (the window a popup's page opens in
 when Chrome's popup can't: `closed`, `window`, or `popover, tip over <id>, top=… movable=…`), `fullscreen=1|0`, `appActive=1|0` (the sidebar drawn as if

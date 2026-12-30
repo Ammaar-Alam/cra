@@ -244,8 +244,12 @@ extension AppDelegate {
             return true
         }
         if let id = dict["extensionAction"] { main.runExtensionAction(id); return true }
-        // extensionsMenuPick=<id>: the extension's row in the menu bar's Extensions menu, picked (#2434).
+        // extensionsMenuPick=<id>: the extension's row in the menu bar's Extensions menu, picked (#2434). With `menuTitle=1`
+        // the menu's title is on screen, as it is for a person's pick: 80 pt wide, 400 pt into the first screen's menu bar.
         if let id = dict["extensionsMenuPick"] {
+            ExtensionsMenu.scenarioTitle = dict["menuTitle"] == "1" ? NSScreen.screens.first.map {
+                NSRect(x: $0.frame.minX + 400, y: $0.visibleFrame.maxY, width: 80, height: $0.frame.maxY - $0.visibleFrame.maxY)
+            } : nil
             let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.delegate is ExtensionsMenu }
             menu.map { $0.delegate?.menuNeedsUpdate?($0) }
             let row = menu?.items.firstIndex { $0.representedObject as? String == id }
