@@ -277,6 +277,13 @@ struct TypedURLTests {
         #expect(!TypedURL.looksLikeURL("file:///a b", filePaths: false))
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3130"), arguments: [
+        "ABOUT:blank", "View-Source:https://example.com/Ab", "DATA:text/plain,Hello", "File:/tmp/Test",
+    ])
+    func schemeCasePreservesTheAddress(input: String) {
+        #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == input)
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/3082"), arguments: ["LOCALHOST", "LocalHost/Admin?Key=Value"])
     func localhostIgnoresCase(input: String) {
         #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == "http://" + input)
