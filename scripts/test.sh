@@ -132,6 +132,7 @@ if [ "${1:-}" != core ]; then
   suite "WebKit content blocking" scripts/test-webkit-content-blocking.sh
   suite "WebKit media presentations" scripts/test-webkit-media.sh
   suite "Update channels" scripts/test-update-channels.sh
+  suite "A newer update replaces the one that waits" scripts/test-update-newest.sh
   suite "Appcast deltas" scripts/test-appcast-deltas.sh
   suite "Sparkle fetch lock" scripts/test-fetch-sparkle.sh
   suite "Feed counts kept on promote" scripts/test-feed-counts.sh

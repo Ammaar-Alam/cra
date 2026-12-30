@@ -192,6 +192,7 @@ final class UpdaterWindowController {
 final class UpdatePrewarmer {
     init(clock: Scheduler) {}
     func staged(build: String) {}
+    func abandon() {}
 }
 
 @MainActor
