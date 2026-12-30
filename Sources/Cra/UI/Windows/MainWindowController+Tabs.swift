@@ -736,7 +736,7 @@ extension MainWindowController {
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
                               littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil,
-                              cards: store.settings.folderCards)
+                              cards: store.settings.cards(inToday: false))
     }
 
     /// Arc's Edit ▸ Copy URL as Quote, Save Page As and the page captures, on the open tab (PageCommands).

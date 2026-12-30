@@ -78,6 +78,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .sidebar, section: "Favorites", title: "Fit more in a narrow sidebar", detail: "Smaller favorites and icons for a sidebar under 200 pt.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Folders", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Folders", title: "Open folders on cards", detail: "An open folder sits on a colored card, as in Dia.", marked: true, keywords: "Dia"),
+        SettingsEntry(tab: .design, page: .sidebar, section: "Folders", title: "Cards in Today only", detail: "Pinned folders keep their plain look.", marked: true, keywords: "Dia"),
         SettingsEntry(tab: .design, page: .sidebar, section: "Folders", title: "Site icons on folders", detail: "A folder shows its first tab’s site icon.", marked: true, keywords: "Dia"),
         SettingsEntry(tab: .design, page: .sidebar, section: "Folders", title: "Show loaded tabs in closed folders", detail: "A closed folder keeps its loaded tabs in sight.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Folders", title: "More folder icons", detail: "Change Icon… offers emoji and suggested symbols.", marked: true, keywords: "Dia"),

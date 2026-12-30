@@ -2769,7 +2769,7 @@ extension MCPServer {
             completion(MCPError.content("tabIds must be tabs from tabs_list that aren't in a split.", code: .invalidArgument)); return
         }
         let name = MCPProtocol.label(arguments["name"] as! String)
-        let folder = app.store.createFolder(named: name.isEmpty ? TabGroupEdits.newName(cards: app.store.settings.folderCards) : name,
+        let folder = app.store.createFolder(named: name.isEmpty ? TabGroupEdits.newName(cards: app.store.settings.cards(inToday: false)) : name,
                                             in: space.pinnedContainerID)
         for id in ids {
             if app.store.spaceID(ofItem: id) != found.id { app.store.moveTab(id, toSpace: found.id) }

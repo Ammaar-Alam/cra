@@ -801,8 +801,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         let openTab = store.openTabID(window: window)
         // On cards a row's drag opens Dia's gap where it lands (SidebarDragGap): no line, no nudge, and a folder takes the
         // drop with its box, not a badge. Off cards, and for a link from a page, the rows stay in place under Arc's line.
+        // With Cards in Today only the section the drag is over decides.
         let gapping = drop.map { d in
-            SidebarDragGap.look(count: picks.count > 1 && picks.contains(d.draggedID) ? picks.count : 1, cards: cards, link: d.isLink).gap
+            SidebarDragGap.look(count: picks.count > 1 && picks.contains(d.draggedID) ? picks.count : 1, cards: store.cards(for: d.place), link: d.isLink).gap
         } == true
 
         let springLit = ui.springLit
@@ -875,7 +876,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     add(c, depth: inner, pinned: pinned, parent: item.id, index: index)
                 }
             } else if item.isFolder {
-                let expanded = store.isExpanded(item.id, window: ui.windowID)
+                let expanded = store.isExpanded(item.id, window: ui.windowID), cards = store.settings.cards(inToday: !pinned)
                 let peeked = expanded ? [] : peekedOrLoaded(in: item.id)
                 row.kind = .folder
                 row.pinned = pinned
@@ -923,7 +924,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
             switch row.kind {
             case .folder:
-                let glyph = palette.folderColors(item.folderIcon)
+                let glyph = palette.folderColors(item.folderIcon), cards = store.settings.cards(inToday: !row.pinned)
                 let look = FolderIconLook.drawn(item, enabled: store.settings.moreFolderIcons)
                 let icon = self.groupIcon(item, cards: cards, palette: palette, incognito: incognito,
                                           visible: self.placed(row).intersects(self.scrollView.contentView.bounds)
@@ -1413,7 +1414,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             item: item,
             pinned: row.pinned,
             peekBadgeIconKey: ui.peekBadges[id]?.iconKey,
-            folderCards: folderCards,
+            folderCards: store.settings.cards(inToday: !row.pinned),
             siteIconsOnFolders: store.settings.siteIconsOnFolders,
             changed: changed,
             lookup: store.item,
@@ -1440,7 +1441,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         // An open folder's card needs room above its header and below its last row (SidebarFolderCards); an open Tidy
         // Tabs group's too (#1093).
         cardPlan = folderCards ? SidebarFolderCards.plan(depths: rows.map { $0.itemID != nil || $0.kind == .liveStatus || $0.kind == .gap ? $0.depth : nil },
-                                                         open: rows.map { ($0.kind == .folder || $0.kind == .groupHeader) && $0.expanded })
+                                                         open: rows.map { r in
+                                                             r.expanded && (r.kind == .groupHeader || r.kind == .folder && store.settings.cards(inToday: !r.pinned))
+                                                         })
                                : SidebarFolderCards.Plan()
         let carded = !cardPlan.cards.isEmpty
         for i in 0..<rows.count {
@@ -2238,7 +2241,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             floating = nil
             lineDrag = nil
             l.debugCard = nil
-            let look = SidebarDragGap.look(count: ui.group(for: itemID, in: l.store).count, cards: l.store.settings.folderCards)
+            let look = SidebarDragGap.look(count: ui.group(for: itemID, in: l.store).count, cards: l.store.cards(for: itemID))
             if look.gap {
                 let subviews = l.document.subviews.count
                 let shot = l.floatingImage(of: dragged, press: NSPoint(x: dragged.bounds.midX, y: dragged.bounds.midY))
@@ -3070,7 +3073,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         // On cards, Dia's floating row, taken while the row still shows its hover's ✕. Off them, picked tabs float as
         // Arc's stack with their count, and the rows stay in place.
         Self.floating = nil
-        let look = SidebarDragGap.look(count: ui.group(for: id, in: store).count, cards: store.settings.folderCards)
+        let look = SidebarDragGap.look(count: ui.group(for: id, in: store).count, cards: store.cards(for: id))
         let floating = look.gap ? floatingImage(of: row, press: row.convert(event.locationInWindow, from: nil)) : nil
         let stacked = look.gap || !look.stack ? nil : lineStack(of: row)
         hoverAt(nil)

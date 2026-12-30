@@ -412,6 +412,11 @@ Off cards the drag is Arc's: the same stack with its count and its words floats 
 rows stay in place, dimmed, no gap opens, and Arc's line shows where they land (`SidebarDragGap.look`, scenario
 sidebar-drag-picked-stack).
 A link dragged in from a page keeps Arc's line.
+With Cards in Today only (Discussion #2536), under Open folders on cards and off by default, the groups in Today are on cards and
+pinned folders look and work as they do with cards off (`AppSettings.cards(inToday:)`, scenario folder-cards-today-only):
+Arc's row, menu and folder glyph, no color, and New Folder makes a pinned folder again. A drag is that of the section it
+is over: Arc's line in Pinned, Dia's gap in Today. A pinned folder moved to Today comes on a card with what it holds, and
+a group pinned goes off it; both keep their color for when they are back.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
 group there, also one let go on a group in Today, where Arc unpacks it (`TabGroupEdits.unpacksIntoToday`). A group's
