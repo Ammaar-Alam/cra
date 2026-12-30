@@ -29,7 +29,43 @@ enum CloudSyncMirrorTests {
         try await recordsLeftByAFailedRoundAreDeletedByTheNextUpload()
         try aRecordsPathAndHashAreEncrypted()
         try theIPhoneAndTheMacReadEachOthersRecords()
+        try await unreadableManifestKeepsThePhonesCopy()
         print("CloudKit sync mirror: \(checks) checks passed")
+    }
+
+    private struct ManifestZone: SidebarZone {
+        let result: Result<CKRecord, Error>?
+        func files(_ names: [String]) async throws -> [MobileCloudSidebar.File] {
+            let id = CKRecord.ID(recordName: CloudSync.manifestRecordName)
+            return try CloudKitSidebarZone.files(for: [id], from: result.map { [id: $0] } ?? [:])
+        }
+        func save(_ file: MobileCloudSidebar.File) async throws {}
+    }
+
+    private static func unreadableManifestKeepsThePhonesCopy() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("bundle")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sidebar = folder.appendingPathComponent(SettingsSync.sidebarName)
+        let saved = Data("kept".utf8)
+        try saved.write(to: sidebar)
+        try saved.write(to: folder.appendingPathComponent(SettingsSync.manifestName))
+        let record = CKRecord(recordType: CloudSync.manifestRecordType, recordID: CKRecord.ID(recordName: CloudSync.manifestRecordName))
+        let incomplete = SidebarBundle(folder: folder, zone: ManifestZone(result: nil))
+        check(await incomplete.refresh() == .failed, "a missing response keeps the bundle")
+        let phone = SidebarBundle(folder: folder, zone: ManifestZone(result: .success(record)))
+        check(await phone.refresh() == .failed, "an unreadable manifest isn't a deleted manifest")
+        let asset = root.appendingPathComponent("asset")
+        try saved.write(to: asset)
+        CloudKitSyncTransport.fill(record, path: SettingsSync.sidebarName, hash: SidebarBundle.hash(saved), payload: asset)
+        check(await phone.refresh() == .failed, "a manifest with the wrong path keeps the bundle")
+        record.encryptedValues[CloudSync.pathField] = SettingsSync.manifestName as NSString
+        try FileManager.default.removeItem(at: asset)
+        check(await phone.refresh() == .failed, "an unreadable asset keeps the bundle")
+        check(try Data(contentsOf: sidebar) == saved && phone.isThere, "the saved sidebar and manifest survive")
+        let absent = SidebarBundle(folder: folder, zone: ManifestZone(result: .failure(CKError(.unknownItem))))
+        check(await absent.refresh() == .changed && !absent.isThere, "a deleted manifest still clears the bundle")
     }
 
     // MARK: Checks
