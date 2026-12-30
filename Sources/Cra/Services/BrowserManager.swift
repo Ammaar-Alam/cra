@@ -88,6 +88,8 @@ final class TabRuntime {
     /// auto Picture in Picture); coming back brings the video home.
     var autoPictureInPicture = false
     var pendingAutoPictureInPicture = false
+    /// The page's address when the user minimized its Picture in Picture window (AutoPictureInPictureMoment.staysMinimized, #3108).
+    var pictureInPictureMinimizedAt: String?
     /// Cra asked the page for its video in Picture in Picture when the tab was left. Coming back
     /// takes the video out of Picture in Picture even if Cra never heard the window open (#1061).
     var askedPictureInPictureOnLeave = false
@@ -2096,7 +2098,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var windowMinimized = false
 
     private func allowsAutomaticVideo(_ rt: TabRuntime) -> Bool {
-        AutoPictureInPictureMoment.allowsVideo(minimized: windowMinimized, onMinimize: store.settings.autoPictureInPictureOnMinimize,
+        // A call opens its own window, which has no Minimize of Cra's.
+        if !rt.browser.isCapturingMedia, AutoPictureInPictureMoment.staysMinimized(minimizedAt: rt.pictureInPictureMinimizedAt,
+                                                                                    address: rt.browser.currentURL) { return false }
+        return AutoPictureInPictureMoment.allowsVideo(minimized: windowMinimized, onMinimize: store.settings.autoPictureInPictureOnMinimize,
                                                capturing: rt.browser.isCapturingMedia)
     }
 
@@ -2379,7 +2384,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 skip: { [weak browser] s in browser?.skipPictureInPicture(by: s) },
                 seek: { [weak browser] s in browser?.seekPictureInPicture(to: s) },
                 close: { [weak browser] in browser?.closePictureInPicture() },
-                minimize: { [weak self] in self?.minimizePictureInPicture(id) },
+                minimize: { [weak self] in
+                    guard let self else { return }
+                    self.runtimes[id].map { $0.pictureInPictureMinimizedAt = $0.browser.currentURL }
+                    self.minimizePictureInPicture(id)
+                },
                 captions: { [weak browser] last, answer in
                     // Left waiting in the page until the video's subtitles differ from `last` (PictureInPictureCaptions).
                     guard let browser, browser.isInPictureInPicture else { return }
@@ -2402,6 +2411,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             rt.pictureInPictureSpaceID = visibleTabIDs.contains(id) ? focused : (rt.lastShownSpaceID ?? focused)
             rt.autoPictureInPicture = rt.pendingAutoPictureInPicture
             rt.pendingAutoPictureInPicture = false
+            // Opened by hand (the menu, the page's button, the sidebar's card): it may come by itself again (#3108).
+            if !rt.autoPictureInPicture { rt.pictureInPictureMinimizedAt = nil }
             rt.pictureInPictureSince = clock.now
             // The automatic request can land after the window went to the Dock or the user came back.
             if rt.autoPictureInPicture {
