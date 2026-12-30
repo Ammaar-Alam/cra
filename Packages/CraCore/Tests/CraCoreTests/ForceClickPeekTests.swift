@@ -70,6 +70,15 @@ struct ForceClickPeekTests {
         #expect(UsageStats.reportedSettings.contains("peekOnForceClick"))
     }
 
+    @Test func itFollowsMacOSsOwnForceClickSetting() {
+        #expect(ForceClickPeek.isOn(setting: true, system: true))
+        #expect(ForceClickPeek.isOn(setting: true, system: nil), "macOS starts with force clicks on")
+        // Look up & data detectors off, or on a three-finger tap: a firm press on a link is a click.
+        #expect(!ForceClickPeek.isOn(setting: true, system: false))
+        #expect(!ForceClickPeek.isOn(setting: false, system: true))
+        #expect(!ForceClickPeek.isOn(setting: false, system: nil))
+    }
+
     @Test func onlyWhereAShiftClickPeeks() {
         func link(_ status: String = Self.link, _ modifiers: UInt = 0, _ surface: LinkPreview.Surface = .tab, on: Bool = true) -> String? {
             ForceClickPeek.link(status, modifiers: modifiers, surface: surface, enabled: on)

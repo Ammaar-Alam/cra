@@ -1363,8 +1363,10 @@ extension MainWindowController {
     func forceClickLink(at press: NSEvent, pressed: Bool = false) -> String? {
         guard let id = linkPreviewTabID ?? browsers.visibleTabID, let page = browsers.runtime(for: id)?.browser,
               let hit = window?.contentView?.superview?.hitTest(press.locationInWindow), hit.isDescendant(of: page.containerView) else { return nil }
+        // Read at each press, so a change in System Settings counts at once.
+        let system = UserDefaults.standard.object(forKey: ForceClickPeek.systemPreference) as? NSNumber
         let link = ForceClickPeek.link(overlay.status, modifiers: press.modifierFlags.rawValue, surface: statusBubble?.surface() ?? .tab,
-                                       enabled: store.settings.peekOnForceClick)
+                                       enabled: ForceClickPeek.isOn(setting: store.settings.peekOnForceClick, system: system?.boolValue))
         if pressed { (page as? WebKitBrowser)?.webView?.allowsLinkPreview = link == nil }
         return link
     }

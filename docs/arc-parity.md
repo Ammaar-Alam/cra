@@ -228,7 +228,8 @@ new tab opens in the open tab's folder, a pinned one included, from the keyboard
 Cra's own, pending Victor (nothing we measured shows Arc doing it): a force click on a link, pressing deeper on a Force Touch trackpad,
 opens the Peek a ⇧-click there opens, under a switch of its own (Settings ▸ Tabs & Links ▸ Views ▸ "Force Touch to Peek",
 on by default, right below ⇧-click's; either works with the other off). The click ends as a ⇧-click as the press turns deep, in place of macOS's Look Up. With keys held, off a
-link, and in a Peek or a Little Window (where ⇧-click opens a new window) a force click does what it did
+link, and in a Peek or a Little Window (where ⇧-click opens a new window) a force click does what it did.
+So it does everywhere while macOS's own setting (Trackpad ▸ Look up & data detectors) isn't a force click
 (`ForceClickPeek`, scenarios peek-force-click and peek-force-click-webkit).
 
 Cra's own, not in Arc (Victor's yes, 22 Dec 2026, #2420): Settings ▸ Tabs & Links ▸ Behavior ▸ "Open pinned tabs in Today",

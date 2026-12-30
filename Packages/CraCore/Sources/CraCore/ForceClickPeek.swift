@@ -71,8 +71,19 @@ public struct ForceClickPeek: Equatable, Sendable {
         }
     }
 
+    /// The global preference System Settings ▸ Trackpad ▸ "Look up & data detectors" writes: on when a force click looks
+    /// words up. Chromium reads it too.
+    public static let systemPreference = "com.apple.trackpad.forceClick"
+
+    /// Whether force clicks peek: "Force Touch to Peek" is on (`setting`) and macOS uses force clicks (`system`, the
+    /// value of `systemPreference`). Someone who turned them off there, or looks words up with three fingers, may press
+    /// links firmly and mean a click. Nil: never chosen, and macOS starts with force clicks on.
+    public static func isOn(setting: Bool, system: Bool?) -> Bool {
+        setting && system != false
+    }
+
     /// The link a force click peeks: `status` (what the page reports for the link under the pointer) where a Shift-click
-    /// can open a Peek, with "Force Touch to Peek" on (`enabled`). Nil with keys held, which already say what the click
+    /// can open a Peek, with force clicks on (`enabled`, `isOn`). Nil with keys held, which already say what the click
     /// does, and in a Peek or a Little Window, where a Shift-click opens a new window.
     public static func link(_ status: String, modifiers: UInt, surface: LinkPreview.Surface, enabled: Bool) -> String? {
         let keys: KeyChord.Modifiers = [.shift, .control, .option, .command]

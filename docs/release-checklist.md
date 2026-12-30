@@ -386,7 +386,9 @@ built release app with a test profile. Note anything that fails in the release's
 
 - **Force click to Peek (a MacBook's own trackpad or a Magic Trackpad):** press deep on a link: the Peek opens at the
   second tick, no Look Up or link preview shows with it, and lifting the finger does nothing more. The same on a page on
-  Safari's engine. A deep press on a word that is no link still looks it up. `peek-force-click` posts the trackpad's
+  Safari's engine. A deep press on a word that is no link still looks it up, and an ordinary firm click on a link loads
+  it. With System Settings ▸ Trackpad ▸ Look up & data detectors off or on a three-finger tap, a deep press on a link
+  loads it too, without a restart of Cra. `peek-force-click` posts the trackpad's
   events; macOS's own Look Up for a force click needs a real finger.
 - **Prime Video ads on Safari's engine:** with Block ads on Strict, play a free, ad-supported episode: each break is
   jumped over and playback goes on. `filter-hls-skip` covers a stand-in stream; Amazon's stream changes.
