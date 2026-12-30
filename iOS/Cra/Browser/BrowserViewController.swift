@@ -540,6 +540,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         center.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(leaveForBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         Self.saveFakeShareForTest()
+        center.addObserver(self, selector: #selector(memoryRanLow), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         center.addObserver(self, selector: #selector(performLaunchAction), name: LaunchAction.notification, object: nil)
         center.addObserver(self, selector: #selector(faviconsChanged), name: FaviconStore.didChange, object: nil)
         center.addObserver(self, selector: #selector(syncedSidebarChanged), name: SyncedSidebar.changed, object: nil)
@@ -1840,6 +1841,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// the tab was (#656), or its address.
     func startContent(of page: WebPage, for tab: MobileTab) {
         guard page.webView.url == nil, !page.isBrowsing, !page.webKitOwnsInitialNavigation, !page.isLocked else { return }
+        // A page let go when memory was low: its sites' session first, so they find it as they load (`MobilePageMemory`).
+        if #available(iOS 26, *), let session = store.takeSession(of: tab.id) {
+            let wait = MobileAnswerInTime<Void>(within: MobilePageMemory.answersWithin) { [weak self, weak page] _ in
+                if let self, let page { self.startContent(of: page, for: tab) }
+            }
+            return page.webView.restoreData(session) { _ in wait.answer(()) }
+        }
         page.restoresAtTop = false
         if let request = MobileBrowseForMe.request(fromTabAddress: tab.url) {
             browse(for: request, in: page)
