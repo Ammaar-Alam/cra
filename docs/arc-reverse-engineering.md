@@ -2648,6 +2648,8 @@ the arm64 slice. [O] = observed, [I] = inferred.
   "Contains" x.com also takes 500px.com, and "Is equal to" only the front page. It compares the hosts alone (no case,
   port or leading `www.`; a subdomain is another host). Saved as `"match": "contains", "host": true`, which older Cra
   reads as "Contains" instead of failing and losing every route. Scenario external-route-host-equals.
+  In Cra, a route can have several addresses (#2648). As the first one scrolls out of view, + stays at the top
+  until the last one leaves. Clicking it brings the new field into view (#3112, scenario `air-traffic-scroll-add-address`).
 - [O, Arc 1.173.1, reporter of #421 via AppleScript] A URL typed in ⌘T goes through the routes too: a `meet.google.com`
   or `youtube.com` route to Personal, typed from Homelab, switched the window to Personal with the tab there. A typed
   URL that matches nothing stays in the space in use (the Little Arc default does not apply). Not checked: ⌘L on an
