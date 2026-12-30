@@ -824,6 +824,10 @@ public struct AppSettings: Codable, Equatable {
     /// click on a sidebar row that brings Cra forward from behind another app opens the row too
     /// (`PageFirstClick.sidebarRowTakesClick`). Arc's only brings it forward.
     public var switchTabsFromBehind: Bool = false
+    /// Settings ▸ Tabs & Links ▸ Behavior ▸ "Drag a tab onto another to split them", on by default, as Arc always does it
+    /// (`SidebarSplitHold`). Off (GitHub #3099, Ideas #3092), a tab dragged in the sidebar only takes a new place, on a
+    /// row's middle too; one dragged onto the page still opens beside it.
+    public var sidebarDragMakesSplits: Bool = true
     /// Settings ▸ Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the current Space" (GitHub #1526), off by default:
     /// ⌃Tab lists only the space on screen's recent tabs. Off, as in Arc 1.177, it lists every space's
     /// (`TabSwitcherScope`). Before #1526 this was Cra's only ⌃Tab.
@@ -1679,6 +1683,7 @@ extension AppSettings {
         recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
             .compactMap(GroupColor.init(rawValue:)) ?? []
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
+        sidebarDragMakesSplits = try c.decodeIfPresent(Bool.self, forKey: .sidebarDragMakesSplits) ?? true
         recentTabsInCurrentSpace = try c.decodeIfPresent(Bool.self, forKey: .recentTabsInCurrentSpace) ?? false
         tabSwitcherRingsAcrossSpaces = try c.decodeIfPresent(Bool.self, forKey: .tabSwitcherRingsAcrossSpaces) ?? false
         tabHoverCard = try c.decodeIfPresent(Bool.self, forKey: .tabHoverCard) ?? false

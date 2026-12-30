@@ -3746,6 +3746,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         let group = ui.group(for: id, in: store)
         // A picked folder among the dragged rows makes no split (#1972): only tabs go into one.
         let isTab = store.item(id)?.isTab == true && group.allSatisfy { store.item($0)?.isTab == true }
+        // Off in Settings (#3099), a row's middle is a place to reorder to, as its top and bottom are.
+        let splits = isTab && store.settings.sidebarDragMakesSplits
         let combines = id != SidebarListDrop.link
         let half = CraMetrics.rowSpacing / 2
         var target: SidebarListDrop.Target?
@@ -3768,7 +3770,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 if f < 0.25 { target = before }
                 else if f >= 0.75 { target = store.isExpanded(rid, window: ui.windowID) ? .insert(parent: rid, index: 0) : after }
                 else { target = .into(rid) }
-            } else if middle && isTab && item.isTab && SplitDropPicks.fit(group.count, into: 1, limit: store.splitPaneLimit) {
+            } else if middle && splits && item.isTab && SplitDropPicks.fit(group.count, into: 1, limit: store.splitPaneLimit) {
                 // Arc combines two tabs into a split wherever the target sits (#191), in the
                 // target's place: on a pinned tab it is a pinned split (#180). Only after a rest on
                 // the row (#942); passing over it reorders. Picked tabs go in together, so more than
@@ -3776,7 +3778,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 holding = rid
                 var hold = splitHold
                 target = hold.over(rid, at: now) ? .split(with: rid, leading: p.x < r.frame.midX) : (f < 0.5 ? before : after)
-            } else if middle && isTab && item.isSplit {
+            } else if middle && splits && item.isSplit {
                 // A full split takes no more (#498): Arc's four, or eight with more panes on. Picked tabs go in
                 // together or not at all (SplitDropPicks).
                 target = SplitDropPicks.fit(group.count, into: item.children.count, limit: store.splitPaneLimit) ? .into(rid) : nil

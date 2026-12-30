@@ -1100,6 +1100,8 @@ extension AppDelegate {
         if let v = dict["memberName"] { store.settings.memberName = v.isEmpty ? nil : v; return true }
         // memberNameReadout=<label>: the name the card uses now, chosen or macOS's.
         if let label = dict["memberNameReadout"] { CraLog.note("member name \(label): \(store.settings.memberName ?? NSFullUserName())"); return true }
+        // sidebarDragMakesSplits=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "Drag a tab onto another to split them" switched (#3099).
+        if let v = dict["sidebarDragMakesSplits"] { store.settings.sidebarDragMakesSplits = v == "on"; return true }
         // recentTabsInCurrentSpace=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the current Space" switched (#1526).
         if let v = dict["recentTabsInCurrentSpace"] { store.settings.recentTabsInCurrentSpace = v == "on"; return true }
         // tabSwitcherRingsAcrossSpaces=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "Ring tabs the tab switcher brings from another Space" switched (#1526).

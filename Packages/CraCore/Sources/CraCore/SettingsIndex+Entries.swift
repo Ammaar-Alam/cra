@@ -126,6 +126,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Reopen tabs from this Space only", detail: "⇧⌘T reopens tabs from the Space you’re in.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Reopen tabs without switching to them", detail: "⇧⌘T and ⌘Z reopen a tab without switching to it.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Switch tabs from behind other apps", detail: "One click on a tab brings Cra forward and opens it.", marked: true),
+        SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Drag a tab onto another to split them", detail: "Off, dragging in the sidebar only moves tabs.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "⌃Tab stays in the current Space", detail: "⌃Tab lists recent tabs from this Space only.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Ring tabs the tab switcher brings from another Space", detail: "A tab ⌃Tab brings from another Space gets a ring.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Fade tabs that aren’t loaded", detail: "Tabs that aren’t loaded show faded, and so do folders of them.", marked: true),
