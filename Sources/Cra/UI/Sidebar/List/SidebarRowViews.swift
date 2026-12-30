@@ -1506,9 +1506,11 @@ class SidebarRowView: NSView {
     var previewFolderID: UUID? { nil }
     /// Pointer moved within a hovered row (split rows track which pane it is over).
     func hoverMoved(to point: NSPoint) {}
+    /// Whether the row is currently editing its inline title; dismissal clicks must not arm double-click rename.
+    var isEditingTitle: Bool { false }
     /// The item a press at `point` drags; nil when the row can't be dragged.
     func dragItemID(at point: NSPoint) -> UUID? { nil }
-    func click(_ event: NSEvent, at point: NSPoint) {}
+    func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) {}
     func contextMenu(at point: NSPoint) -> NSMenu? { nil }
     /// The tooltip owner under the pointer.
     func tooltipTarget(at point: NSPoint) -> (any ArcTooltipTarget)? { nil }
@@ -2042,9 +2044,14 @@ class SidebarRowView: NSView {
 
     /// Whether the press already did what the click would (a tab switches on the press, as in Arc).
     private var actedOnPress = false
+    /// When this row last accepted a single click, so orphaned `NSEvent.clickCount >= 2` events
+    /// from another row, a dismissed popover or an ignored activation click downgrade to 1.
+    private var acceptedClickAt: TimeInterval?
+    /// The normalized click count of the press in progress, passed to `pressDown` and `click`.
+    private var activeClickCount = 1
 
     /// A row that acts on the press does so here and returns true; the release then does nothing.
-    func pressDown(_ event: NSEvent, at point: NSPoint) -> Bool { false }
+    func pressDown(_ event: NSEvent, at point: NSPoint, clickCount: Int) -> Bool { false }
 
     // Clicks act on release (SwiftUI's tap), a tab's switch on the press (pressDown); a press that
     // moves 3 pt starts the row's drag.
@@ -2077,8 +2084,15 @@ class SidebarRowView: NSView {
         }
         let point = convert(event.locationInWindow, from: nil)
         press = (event, point)
-        if SidebarRowPress.pushesIn(pressRow, clickCount: event.clickCount) { push(in: true) }
-        actedOnPress = pressDown(event, at: point)
+        let modified = !event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty
+        let editing = isEditingTitle
+        let count = SidebarRowPress.effectiveClickCount(event.clickCount,
+                                                        priorClickAt: (modified || editing) ? nil : acceptedClickAt,
+                                                        now: event.timestamp, doubleClickInterval: NSEvent.doubleClickInterval)
+        acceptedClickAt = (count == 1 && !modified && !editing) ? event.timestamp : nil
+        activeClickCount = count
+        if SidebarRowPress.pushesIn(pressRow, clickCount: count) { push(in: true) }
+        actedOnPress = pressDown(event, at: point, clickCount: count)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -2086,6 +2100,7 @@ class SidebarRowView: NSView {
         let q = convert(event.locationInWindow, from: nil)
         guard hypot(q.x - p.point.x, q.y - p.point.y) > 3 else { return }
         press = nil
+        acceptedClickAt = nil
         push(in: false)
         if let id = dragItemID(at: p.point) { list?.beginDrag(id, from: self, event: p.event) }
     }
@@ -2095,7 +2110,7 @@ class SidebarRowView: NSView {
         guard let p = press else { return }
         press = nil
         if actedOnPress { actedOnPress = false; return }
-        click(event, at: p.point)
+        click(event, at: p.point, clickCount: activeClickCount)
     }
 
     /// Where the last right-click on the row opened its menu, in the row: the ring's picker opens a group's menu there
@@ -3127,39 +3142,40 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     // MARK: Events
 
+    override var isEditingTitle: Bool { model?.editing == true || renameField != nil }
     override func dragItemID(at point: NSPoint) -> UUID? { model?.editing == true ? nil : model?.id }
 
     /// Arc switches tabs on the press (SidebarRowPress.selectsOnPress): a plain single press on the
     /// row, not on a pinned tab's icon away from home (that one goes back or separates on release).
-    override func pressDown(_ event: NSEvent, at point: NSPoint) -> Bool {
+    override func pressDown(_ event: NSEvent, at point: NSPoint, clickCount: Int) -> Bool {
         guard let m = model, let list, !m.editing, !m.opensInToday,
-              SidebarRowPress.selectsOnPress(pressRow, clickCount: event.clickCount,
+              SidebarRowPress.selectsOnPress(pressRow, clickCount: clickCount,
                                              modified: !event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty,
                                              inPicks: list.closeGroup(for: m.id).count > 1,
                                              outsideShownSplit: list.outsideShownSplit(m.id)),
               !(canReset && iconRegion.contains(point)) else { return false }
         list.ui.iconWentBack = nil
         list.ui.tabBeforePress = list.store.selectedTabID(window: list.ui.windowID)
-        list.clickTab(m.id, event: event)
+        list.clickTab(m.id, event: event, clickCount: clickCount)
         return true
     }
 
-    override func click(_ event: NSEvent, at point: NSPoint) {
+    override func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) {
         guard let m = model, let list else { return }
         // A click on the row (not the field) ends a rename, so it can never get stuck.
-        if m.editing { commitRename() }
+        if m.editing { commitRename(); return }
 
         // A saved-page click must not reset the pin's page or turn a second click into Rename.
         if m.opensInToday, event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty {
             list.ui.iconWentBack = nil
-            list.clickTab(m.id, event: event)
+            list.clickTab(m.id, event: event, clickCount: clickCount)
             return
         }
 
         // Arc: the favicon of a pinned tab away from its page takes it back there and opens it;
         // with ⌘ the page moves out to a new Today tab first (GitHub #139). A double-click there
         // goes back once and doesn't rename the tab now at home (#345).
-        let action = PinnedIconClick.action(clickCount: event.clickCount, onIcon: iconRegion.contains(point),
+        let action = PinnedIconClick.action(clickCount: clickCount, onIcon: iconRegion.contains(point),
                                             navigatedAway: m.navigatedAway && !m.editing,
                                             command: event.modifierFlags.contains(.command), previousWentBack: list.ui.iconWentBack == m.id)
         list.ui.iconWentBack = action.wentBack ? m.id : nil
@@ -3176,7 +3192,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         case .nothing:
             CraLog.note("pinned icon: a double-click's second press stays home")
         case .row:
-            list.clickTab(m.id, event: event)
+            list.clickTab(m.id, event: event, clickCount: clickCount)
         }
     }
 
@@ -3563,13 +3579,14 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     func controlTextDidEndEditing(_ obj: Notification) { commitRename() }
 
+    override var isEditingTitle: Bool { model?.editing == true || renameField != nil }
     override func dragItemID(at point: NSPoint) -> UUID? { model?.editing == true ? nil : model?.id }
 
     // A click opens or closes the folder at once. A double-click on the name renames it and puts the
     // folder back as the first click found it (ToggleRowClick); on the glyph every click toggles,
     // however fast they come (0.1.18 dropped a whole-row double-click rename: fast open/close clicks
     // started renames). Dia's chevron is the glyph's too: every click on it toggles, and none renames.
-    override func click(_ event: NSEvent, at point: NSPoint) {
+    override func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) {
         guard let m = model, let list else { return }
         if m.editing {
             commitRename()
@@ -3588,7 +3605,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let sincePrevious = lastClickAt.map { event.timestamp - $0 }
         lastClickAt = event.timestamp
         let onName = point.x >= glyph.frame.maxX && chevron?.takes(point) != true
-        switch ToggleRowClick.action(clickCount: event.clickCount, onName: onName, firstClickToggled: firstToggled,
+        switch ToggleRowClick.action(clickCount: clickCount, onName: onName, firstClickToggled: firstToggled,
                                      sincePreviousClick: sincePrevious,
                                      renameWindow: ToggleRowClick.renameWindow(system: NSEvent.doubleClickInterval)) {
         case .toggle:
@@ -3925,9 +3942,10 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
 
     // The split moves as one (into Pinned, a folder, another space); a pane leaves it through
     // the menu or ⌥ on its close button, as in Arc.
+    override var isEditingTitle: Bool { model?.editing == true || renameField != nil }
     override func dragItemID(at point: NSPoint) -> UUID? { model?.editing == true ? nil : model?.id }
 
-    override func click(_ event: NSEvent, at point: NSPoint) {
+    override func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) {
         guard let m = model, let list else { return }
         // A click on the row (not the field) ends a rename, so it can never get stuck.
         if m.editing { commitRename() }
@@ -4316,7 +4334,7 @@ final class LiveStatusRowView: SidebarRowView {
         label.frame = NSRect(x: x - SidebarText.inset, y: 8, width: max(0, bounds.width - x - 10) + 2 * SidebarText.inset, height: max(0, bounds.height - 16))
     }
 
-    override func click(_ event: NSEvent, at point: NSPoint) {
+    override func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) {
         if let url = model?.url { list?.actions.openURL(url) }
     }
 }
@@ -4636,7 +4654,7 @@ final class NewTabRowView: SidebarRowView {
         preview.frame = NSRect(x: x - SidebarText.inset, y: label.frame.maxY, width: w, height: ph)
     }
 
-    override func click(_ event: NSEvent, at point: NSPoint) {
+    override func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) {
         // Read on the click: the user asked for the paste, so macOS lets it through or asks once.
         if paste != nil, event.modifierFlags.contains(.command), let text = ClipboardPaste.read() {
             show(nil)
@@ -5429,7 +5447,7 @@ final class GroupHeaderRowView: SidebarRowView {
     }
 
     /// On cards a click opens or closes the group, as one on a folder's glyph does; Arc's header takes no click.
-    override func click(_ event: NSEvent, at point: NSPoint) { _ = toggle() }
+    override func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) { _ = toggle() }
 
     /// On cards the row reads as a button, and VoiceOver's press on it is a click; Arc's header, static text, takes none.
     override func accessibilityPerformPress() -> Bool { toggle() }
