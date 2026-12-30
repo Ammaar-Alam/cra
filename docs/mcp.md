@@ -236,6 +236,8 @@ or minimised windows and with Cra in the background:
   space's pinned section, rename it, or delete it. `folder_delete` refuses a folder that still holds
   tabs unless `moveTabsToToday=true`, which moves them to Today first, so an agent never archives
   them; ⇧⌘T brings a deleted folder back. Live folders are changed only in Cra.
+  `folder` is a folder's name, its path as `tabs_list` shows it (`Clients / Work`) or its ID. A name
+  several folders in the space have is refused with a list of their IDs, never guessed.
 
 Private tabs and Little Windows are never listed or reachable, even with a known ID. Agents
 work only in web pages (http and https): Chrome's settings and password pages, extension pages,

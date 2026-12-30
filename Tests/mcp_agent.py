@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 import plistlib
+import re
 import shutil
 import socket
 import struct
@@ -2155,6 +2156,21 @@ try:
     gone = value(client.tool("folder_delete", folder="Agent done", moveTabsToToday=True))
     check("folder_delete moves its tabs to Today, open", gone["movedToToday"] == 1 and row()["section"] == "today" and "folder" not in row() and row()["loaded"])
     check("the folder is gone", "No folder is called Agent done" in failure(client.tool("folder_rename", folder="Agent done", name="x")))
+
+    # Two folders with one name (Discussion #1856): refused with their IDs, never the first of the two.
+    value(client.tool("folder_create", name="Agent twin", tabIds=[spare]))
+    value(client.tool("folder_create", name="Agent twin"))
+    twins = failure(client.tool("folder_delete", folder="Agent twin"))
+    ids = re.findall(r"Agent twin \((\d+) tabs?\): ([0-9A-F-]{36})", twins)
+    check("a name two folders have is refused with their IDs", "2 folders are called Agent twin" in twins and sorted(n for n, _ in ids) == ["0", "1"], twins)
+    check("so are folder_rename and tab_move", all("2 folders are called" in failure(r) for r in (
+        client.tool("folder_rename", folder="Agent twin", name="Wrong one"), client.tool("tab_move", tabId=spare, folder="Agent twin"))))
+    by_count = dict(ids)
+    value(client.tool("folder_rename", folder=by_count["0"], name="Agent empty"))
+    check("an ID renames the one meant", row().get("folder") == "Agent twin")
+    value(client.tool("folder_delete", folder="Agent empty"))
+    value(client.tool("folder_delete", folder=by_count["1"], moveTabsToToday=True))
+    check("and deletes the one meant", row()["section"] == "today" and "No folder is called Agent twin" in failure(client.tool("folder_rename", folder="Agent twin", name="x")))
 
     # Pages can't tell an agent is there. (Console capture's Runtime domain stays off until asked;
     # Chromium 156 no longer reads the Error.stack bait pages once used to spot it, so it isn't checked.)

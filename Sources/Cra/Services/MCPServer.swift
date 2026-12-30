@@ -2740,6 +2740,23 @@ extension MCPServer {
         return out
     }
 
+    private struct FolderRefused: Error { let message: String }
+
+    /// The folder an agent named in a space (MCPFolderLookup), or why not.
+    private func folderNamed(_ given: String, in space: Space) -> Result<SidebarItem, FolderRefused> {
+        guard let store = app?.store else { return .failure(FolderRefused(message: "Cra is closing.")) }
+        func tabs(in id: UUID) -> Int { store.children(of: id).reduce(0) { $0 + ($1.isFolder ? tabs(in: $1.id) : 1) } }
+        let all = folders(in: space.id).map { folder in
+            var path = [folder.displayTitle], parent = folder.parentID
+            while let id = parent, let outer = store.item(id), outer.isFolder { path.insert(outer.displayTitle, at: 0); parent = outer.parentID }
+            return MCPFolderLookup.Folder(id: folder.id, path: path, tabs: tabs(in: folder.id))
+        }
+        switch MCPFolderLookup.find(given, in: all, space: space.title) {
+        case .found(let id): return store.item(id).map { .success($0) } ?? .failure(FolderRefused(message: "The folder is gone."))
+        case .refused(let message): return .failure(FolderRefused(message: message))
+        }
+    }
+
     private func folderCreate(_ arguments: [String: Any], completion: @escaping ([String: Any]) -> Void) {
         guard let app else { return }
         let found = space(named: arguments["space"] as? String, window: app.store.lastNormalWindowID)
@@ -2761,7 +2778,7 @@ extension MCPServer {
         completion((try? MCPCDP.content(["folder": folder.displayTitle, "space": space.title, "tabs": ids.count])) ?? MCPProtocol.content("{}"))
     }
 
-    /// folder_rename and folder_delete (#2133): the folder by name in the current or named space, as tab_move finds it.
+    /// folder_rename and folder_delete (#2133): the folder by name, path or ID in the current or named space, as tab_move finds it.
     /// Delete is the sidebar's Delete Folder (⇧⌘T brings it back), but refuses a folder that still holds tabs unless
     /// moveTabsToToday is set, so an agent never archives the user's tabs; live folders are the user's to change.
     private func folderEdit(_ tool: String, _ arguments: [String: Any], completion: @escaping ([String: Any]) -> Void) {
@@ -2771,10 +2788,10 @@ extension MCPServer {
         let found = space(named: arguments["space"] as? String, window: store.lastNormalWindowID)
         if let error = found.error { fail(error); return }
         guard let space = store.space(found.id) else { return }
-        let name = arguments["folder"] as! String
-        let all = folders(in: found.id)
-        guard let folder = all.first(where: { $0.displayTitle.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
-            fail("No folder is called \(name) in \(space.title). Folders: " + (all.isEmpty ? "none" : all.map(\.displayTitle).joined(separator: ", ")) + "."); return
+        let folder: SidebarItem
+        switch folderNamed(arguments["folder"] as! String, in: space) {
+        case .success(let named): folder = named
+        case .failure(let refused): fail(refused.message); return
         }
         guard !folder.isLiveFolder else { fail("\(folder.displayTitle) is a live folder; change it in Cra."); return }
         if tool == "folder_rename" {
@@ -2821,11 +2838,10 @@ extension MCPServer {
         guard let space = store.space(sid) else { return }
         var targetFolder: SidebarItem?
         if let name = arguments["folder"] as? String {
-            let all = folders(in: sid)
-            guard let folder = all.first(where: { $0.displayTitle.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
-                completion(MCPError.content("No folder is called \(name) in \(space.title). Folders: " + (all.isEmpty ? "none" : all.map(\.displayTitle).joined(separator: ", ")) + ". folder_create makes one.", code: .invalidArgument)); return
+            switch folderNamed(name, in: space) {
+            case .success(let named): targetFolder = named
+            case .failure(let refused): completion(MCPError.content(refused.message + " folder_create makes one.", code: .invalidArgument)); return
             }
-            targetFolder = folder
         }
         if sid != currentSpaceID { store.moveTab(id, toSpace: sid) }
         if let targetFolder {
