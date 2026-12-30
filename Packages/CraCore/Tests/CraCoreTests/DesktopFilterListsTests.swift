@@ -256,6 +256,23 @@ struct DesktopFilterListsTests {
         #expect(rules.css(host: "except.example") == empty + "{display:none!important}")
     }
 
+    /// quenqgta.com puts in `adsbox ad-banner ad-unit adsbygoogle` and shows "Ad blocker detected" when it gets hidden. EasyList's
+    /// `.ad-unit` is taken back by uBlock's list, AdGuard's narrower one isn't.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3115"))
+    func narrowedSitelessRulesLeaveTheAdBlockerCheckAlone() {
+        let hide = "{display:none!important}"
+        let rules = DesktopHidingRules(lines: [
+            "##.ad-unit", "#@#.ad-unit", "##.ad-unit:not(.textads)", "##.ad-slot:not(.adsbox)", "##.sponsor",
+            "off.example#@#.ad-unit:not(.textads)", "site.example##.promo:not(.keep)",
+        ])
+        let everywhere = [".ad-slot:not(.adsbox)", ".ad-unit:not(.textads):not(.adsbox)", ".sponsor"]
+        #expect(rules.css(host: "news.example") == everywhere.map { $0 + hide }.joined(separator: "\n"))
+        // An exception names the rule as the list wrote it, and a rule for one site stays as it is.
+        #expect(rules.css(host: "off.example") == [everywhere[0], everywhere[2]].map { $0 + hide }.joined(separator: "\n"))
+        #expect(rules.css(host: "site.example") == (everywhere[0...1] + [".promo:not(.keep)", ".sponsor"]).map { $0 + hide }
+            .joined(separator: "\n"))
+    }
+
     @Test func collapsingReservedSpaceRespectsCosmeticExceptions() {
         let rules = DesktopHidingRules(lines: ["##.dfp-slot", "reader.example#@#.dfp-slot", "##.sponsor"])
         #expect(rules.css(host: "news.example").contains(".dfp-slot{min-block-size:0!important"))
