@@ -471,12 +471,16 @@ jobs:
           done
           exit $rc
 
+      - name: Pack scenario logs
+        if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.scenarios != '')
+        run: scripts/pack-scenario-logs.sh
+
       - name: Keep scenario logs
         if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.scenarios != '')
         uses: actions/upload-artifact@v7
         with:
           name: scenario-logs
-          path: build/scenarios
+          path: build/scenario-logs.tar.gz
           if-no-files-found: ignore
 
   build-intel:

@@ -133,7 +133,7 @@ one. Every launch checks the sidebar and logs a fault for each broken link.
 
     scripts/scenario.sh fifty-tabs      # one
     scripts/scenario.sh all             # every one, about 6 minutes
-    CRA_SCENARIO_SHARD=2/6 scripts/scenario.sh all   # every 6th from the 2nd (Nightly runs 6 per backdrop)
+    CRA_SCENARIO_SHARD=2/8 scripts/scenario.sh all   # every 8th from the 2nd (Nightly runs 8 per backdrop)
     CRA_LANES=3 scripts/scenario.sh all # the ones that don't take the screen 3 at a time, then the rest
     scripts/scenario.sh web-features    # what pages ask the browser for: a release's gate
 
@@ -218,8 +218,9 @@ compare that view with Arc 1:1 on screen, and put both in the PR.
 AddressSanitizer, ThreadSanitizer and UBSan (`CRA_TEST_SWIFTC_FLAGS`), 400 000 fuzzed inputs
 (`scripts/fuzz.sh`), and on Sunday nights mutation testing. Xcode's toolchain has no libFuzzer on
 macOS, so the fuzzer mutates the fixtures itself with a fixed seed; a crash leaves its input
-in `build/fuzz/crash-input`. One job builds the release app and the eight scenario jobs share
-it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`).
+in `build/fuzz/crash-input`. One job builds the release app and the sixteen scenario jobs (eight
+per backdrop) share it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`) and keeps its
+logs as `scenario-logs.tar.gz` (`scripts/pack-scenario-logs.sh`).
 
 On a pull request, CI's debug build also runs the scenarios the change adds or edits, and for MCP
 code (`Sources/Cra/Services/MCP*`, CraCore's `MCP*`, `Sources/CraCLI/`) the real-app suites

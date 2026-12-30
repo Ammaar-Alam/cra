@@ -4,6 +4,8 @@ from pathlib import Path
 import os
 import re
 import subprocess
+import tarfile
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -300,6 +302,28 @@ class NightlyShardTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"matrix\.shard \}\}/(\d+)", nightly)), {str(len(jobs))}, "a job's name or summary says another count")
         # At night they may all run at once: both backdrops' jobs.
         self.assertEqual(max(int(n) for n in re.findall(r'echo "scenarios=(\d+)"', nightly)), 2 * len(jobs))
+
+
+class ScenarioLogsTests(unittest.TestCase):
+    def test_logs_with_a_question_mark_in_a_name_are_kept(self):
+        # GitHub refuses a folder with such a name in it, and the logs of the job that failed were lost.
+        with tempfile.TemporaryDirectory() as folder:
+            posts = Path(folder) / "build/scenarios/passkey/posts"
+            posts.mkdir(parents=True)
+            (posts / "passkey?got=from-extension").write_text("kept")
+            subprocess.run([ROOT / "scripts/pack-scenario-logs.sh", folder], check=True, capture_output=True)
+            with tarfile.open(Path(folder) / "build/scenario-logs.tar.gz") as packed:
+                kept = packed.extractfile("scenarios/passkey/posts/passkey?got=from-extension")
+                self.assertEqual(kept.read(), b"kept")
+
+    def test_a_job_that_ran_no_scenario_has_nothing_to_pack(self):
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([ROOT / "scripts/pack-scenario-logs.sh", folder], check=True, capture_output=True)
+            self.assertFalse((Path(folder) / "build").exists())
+
+    def test_no_workflow_uploads_the_logs_as_a_folder(self):
+        for workflow in (ROOT / ".github/workflows").glob("*.yml"):
+            self.assertNotRegex(workflow.read_text(), r"path: build/scenarios\s", workflow.name)
 
 
 if __name__ == "__main__":
