@@ -1040,7 +1040,6 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // from the pill on the way up.
         let pulled = pull.map { MobileSwipe.searchPullProgress(dragUp: $0) }
         bar.controlsVisibility = isSearching ? 0 : 1 - (pulled ?? 0)
-        placeCoachMark()
 
         sheet.rowsInView = MobileSearchSheet.rowsInView(screenHeight: bounds.height, keyboardHeight: keyboard, safeTop: safeTop)
         let top = isSearching ? currentTop : barEdgeY - max(0, pull ?? 0)
@@ -1057,6 +1056,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let fieldOpenness = drawer.fieldOpenness(isSearching: isSearching, pulled: pulled)
         sheet.fieldOpenness = fieldOpenness
         sheet.listOpenness = drawer.listOpenness(fieldOpenness: fieldOpenness, drawerProgress: drawerProgress)
+        // After the sheet has its new place: before it, turning the phone left the mark where the upright sheet had been.
+        placeCoachMark()
         traceNewTabDrawer()
         dismissArea.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, top))
         placeLoadingLine()
