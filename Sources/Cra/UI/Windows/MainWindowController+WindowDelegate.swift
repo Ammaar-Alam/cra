@@ -898,6 +898,17 @@ extension MainWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
+    /// The window was just ordered in. Stage Manager placed it then: one that comes back keeps the frame it had (#3106).
+    func keepFrame(_ asked: NSRect, wasOnScreen: Bool) {
+        defer { comesBack = true }
+        guard let window, let kept = StageManagerPlacement.frameToKeep(
+            asked: asked, got: window.frame, wasOnScreen: wasOnScreen, comesBack: comesBack,
+            fullScreen: window.styleMask.contains(.fullScreen) || fullScreenTransitioning || restoringFullScreen,
+            stageManagerOn: StageManager.isOn) else { return }
+        CraLog.note("stage manager: the window came back at \(Int(window.frame.width))x\(Int(window.frame.height)), keeps its \(Int(kept.width))x\(Int(kept.height))")
+        window.setFrame(kept, display: true)
+    }
+
     /// Quit can arrive before the move/resize debounce fires.
     func saveFrameNow() {
         frameSaveWork?.cancel()

@@ -118,6 +118,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Cra is putting the window back into full screen (enterSavedFullScreen: a launch, a return from the menu bar, a
     /// new window from a full-screen one, #426): the user didn't just ask, so no toast (#1398).
     var restoringFullScreen = false
+    /// The window was open before: a launch brought it back at a saved frame, or it has been on screen in this one (StageManagerPlacement).
+    var comesBack: Bool
     /// A page's notice that came while the window was still going full screen: shown once it is there.
     var pendingNoticeToast: ExclusiveAccessNotice.Toast?
     var lastSidebarVisible = true
@@ -252,6 +254,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// quit there (#1467).
     init(app: AppDelegate, session: WindowSession, restoring: Bool = false) {
         self.app = app
+        comesBack = restoring && session.frame != nil
         windowID = session.id
         isIncognito = session.isIncognito
         commandBar = CommandBarController(engine: app.engine, store: app.store)

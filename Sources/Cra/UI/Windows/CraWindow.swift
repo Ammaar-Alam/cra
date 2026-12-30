@@ -61,7 +61,9 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     var onOrdered: (() -> Void)?
 
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        let asked = frame, wasOnScreen = isVisible
         super.order(place, relativeTo: otherWin)
+        if place != .out { (windowController as? MainWindowController)?.keepFrame(asked, wasOnScreen: wasOnScreen) }
         onOrdered?()
     }
 
