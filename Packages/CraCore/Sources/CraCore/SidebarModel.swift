@@ -1496,10 +1496,20 @@ public struct WindowPrefs: Codable, Equatable {
     /// Open browser windows, restored at launch. Never empty.
     public var windows: [WindowSession] = [WindowSession()]
 
-    /// What is written to windows.json: incognito windows are never restored.
+    /// The normal window in use last when Cra quit, saved only with several windows open: the one that comes back with
+    /// "Restore windows from the last session" off (#3106). Read at launch; which window is in use is the store's.
+    public var lastUsedWindow: UUID?
+
+    /// Incognito windows are never restored.
     public var withoutIncognito: WindowPrefs {
         var p = self
         p.windows.removeAll { $0.isIncognito }
+        return p
+    }
+    /// What is written to windows.json. `lastUsed`: the normal window in use last.
+    public func saved(lastUsed: UUID?) -> WindowPrefs {
+        var p = withoutIncognito
+        p.lastUsedWindow = p.windows.count > 1 && p.windows.contains { $0.id == lastUsed } ? lastUsed : nil
         return p
     }
     /// Last Little Window size (Arc: LittleBrowserWindow_size).
@@ -1862,6 +1872,7 @@ extension WindowPrefs {
         sidebarVisibleInNewWindows = try c.decodeIfPresent(Bool.self, forKey: .sidebarVisibleInNewWindows)
             ?? windows.first?.sidebarVisible ?? true
         siteProfiles = (try? c.decodeIfPresent(SiteProfiles.self, forKey: .siteProfiles)) ?? SiteProfiles()
+        lastUsedWindow = try? c.decodeIfPresent(UUID.self, forKey: .lastUsedWindow)
     }
 }
 

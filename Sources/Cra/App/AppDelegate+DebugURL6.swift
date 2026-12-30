@@ -1039,6 +1039,8 @@ extension AppDelegate {
         // the Library page its sidebar shows (#590) and the profile its pages load in (#954).
         if let label = dict["browserWindows"] {
             CraLog.note("browser windows \(label): count=\(mainWindows.filter { $0.window?.isVisible == true }.count)")
+            CraLog.note("browser window sizes \(label): " + mainWindows.compactMap(\.window).filter(\.isVisible)
+                .map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: " "))
             for m in mainWindows {
                 let space = m.focusedSpace
                 let tabs = (store.tabs(under: space.pinnedContainerID) + store.tabs(under: space.todayContainerID)).compactMap { $0.tab?.url }

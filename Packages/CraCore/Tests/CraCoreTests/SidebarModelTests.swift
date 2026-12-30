@@ -353,6 +353,22 @@ struct SidebarModelTests {
         #expect(prefs.withoutIncognito.windows == [normal] && prefs.withoutIncognito.sidebarWidth == 300)
     }
 
+    /// "Restore windows from the last session" off keeps the window in use last. Which one that was wasn't saved, so the
+    /// oldest came back, at its own size.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3106"))
+    func theWindowInUseLastIsSaved() throws {
+        let first = WindowSession(focusedSpaceID: Self.space), second = WindowSession(focusedSpaceID: Self.space)
+        let incognito = WindowSession(isIncognito: true)
+        let two = WindowPrefs(windows: [first, second, incognito])
+        let saved = two.saved(lastUsed: second.id)
+        #expect(saved.windows == [first, second] && saved.lastUsedWindow == second.id)
+        #expect(try JSONDecoder().decode(WindowPrefs.self, from: JSONEncoder().encode(saved)).lastUsedWindow == second.id)
+        #expect(two.saved(lastUsed: incognito.id).lastUsedWindow == nil, "an incognito window never comes back")
+        // With one window there is nothing to tell apart: the file stays as it was.
+        let one = WindowPrefs(windows: [first])
+        #expect(one.saved(lastUsed: first.id) == one)
+    }
+
     @Test func archivedItemIsKnownByItsItem() {
         let item = SidebarItem.tab("https://example.com", parent: nil)
         let archived = ArchivedItem(archivedAt: Date(), reason: .manual, sourceSpaceID: nil, wasPinned: false, item: item)

@@ -1,0 +1,3 @@
+#3106  Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::theWindowInUseLastIsSaved  072b900d747f
+#3106  Tests/Scenarios/window-size-kept.scenario  281650a26021
+#3106  Tests/StoreTests.swift::oneWindowAfterRelaunch  3a4c37b8200f
