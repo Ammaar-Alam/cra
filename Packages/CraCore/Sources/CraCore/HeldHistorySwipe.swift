@@ -70,9 +70,9 @@ public struct HeldHistorySwipe {
 
     private var offset: Int { min(max(0, Int(position.rounded())), max(0, rows - 1)) }
 
-    /// Slide past the starting end to clear the highlight without dismissing the menu.
+    /// The page a lift goes to. Past either end it stays the page there (#3110).
     public var selected: Int? {
-        guard rows > 0, !cancels(travel: travel), distance > -0.035 else { return nil }
+        guard rows > 0, !cancels(travel: travel) else { return nil }
         return direction == .back ? rows - 1 - offset : offset
     }
 

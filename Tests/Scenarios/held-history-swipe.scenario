@@ -66,14 +66,16 @@ expect-log back jump: selected=\S+n=one back=0 today=1$
 cra://debug?historyMenu=gone
 expect-log history menu gone: closed$
 
-# Forward mirrors Back. Slide past the starting row towards the empty side to cancel.
+# Forward mirrors Back. Slid past the starting row, the list keeps it highlighted (#3110). A pull to the side cancels.
 cra://debug?holdSwipe=forward
 wait 1
 cra://debug?historyMenu=other
 expect-log history menu other: rows=2 .* selected=0$
 cra://debug?holdSwipe=-0.08
-cra://debug?historyMenu=clear
-expect-log history menu clear: rows=2 .* selected=-1$
+cra://debug?historyMenu=pastEnd
+expect-log history menu pastEnd: rows=2 .* selected=0$
+cra://debug?holdSwipe=0.045,-0.08
+expect-log held swipe 0.045,-0.08: idle$
 cra://debug?holdSwipe=lift
 # Lifted with speed left, as in #3110: the list goes and the page stays where it is.
 cra://debug?holdSwipe=momentum
@@ -81,6 +83,20 @@ expect-log held swipe momentum: consumed$
 wait 1
 cra://debug?back=stayed
 expect-log back stayed: selected=\S+n=one back=0 today=1$
+
+# Lifted past the end, it goes to the page that is still highlighted.
+cra://debug?holdSwipe=forward
+wait 1
+cra://debug?holdSwipe=-0.08
+cra://debug?holdSwipe=lift
+wait 1
+cra://debug?back=pastEnd
+expect-log back pastEnd: selected=\S+n=two back=1 today=1$
+cra://debug?holdSwipe=back
+cra://debug?holdSwipe=lift
+wait 1
+cra://debug?back=home
+expect-log back home: selected=\S+n=one back=0 today=1$
 
 cra://debug?holdSwipe=forward
 wait 1

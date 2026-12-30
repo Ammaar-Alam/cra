@@ -210,8 +210,6 @@ struct HeldHistorySwipeTests {
         #expect(swipe.selected == 1)
         swipe.travel = .init(x: 0, y: -0.8)
         #expect(swipe.selected == 0)
-        swipe.travel = .init(x: 0, y: 0.07)
-        #expect(swipe.selected == nil)
     }
 
     @Test func forwardStartsAtTheTopAndSlidingUpPicksNewerPages() {
@@ -222,8 +220,6 @@ struct HeldHistorySwipeTests {
         #expect(swipe.selected == 1)
         swipe.travel = .init(x: 0, y: 0.6)
         #expect(swipe.selected == 2)
-        swipe.travel = .init(x: 0, y: -0.1)
-        #expect(swipe.selected == nil)
     }
 
     @Test(arguments: [true, false])
@@ -262,6 +258,25 @@ struct HeldHistorySwipeTests {
         // The next gesture is the page's own from its first event.
         #expect(!takes(began: true, moves: false))
         #expect(!takes(began: false, moves: true))
+    }
+
+    /// Slid past the end it opened at, the list lost its highlight and a lift went nowhere. It keeps the
+    /// nearest page, as it keeps the last one at the other end; a pull to the side is the way out.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3110"), arguments: [BackForwardMenu.Direction.back, .forward])
+    func aSlidePastEitherEndKeepsThePageThereHighlighted(direction: BackForwardMenu.Direction) {
+        let away: CGFloat = direction == .back ? -1 : 1
+        var swipe = HeldHistorySwipe(direction: direction, rows: 4, inverted: true)
+        let (nearest, last) = direction == .back ? (3, 0) : (0, 3)
+        for step in 0...50 {
+            swipe.travel = .init(x: 0, y: -away * CGFloat(step) * 0.01)
+            #expect(swipe.selected == nearest)
+        }
+        swipe.travel = .init(x: 0, y: away * 0.5)
+        #expect(swipe.selected == last)
+        // Pulled to the side from past the end, it still lets go of the page.
+        var pulled = HeldHistorySwipe(direction: direction, rows: 4, inverted: true)
+        pulled.travel = .init(x: away * 0.05, y: -away * 0.07)
+        #expect(pulled.selected == nil)
     }
 
     /// Fingers sliding along the list never move quite straight. The drift of a long slide closed the
