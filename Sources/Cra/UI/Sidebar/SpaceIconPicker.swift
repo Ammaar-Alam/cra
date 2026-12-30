@@ -578,6 +578,14 @@ final class IconPickerEscapeView: NSView {
         return "popover=\(size(content)) picker=\(size(open)) tabs=\(Int(across.minX.rounded()))-\(Int(across.maxX.rounded()))"
     }
 
+    /// `cra://debug?iconPickerArrow=`: how far its arrow's tip is from the nearest side of its popover, and how far across the
+    /// screen the popover starts (#3114).
+    static var arrowReadout: String {
+        guard let window = shownWindow, let place = NSPopover.lastArrowPlace else { return "closed" }
+        let near = min(place.anchor - place.body.lowerBound, place.body.upperBound - place.anchor)
+        return "corner=\(Int(near.rounded())) left=\(Int((place.body.lowerBound - (window.screen?.frame.minX ?? 0)).rounded()))"
+    }
+
     /// `cra://debug?iconPickerKeys=`: whether the open picker's search field has the keyboard, so letters land in it (#3049).
     static var searchHasKeys: Bool { ((shownWindow?.firstResponder as? NSTextView)?.isFieldEditor) == true }
 

@@ -48,7 +48,7 @@ enum TabIconPicker {
         popover.contentViewController = host
         popover.contentSize = host.preferredContentSize
         // Arc hangs it under the tile or the icon, its arrow pointing up at it.
-        popover.show(relativeTo: anchor.convert(rect, to: content), of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
+        popover.showClearOfCorners(relativeTo: anchor.convert(rect, to: content), of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
         shown = popover
     }
 

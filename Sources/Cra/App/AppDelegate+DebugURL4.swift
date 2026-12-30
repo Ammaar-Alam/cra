@@ -201,6 +201,9 @@ extension AppDelegate {
         // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
         // iconPickerSize=<label>: its popover's and its own size, and where its tabs are.
         if let label = dict["iconPickerSize"] { CraLog.note("icon picker size \(label): \(IconPickerEscapeView.sizeReadout)"); return true }
+        // iconPickerArrow=<label>: how far its popover's arrow is from the nearest corner, and the popover from the screen's
+        // left edge (#3114).
+        if let label = dict["iconPickerArrow"] { CraLog.note("icon picker arrow \(label): \(IconPickerEscapeView.arrowReadout)"); return true }
         // iconPickerKeys=<label>: whether its search field has the keyboard (#3049).
         if let label = dict["iconPickerKeys"] {
             CraLog.note("icon picker keys \(label): \(IconPickerEscapeView.searchHasKeys ? "search field" : "elsewhere")")

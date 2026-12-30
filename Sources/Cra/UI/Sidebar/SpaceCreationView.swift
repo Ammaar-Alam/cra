@@ -258,7 +258,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         popover.contentSize = host.preferredContentSize
         popover.delegate = self
         iconPopover = popover
-        popover.show(relativeTo: iconButton.bounds, of: iconButton, preferredEdge: .minY)
+        popover.showClearOfCorners(relativeTo: iconButton.bounds, of: iconButton, preferredEdge: .minY)
     }
 
     func closeIconPicker() { iconPopover?.performClose(nil) }
