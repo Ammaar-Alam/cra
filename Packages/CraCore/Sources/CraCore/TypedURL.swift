@@ -102,7 +102,8 @@ public enum TypedURL {
         if t.isEmpty || t.contains(" ") { return false }
         if t.range(of: fullAddress, options: .regularExpression) != nil { return true }
         if !isLocalhost(t), let host = oneWordHost(t) { return t.hasSuffix("/") || typedHosts().contains(host) }
-        if isLocalhost(t) || t.hasPrefix("about:") || t.hasPrefix("view-source:") || t.hasPrefix("data:") || t.hasPrefix("file:") { return true }
+        if isLocalhost(t) { return true }
+        if t.range(of: #"^(about|view-source|data|file):"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
         if isIPv4(t) || isIPv6(t) || isOneWordHostWithPort(t) { return true }
         // host.tld[.][:port][/path|?query|#frag]: Chromium opens a host with a known TLD whatever follows it
         // (autocomplete_input.cc), so "example.com?q=1", "example.com#top" and "example.com." are addresses.
