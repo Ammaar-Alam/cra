@@ -1729,6 +1729,13 @@ private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
+extension NSEvent {
+    /// −1 for a mouse's back button, 1 for its forward button; nil for the middle button and every other event.
+    var sideButtonStep: Int? {
+        [.otherMouseDown, .otherMouseUp].contains(type) ? MouseButtonSpaceSwitch.offset(buttonNumber: buttonNumber) : nil
+    }
+}
+
 /// The page view: tells its browser about focus and keys the way Chromium's page view does.
 final class CraWebView: WKWebView {
     weak var owner: WebKitBrowser?
@@ -1747,6 +1754,18 @@ final class CraWebView: WKWebView {
     override func mouseDown(with event: NSEvent) {
         owner?.releaseMediaSuspension()
         super.mouseDown(with: event)
+    }
+
+    // A mouse's back and forward buttons go through the page's history on their release, as Chromium's do. WebKit takes
+    // them for a click: a link under the pointer opened (#3122).
+    override func otherMouseDown(with event: NSEvent) {
+        if event.sideButtonStep == nil { super.otherMouseDown(with: event) }
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard let step = event.sideButtonStep else { return super.otherMouseUp(with: event) }
+        if step < 0 { owner?.goBack() } else { owner?.goForward() }
+        CraLog.note("mouse button \(step < 0 ? "back" : "forward"): history")
     }
 
     override func keyDown(with event: NSEvent) {
