@@ -315,6 +315,9 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    /// For cra://debug?spaceHeaderPicture.
+    var pictureLabel: String { symbol.image.map { $0.isTemplate ? "tinted" : "own colours" } ?? "none" }
+
     private func sync() {
         var hide = false
         let wasCollapsed = collapsed
@@ -328,7 +331,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
                 14
             }
             if emoji.font?.pointSize != emojiSize { emoji.font = .systemFont(ofSize: emojiSize) }
-            symbol.image = SpaceIconImage.glyph(for: space, points: normalize ? SpaceIconSize.headerTarget : 13,
+            symbol.image = SpaceIconImage.glyph(for: space, points: normalize ? SpaceIconSize.headerTarget : 13, open: true,
                                                 normalized: normalize)
             title.stringValue = space.title
             blank = space.standaloneWindowID != nil
@@ -1361,7 +1364,7 @@ final class FavoritesGridView: NSView {
     /// fades when every pane does, as a renamed split's row (UnloadedTabFade).
     private func splitIcon(_ split: SplitData, id: UUID, fade: Double, logoOutline: Bool) -> FavoriteTileModel.Cell? {
         guard let icon = SpaceMenuIcon.image(for: split.icon, size: FavoriteTileMetrics.favicon * 13 / 16) else { return nil }
-        // A symbol, or a picture of one colour, has no colour of its own; it is drawn in the tile's ink.
+        // A symbol, or a black, white or grey picture, has no colour of its own; it is drawn in the tile's ink.
         let key: String? = switch split.icon {
         case .emoji(let emoji): "split-emoji-\(emoji)"
         case .image(let data) where !icon.isTemplate: "split-picture-" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()

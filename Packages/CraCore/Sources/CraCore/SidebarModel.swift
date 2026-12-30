@@ -441,7 +441,7 @@ public struct Space: Identifiable, Codable, Equatable {
     /// A picture the user gave as the space's icon (PNG bytes, already scaled small), shown instead
     /// of `emoji` and `symbol` (then empty). Not in Arc.
     public var iconImage: Data? = nil
-    /// `iconImage` is of one colour, which the iPhone draws in its sheet's ink; the Mac sees that from the picture itself
+    /// `iconImage` is black, white or grey, which the iPhone draws in its sheet's ink; the Mac sees that from the picture itself
     /// (SpaceIconTint). Kept beside the picture, so changing the picture (`icon`) clears it.
     public var iconImageTinted: Bool? = nil
     /// The largest `iconImage` a sidebar.json may carry. The app stores a 96 px PNG, at most ~37 KB.

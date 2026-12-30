@@ -1451,7 +1451,7 @@ extension MainWindowController {
         creationOrigin = nil
         creationDone = nil
         let id = store.createSpace(title: draft.createdTitle, emoji: draft.icon.emoji, symbol: draft.icon.symbol,
-                                   iconImage: draft.icon.image, tintsIconImage: draft.icon.image.map(SpaceIconImage.isOneColour) ?? false,
+                                   iconImage: draft.icon.image, tintsIconImage: draft.icon.image.map { SpaceIconImage.isInInk($0, open: true) } ?? false,
                                    theme: draft.theme, focus: false).id
         if let profile = draft.profile { store.setProfile(profile, forSpace: id) }
         store.setSearchEngine(draft.searchEngine, forSpace: id)

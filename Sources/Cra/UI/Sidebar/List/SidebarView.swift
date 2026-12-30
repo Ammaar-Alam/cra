@@ -3416,7 +3416,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
         symbol.contentTintColor = colors.textPrimary
-        // A picture of one colour takes the symbol's ink (SpaceIconTint).
+        // A picture drawn as a template takes the symbol's ink (SpaceIconTint).
         picture.contentTintColor = colors.textPrimary
         let fade: SidebarHoverFade? = animated && !squeezed && window != nil && swipeInk == nil && !ReduceMotion.isOn ? .space : nil
         refreshInk(fade: fade)
@@ -3539,7 +3539,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private func showPicture(_ data: Data?) {
         let target: CGFloat = normalizeSize ? SpaceIconSize.dockTarget(cellWidth: bounds.width > 0 ? bounds.width : SpaceDock.cellWidth) : 16
         let shown = data.map { data in
-            let style = SpaceIconTint.style(isOneColor: SpaceIconImage.isOneColour(data), open: selected)
+            let style = SpaceIconTint.style(SpaceIconImage.colors(of: data), open: selected)
             return style == .twoShades
                 ? ShownPicture(data: data, style: style, inkRGBA: SpaceIconImage.inkRGBA(colors.textPrimary),
                                dark: colors.isDark, normalized: normalizeSize, points: target)
