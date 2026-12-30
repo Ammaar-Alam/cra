@@ -3054,7 +3054,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     }
 
     /// cra://debug?favoriteLayers=: the tile's size, then every view and layer in it wider than 20 pt whose frame isn't the
-    /// tile's own bounds, as "<class> x,y wxh" (a glass or a wash left at an old size shows here).
+    /// tile's own bounds, as "<class> x,y wxh" (a glass or a wash left at an old size shows here), and the glass's corner
+    /// where it isn't the tile's, as "glass corner <r> tile <r>".
     var debugOddFrames: String {
         var odd: [String] = []
         func note(_ name: String, _ f: CGRect) {
@@ -3063,6 +3064,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         for v in subviews where !v.isHidden { note(String(describing: type(of: v)), v.frame) }
         for l in layer?.sublayers ?? [] where !l.isHidden && l.delegate == nil { note(String(describing: type(of: l)), l.frame) }
+        if let r = glassBackground.cornerRadius, let tile = layer?.cornerRadius, r != tile {
+            odd.append(String(format: "glass corner %.0f tile %.0f", r, tile))
+        }
         return String(format: "%.0fx%.0f", bounds.width, bounds.height) + (odd.isEmpty ? " ok" : " " + odd.joined(separator: " | "))
     }
 
@@ -3122,7 +3126,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         rimMask.frame = bounds
         // The glass takes the tile's size here, at once: carried along by autoresizing while the tiles slid aside for a
         // drag, it could be left drawn at a size the tile had on the way.
-        glassBackground.fit(to: bounds)
+        // Its corner too: a glass put in before the tile had a size took a corner of 0 and stayed square.
+        glassBackground.fit(to: bounds, cornerRadius: corner)
         placeClearSelection()
         // At full glass leave one point around the outline for the native bezel.
         let inset = rimMask.lineWidth / 2 + (innerRim == nil ? 0 : glassStyle?.opacity ?? 0)
