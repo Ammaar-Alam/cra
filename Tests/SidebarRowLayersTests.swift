@@ -695,6 +695,15 @@ private func testOrphanedDoubleClicksDowngradeToSingleClick() {
     sendClick(to: dismissing.row, timestamp: 700.15, clickCount: 2)
     expect(dismissing.row.pressCounts == [1, 1] && dismissing.row.clickCounts.isEmpty,
            "rename-dismissal click must not arm next click into rename, got press=\(dismissing.row.pressCounts) click=\(dismissing.row.clickCounts)")
+
+    // 8. A first click held for a moment: the pair is counted from its release, so it still is a double-click.
+    let held = makeClickHost()
+    let at = NSPoint(x: 40, y: 20)
+    held.row.mouseDown(with: makeMouseEvent(type: .leftMouseDown, in: held.row, point: at, timestamp: 800.0, clickCount: 1))
+    held.row.mouseUp(with: makeMouseEvent(type: .leftMouseUp, in: held.row, point: at, timestamp: 800.3, clickCount: 1))
+    sendClick(to: held.row, timestamp: 800.3 + NSEvent.doubleClickInterval - 0.1, clickCount: 2)
+    expect(held.row.pressCounts == [1, 2] && held.row.clickCounts == [2],
+           "a held first click must still start a double-click, got press=\(held.row.pressCounts) click=\(held.row.clickCounts)")
 }
 
 @main

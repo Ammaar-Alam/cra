@@ -2044,7 +2044,7 @@ class SidebarRowView: NSView {
 
     /// Whether the press already did what the click would (a tab switches on the press, as in Arc).
     private var actedOnPress = false
-    /// When this row last accepted a single click, so orphaned `NSEvent.clickCount >= 2` events
+    /// When this row last accepted a single click (its release, once there is one), so orphaned `NSEvent.clickCount >= 2` events
     /// from another row, a dismissed popover or an ignored activation click downgrade to 1.
     private var acceptedClickAt: TimeInterval?
     /// The normalized click count of the press in progress, passed to `pressDown` and `click`.
@@ -2109,6 +2109,8 @@ class SidebarRowView: NSView {
         push(in: false)
         guard let p = press else { return }
         press = nil
+        // Counted from the release: a first click held for a moment is still the first of a double-click.
+        if acceptedClickAt != nil { acceptedClickAt = event.timestamp }
         if actedOnPress { actedOnPress = false; return }
         click(event, at: p.point, clickCount: activeClickCount)
     }
@@ -3163,7 +3165,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     override func click(_ event: NSEvent, at point: NSPoint, clickCount: Int) {
         guard let m = model, let list else { return }
         // A click on the row (not the field) ends a rename, so it can never get stuck.
-        if m.editing { commitRename(); return }
+        if m.editing { commitRename() }
 
         // A saved-page click must not reset the pin's page or turn a second click into Rename.
         if m.opensInToday, event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty {
