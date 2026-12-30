@@ -14,6 +14,8 @@ struct AirTrafficControlView: View {
     @State private var drag = RouteDrag(gap: Metrics.gap, rowHeight: Metrics.rowHeight, scrollEdge: Metrics.scrollEdge)
 
     private enum Metrics {
+        static let width: CGFloat = 508
+        static let sideInset: CGFloat = 24
         static let gap: CGFloat = 24
         static let rowHeight: CGFloat = 52
         static let leading: CGFloat = 31
@@ -56,8 +58,8 @@ struct AirTrafficControlView: View {
             .padding(.leading, 36)
             .frame(height: 90)
         }
-        .padding(.horizontal, 24)
-        .frame(width: 508, height: 440)
+        .padding(.horizontal, Metrics.sideInset)
+        .frame(width: Metrics.width, height: 440)
         // Arc opens the sheet with nothing focused; AppKit would select the first route's text.
         .onAppear { DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) } }
     }
@@ -81,10 +83,14 @@ struct AirTrafficControlView: View {
                             .id(route.id)
                     }
                 }
+                .frame(width: Metrics.width - 2 * Metrics.sideInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Metrics.gap)
                 .padding(.bottom, 16)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Metrics.space)).minY } action: { drag.scrolled(contentTop: $0) }
             }
+            // Let the scroll bar use the sheet's margin instead of covering Add Address (#3112).
+            .padding(.trailing, -Metrics.sideInset)
             .coordinateSpace(.named(Metrics.space))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { drag.measured(listHeight: $0) }
             .background { EdgeScroll(drag: drag, scroll: { await scrollWhileHeld(proxy, $0) }) }
