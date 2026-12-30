@@ -61,11 +61,13 @@ enum ChromiumHistorySwipe {
         typealias Show = @convention(c) (AnyObject, Selector, Int32) -> Void
         typealias Process = @convention(c) (AnyObject, Selector, NSEvent) -> Bool
         typealias Ready = @convention(c) (AnyObject, Selector) -> Bool
+        typealias Wheel = @convention(c) (AnyObject, Selector, NSEvent) -> Bool
         let show = NSSelectorFromString("showHistoryOverlay:")
         let process = NSSelectorFromString("processTouchEventForHistorySwiping:")
         let progress = NSSelectorFromString("updateProgressBar")
         let delegate = NSSelectorFromString("delegate")
-        guard let cls = NSClassFromString("HistorySwiper"),
+        let scroll = NSSelectorFromString("handleScrollWheelEvent:")
+        guard let cls = NSClassFromString("HistorySwiper"), let wheel = class_getInstanceMethod(cls, scroll),
               let arrow = class_getInstanceMethod(cls, show), let touch = class_getInstanceMethod(cls, process),
               let bar = class_getInstanceMethod(cls, progress), class_getInstanceMethod(cls, HistorySwipeMenu.cancel) != nil,
               class_getInstanceMethod(cls, HistorySwipeMenu.removeArrow) != nil,
@@ -75,6 +77,7 @@ enum ChromiumHistorySwipe {
         }
         let originalShow = unsafeBitCast(method_getImplementation(arrow), to: Show.self)
         let originalProcess = unsafeBitCast(method_getImplementation(touch), to: Process.self)
+        let originalWheel = unsafeBitCast(method_getImplementation(wheel), to: Wheel.self)
         let ready = unsafeBitCast(method_getImplementation(bar), to: Ready.self)
         let showBlock: @convention(block) (NSObject, Int32) -> Void = { swiper, direction in
             originalShow(swiper, show, direction)
@@ -109,6 +112,12 @@ enum ChromiumHistorySwipe {
                 return consumed
             }
         }
+        let wheelBlock: @convention(block) (NSObject, NSEvent) -> Bool = { swiper, event in
+            let moves = event.phase == .changed || event.momentumPhase == .changed
+            if MainActor.assumeIsolated({ HistorySwipeMenu.rest.takes(began: event.phase == .began, moves: moves) }) { return true }
+            return originalWheel(swiper, scroll, event)
+        }
+        method_setImplementation(wheel, imp_implementationWithBlock(wheelBlock))
         method_setImplementation(arrow, imp_implementationWithBlock(showBlock))
         method_setImplementation(touch, imp_implementationWithBlock(processBlock))
     }

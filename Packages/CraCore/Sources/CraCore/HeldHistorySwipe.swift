@@ -26,11 +26,31 @@ public struct HeldHistorySwipe {
         public func hasElapsed(at time: TimeInterval) -> Bool { deadline.map { time >= $0 } ?? false }
     }
 
+    /// What is left of a gesture once its list has closed: fingers that are still down, and the speed
+    /// they lift with. Chromium has let go of the swipe by then and would scroll the page with it
+    /// (#3110). The next gesture is the page's own again.
+    public struct Rest {
+        private var isListGesture = false
+
+        public init() {}
+
+        public mutating func listClosed() { isListGesture = true }
+
+        /// Whether to keep a scroll event from the page. `began`: it starts a new gesture. `moves`: it
+        /// carries a gesture's movement or its momentum, which a mouse wheel's clicks don't.
+        public mutating func takes(began: Bool, moves: Bool) -> Bool {
+            if began { isListGesture = false }
+            return isListGesture && moves
+        }
+    }
+
     private let direction: BackForwardMenu.Direction
     private let rows: Int
     private let inverted: Bool
     private let rowTravel: CGFloat
-    public var travel = CGPoint.zero
+    public var travel = CGPoint.zero { didSet { reach = max(reach, abs(travel.y)) } }
+    /// The furthest the fingers have been along the list.
+    private var reach: CGFloat = 0
 
     public init(direction: BackForwardMenu.Direction, rows: Int, inverted: Bool, startY: CGFloat = 0.5) {
         self.direction = direction
@@ -128,9 +148,10 @@ public struct HeldHistorySwipe {
     }
 
     /// A short horizontal pull towards the starting edge ends the gesture before lift.
-    /// Trackpad coordinates run from 0 to 1. Leave a little room for sideways drift.
+    /// Trackpad coordinates run from 0 to 1. Leave a little room for sideways drift, and more
+    /// after a long slide: fingers going up and down the list curve to the side (#3110).
     public func cancels(travel: CGPoint) -> Bool {
         let along = (direction == .back ? travel.x : -travel.x) * (inverted ? 1 : -1)
-        return along <= -0.04
+        return along <= -max(0.04, 0.25 * max(reach, abs(travel.y)))
     }
 }

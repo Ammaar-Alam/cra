@@ -246,4 +246,45 @@ struct HeldHistorySwipeTests {
         #expect(forward.selected == nil)
         #expect(HeldHistorySwipe(direction: .back, rows: 0, inverted: inverted).selected == nil)
     }
+
+    /// The list closed under fingers that were still down, or they were lifted with speed left: the
+    /// rest of that gesture scrolled the page behind it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3110"))
+    func theRestOfAGestureThatHadTheListNeverScrollsThePage() {
+        var rest = HeldHistorySwipe.Rest()
+        func takes(began: Bool, moves: Bool) -> Bool { rest.takes(began: began, moves: moves) }
+        #expect(!takes(began: false, moves: true))
+        rest.listClosed()
+        #expect(takes(began: false, moves: true))
+        // Its ending and a mouse wheel's clicks, which belong to no gesture, still arrive.
+        #expect(!takes(began: false, moves: false))
+        #expect(takes(began: false, moves: true))
+        // The next gesture is the page's own from its first event.
+        #expect(!takes(began: true, moves: false))
+        #expect(!takes(began: false, moves: true))
+    }
+
+    /// Fingers sliding along the list never move quite straight. The drift of a long slide closed the
+    /// list while it was still held; a pull to the side still closes it, wherever the fingers are.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3110"), arguments: [BackForwardMenu.Direction.back, .forward])
+    func aLongSlideThatDriftsSidewaysKeepsTheListOpen(direction: BackForwardMenu.Direction) {
+        let away: CGFloat = direction == .back ? -1 : 1
+        var swipe = HeldHistorySwipe(direction: direction, rows: 5, inverted: true)
+        // Along the whole list, a sixth as far to the side as along it.
+        for step in 1...40 {
+            let along = CGFloat(step) * 0.01
+            swipe.travel = .init(x: away * along / 6, y: away * along)
+            #expect(!swipe.cancels(travel: swipe.travel))
+            #expect(swipe.selected != nil)
+        }
+        // Back where it started, with the drift still there.
+        swipe.travel = .init(x: away * 0.065, y: 0)
+        #expect(!swipe.cancels(travel: swipe.travel))
+        #expect(swipe.selected == (direction == .back ? 4 : 0))
+        swipe.travel = .init(x: away * 0.11, y: 0)
+        #expect(swipe.cancels(travel: swipe.travel))
+        // A short pull is still enough before the fingers have gone anywhere.
+        let fresh = HeldHistorySwipe(direction: direction, rows: 5, inverted: true)
+        #expect(fresh.cancels(travel: .init(x: away * 0.041, y: 0)))
+    }
 }

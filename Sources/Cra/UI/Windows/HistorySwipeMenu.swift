@@ -9,6 +9,8 @@ final class HistorySwipeMenu {
     static let cancel = NSSelectorFromString("cancelHistorySwipe")
     static let removeArrow = NSSelectorFromString("removeHistoryOverlay")
     private(set) static var current: HistorySwipeMenu?
+    /// The gesture whose list just closed, until the next one begins (#3110).
+    static var rest = HeldHistorySwipe.Rest()
     private(set) weak var swiper: NSObject?
     private weak var page: NSView?
     private weak var main: MainWindowController?
@@ -116,8 +118,8 @@ final class HistorySwipeMenu {
     func move(to point: CGPoint) {
         guard let menu, var selection, let window = menu.window, stillOnPage else { finish(pick: false); return }
         let travel = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
-        if selection.cancels(travel: travel) { finish(pick: false); return }
         selection.travel = travel
+        if selection.cancels(travel: travel) { finish(pick: false); return }
         self.selection = selection
         let row = selection.selected
         let animate = !ReduceMotion.isOn && row != nil
@@ -180,8 +182,12 @@ final class HistorySwipeMenu {
         Self.current = nil
         stopMotion()
         timer?.invalidate()
-        // Disarm Chromium's one-step navigation before it handles the same lift.
-        if isTracking { swiper?.perform(Self.cancel) }
+        // Disarm Chromium's one-step navigation before it handles the same lift. A cancelled swipe
+        // is a scroll to Chromium, so what is left of the gesture is kept from the page.
+        if isTracking {
+            swiper?.perform(Self.cancel)
+            Self.rest.listClosed()
+        }
         guard let menu, let main, main.backForwardMenu.content === menu else { return }
         if choose { menu.releaseSwipe() } else { main.backForwardMenu.close() }
     }

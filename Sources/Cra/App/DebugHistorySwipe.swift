@@ -6,6 +6,8 @@ import ObjectiveC
 @MainActor
 enum DebugHistorySwipe {
     private static var gesture: NSObject?
+    /// The swiper of the last gesture, which also gets what follows the lift.
+    private static var last: NSObject?
     private static var sign: CGFloat = 1
 
     static func send(_ step: String, in root: NSView) -> String {
@@ -28,6 +30,7 @@ enum DebugHistorySwipe {
                   let swiper = raw.perform(NSSelectorFromString("initWithDelegate:"), with: delegate)?.takeUnretainedValue() as? NSObject
             else { return "no swiper" }
             gesture = swiper
+            last = swiper
             sign = step == "back" ? 1 : -1
             _ = swiper.perform(#selector(NSResponder.touchesBegan(with:)), with: Sample())
             let wheel = Sample()
@@ -41,16 +44,24 @@ enum DebugHistorySwipe {
             _ = swiper.perform(#selector(NSResponder.touchesMoved(with:)), with: wheel)
             _ = swiper.perform(NSSelectorFromString("handleScrollWheelEvent:"), with: wheel)
         }
-        guard let swiper = gesture else { return "idle" }
-        if step == "wheel" {
-            typealias Consumes = @convention(c) (AnyObject, Selector, NSEvent) -> Bool
-            let selector = NSSelectorFromString("shouldConsumeWheelEvent:")
-            guard let method = class_getInstanceMethod(type(of: swiper), selector) else { return "no wheel" }
-            let consumes = unsafeBitCast(method_getImplementation(method), to: Consumes.self)
+        // What a vertical scroll does now: "wheel" with the fingers down, "momentum" after a lift, and
+        // "scroll" for a new gesture, from its first event.
+        if step == "wheel" || step == "momentum" || step == "scroll" {
+            typealias Handles = @convention(c) (AnyObject, Selector, NSEvent) -> Bool
+            let selector = NSSelectorFromString("handleScrollWheelEvent:")
+            guard let last, let method = class_getInstanceMethod(type(of: last), selector) else { return "no wheel" }
+            let handles = unsafeBitCast(method_getImplementation(method), to: Handles.self)
             let scroll = Sample()
             scroll.dy = 0.07
-            return consumes(swiper, selector, scroll) ? "consumed" : "page"
+            if step == "scroll" {
+                scroll.step = .began
+                _ = handles(last, selector, scroll)
+                scroll.step = .changed
+            }
+            if step == "momentum" { scroll.step = []; scroll.momentum = .changed }
+            return handles(last, selector, scroll) ? "consumed" : "page"
         }
+        guard let swiper = gesture else { return "idle" }
         let event = Sample()
         // Movement relative to the hold, in normalized trackpad coordinates.
         let axes = step.split(separator: ",")
@@ -72,10 +83,11 @@ enum DebugHistorySwipe {
         var dx: CGFloat = 0
         var dy: CGFloat = 0
         var step: NSEvent.Phase = .changed
+        var momentum: NSEvent.Phase = []
         var single = false
         override var type: NSEvent.EventType { .scrollWheel }
         override var phase: NSEvent.Phase { step }
-        override var momentumPhase: NSEvent.Phase { [] }
+        override var momentumPhase: NSEvent.Phase { momentum }
         override var scrollingDeltaX: CGFloat { dx }
         override var scrollingDeltaY: CGFloat { dy * 500 }
         override var isDirectionInvertedFromDevice: Bool { true }
