@@ -32,6 +32,9 @@ cra://action/addSplitView
 cra://navigate?url=${PAGE}?n=right
 expect-log n=right HTTP
 until-log cra://debug?fadedSplits=start faded splits start: Fixture left 0, Fixture right 0
+# The command bar Add Split View opened goes first: still open, it takes the keys back from the name field.
+cra://dismiss
+until-log cra://debug?commandBarRows=gone Cra command bar rows gone: open=0
 cra://action/renameTab
 until-log cra://debug?zoomLevel=3 zoom level .*keys go to NSTextView
 cra://debug?key=%0D,36,0
