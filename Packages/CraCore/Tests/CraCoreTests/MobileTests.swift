@@ -604,6 +604,11 @@ struct MobileSuggestionsTests {
         #expect(ride(85) == S.Ride(shift: 27, neighbor: .init(text: "Bangalore", shift: -29), showsCaret: false))
         #expect(ride(84) == S.Ride(shift: 28, neighbor: .init(text: "Bangalore", shift: -28), showsCaret: false))
         #expect(ride(140) == S.Ride(shift: 28, neighbor: .init(text: "bangalore weather", shift: -28), showsCaret: false))
+        // The last row comes in as the others do.
+        #expect(ride(130) == S.Ride(shift: -18, neighbor: .init(text: "bangalore news", shift: 38), showsCaret: false))
+        // Over the first row it is what was typed that leaves, not that row's text.
+        #expect(S.ride(typed: "ban", rows: rows, offset: 42, rowHeight: 56)
+            == S.Ride(shift: 14, neighbor: .init(text: "ban", shift: -42), showsCaret: false))
     }
 
     /// Past the top and past the last row the text goes on with the list, and nothing comes after it.
