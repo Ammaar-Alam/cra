@@ -30,4 +30,35 @@ struct TabRenameDialogTests {
         }
         #expect(TabRenameDialog.outcome("BTCUSD", shown: "BTCUSD 45,175 ▲ +0.4%", hasOwnName: false) == .rename("BTCUSD"))
     }
+
+    /// Follow-up to #3127: an unnamed split opens on "2 Tabs", and leaving that text alone keeps the split unnamed
+    /// (showing its panes side by side) rather than saving "2 Tabs" as its own name.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3138"))
+    func splitRenameKeepsUntouchedNameAndHandlesClear() {
+        #expect(TabRenameDialog.outcome("2 Tabs", shown: "2 Tabs", hasOwnName: false) == .keep)
+        #expect(TabRenameDialog.outcome("  2 Tabs  ", shown: "2 Tabs", hasOwnName: false) == .keep)
+        #expect(TabRenameDialog.outcome("", shown: "2 Tabs", hasOwnName: false) == .keep)
+        #expect(TabRenameDialog.outcome("   ", shown: "2 Tabs", hasOwnName: false) == .keep)
+        #expect(TabRenameDialog.outcome("  Work  ", shown: "2 Tabs", hasOwnName: false) == .rename("Work"))
+        #expect(TabRenameDialog.outcome("Work", shown: "Work", hasOwnName: true) == .keep)
+        #expect(TabRenameDialog.outcome("", shown: "Work", hasOwnName: true) == .rename(nil))
+        #expect(TabRenameDialog.outcome("   ", shown: "Work", hasOwnName: true) == .rename(nil))
+        #expect(TabRenameDialog.outcome("Team", shown: "Work", hasOwnName: true) == .rename("Team"))
+    }
+
+    /// Follow-up to #3127: untouched folder rename returns `.keep` so Link Groups stay link groups and unnamed folders
+    /// stay unnamed; clearing a named folder (empty or whitespace-only) falls back to the container name.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3138"))
+    func folderRenameKeepsUntouchedAndFallsBackWhenCleared() {
+        #expect(TabRenameDialog.folderOutcome("Group 1", shown: "Group 1", fallback: "Folder") == .keep)
+        #expect(TabRenameDialog.folderOutcome("  Group 1  ", shown: "Group 1", fallback: "Folder") == .keep)
+        #expect(TabRenameDialog.folderOutcome("Group 1", shown: "  Group 1  ", fallback: "Folder") == .keep)
+        #expect(TabRenameDialog.folderOutcome("New Folder", shown: "New Folder", fallback: "Folder") == .keep)
+        #expect(TabRenameDialog.folderOutcome("", shown: "", fallback: "Folder") == .keep)
+        #expect(TabRenameDialog.folderOutcome("   ", shown: "", fallback: "Folder") == .keep)
+        #expect(TabRenameDialog.folderOutcome("", shown: "Alpha", fallback: "Folder") == .rename("Folder"))
+        #expect(TabRenameDialog.folderOutcome("   ", shown: "Alpha", fallback: "Group") == .rename("Group"))
+        #expect(TabRenameDialog.folderOutcome("  Reading  ", shown: "Group 1", fallback: "Folder") == .rename("Reading"))
+        #expect(TabRenameDialog.folderOutcome("Work", shown: "", fallback: "Folder") == .rename("Work"))
+    }
 }

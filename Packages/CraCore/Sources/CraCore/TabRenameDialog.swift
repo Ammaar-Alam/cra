@@ -27,4 +27,12 @@ public enum TabRenameDialog {
         if name.isEmpty { return hasOwnName ? .rename(nil) : .keep }
         return name == shown.trimmingCharacters(in: .whitespacesAndNewlines) ? .keep : .rename(name)
     }
+
+    /// What Rename does for a folder or link group: leaving the field as it opened changes nothing (so a link group stays
+    /// one and an unnamed folder stays unnamed); clearing a name falls back to `fallback` (Folder, Group on cards).
+    public static func folderOutcome(_ input: String, shown: String, fallback: String) -> Outcome {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name == shown.trimmingCharacters(in: .whitespacesAndNewlines) { return .keep }
+        return .rename(name.isEmpty ? fallback : name)
+    }
 }
