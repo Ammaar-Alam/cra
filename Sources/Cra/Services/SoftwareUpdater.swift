@@ -593,7 +593,10 @@ extension SoftwareUpdater {
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let background = inactiveSince.map { Date().timeIntervalSince($0) } ?? 0
         let q = quickRestart
-        return (background >= q ?? 600 && idle >= q ?? 120) || idle >= q ?? 1800
+        guard (background >= q ?? 600 && idle >= q ?? 120) || idle >= q ?? 1800 else { return false }
+        // A dark wake can run the timer while Chromium cannot read the Keychain on relaunch.
+        // Check again after the pages answer, before handing the update to Sparkle.
+        return DisplaySleepMonitor.shared.hasAwakeDisplay
     }
 
     private func considerAutoRestart() {
