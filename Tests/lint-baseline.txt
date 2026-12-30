@@ -167,7 +167,7 @@ design-raw-font-size	UI/Settings/SystemPages.swift	5
 design-raw-font-size	UI/Settings/TabsLinksPages.swift	3
 design-raw-font-size	UI/Sidebar/AgentSidebarMarks.swift	1
 design-raw-font-size	UI/Sidebar/DownloadRenameCard.swift	2
-design-raw-font-size	UI/Sidebar/FavoritePreviewCard.swift	30
+design-raw-font-size	UI/Sidebar/FavoritePreviewCard.swift	26
 design-raw-font-size	UI/Sidebar/FolderIconPickImages.swift	1
 design-raw-font-size	UI/Sidebar/FolderIconPicker.swift	1
 design-raw-font-size	UI/Sidebar/FolderPreview.swift	3
@@ -177,7 +177,7 @@ design-raw-font-size	UI/Sidebar/LibraryView.swift	2
 design-raw-font-size	UI/Sidebar/List/GroupColorPicker.swift	3
 design-raw-font-size	UI/Sidebar/List/SidebarRowViews.swift	2
 design-raw-font-size	UI/Sidebar/List/SidebarView.swift	6
-design-raw-font-size	UI/Sidebar/List/SpaceColumnView.swift	4
+design-raw-font-size	UI/Sidebar/List/SpaceColumnView.swift	2
 design-raw-font-size	UI/Sidebar/List/SpaceListView.swift	1
 design-raw-font-size	UI/Sidebar/List/TidyTitleLayout.swift	2
 design-raw-font-size	UI/Sidebar/MediaPreviewWindow.swift	3
@@ -251,7 +251,7 @@ design-raw-ink	UI/ShellView.swift	3
 design-raw-ink	UI/Sidebar/AgentSidebarMarks.swift	2
 design-raw-ink	UI/Sidebar/DownloadRenameCard.swift	1
 design-raw-ink	UI/Sidebar/DownloadsTray.swift	5
-design-raw-ink	UI/Sidebar/FavoritePreviewCard.swift	2
+design-raw-ink	UI/Sidebar/FavoritePreviewCard.swift	1
 design-raw-ink	UI/Sidebar/FolderPreviewColors.swift	4
 design-raw-ink	UI/Sidebar/LibraryBoostRow.swift	7
 design-raw-ink	UI/Sidebar/LibraryEaselGrid.swift	3

@@ -656,7 +656,8 @@ in this sweep (Essential Shortcuts window, Library pages).
 - Live Calendar on a Google Calendar favorite (8 Nov, Victor's choice: a working version, as Arc's no longer reads):
   today's timeline on hover, the gear's Last fetch / Refresh / Disable Live Calendar, the favorite's Live Calendar ▸
   submenu (Show Hover Preview, Show Time to Next Meeting, Show Next Meeting Link ▸ Never … Ten Minutes Before), the
-  tile's countdown, a Join card from two minutes before a call, and Join Meeting ⌃⌘J.
+  tile's countdown under its icon ("in 2m", "6m ago"), a row under the favorites with the next meeting and Join from two
+  minutes before a call (Arc's look, June 2024 pictures, #3093), and Join Meeting ⌃⌘J.
 - Boosts: New Boost, the editor, Zap, CSS/JS code, Library ▸ Boosts, Window ▸ View Boosts…, the Advanced switch.
 - Window dragging from the top of webpages (Victor's choice, 7 Nov: on, as in Arc).
 - AppleScript, Arc's dictionary (Victor's choice, 7 Nov: like Arc, JavaScript off by default).

@@ -176,10 +176,44 @@ struct CalendarPreviewTests {
 
     @Test func theTileCountsDownToTheNextMeeting() {
         let lunch = CalendarPreview.Event(title: "Lunch", start: Self.at(12), end: Self.at(13))
-        #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(8, 48)) == "12m")
-        #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(9, 5)) == "Now")
+        #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(8, 48)) == "in 12m")
+        #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(9)) == "Now")
+        #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(9, 5)) == "5m ago")
         #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(10)) == nil, "lunch is two hours away")
-        #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(11, 0)) == "60m")
+        #expect(CalendarPreview.timeToNext(in: [Self.meeting, lunch], now: Self.at(11, 0)) == "in 60m")
+        // Of two calls that are on, the one that began last; a long one reads in hours.
+        let link = "https://meet.google.com/abc-defg-hij"
+        let long = CalendarPreview.Event(title: "Workshop", start: Self.at(6), end: Self.at(12), meetingURL: link)
+        #expect(CalendarPreview.timeToNext(in: [long], now: Self.at(8, 10)) == "2h ago")
+        #expect(CalendarPreview.timeToNext(in: [long, Self.meeting], now: Self.at(9, 5)) == "5m ago")
+    }
+
+    /// Arc's 47 pt tile: the icon's middle about 15.5 pt down, the words' about 35.5.
+    @Test func theCountdownSitsUnderTheIcon() throws {
+        let text = CGSize(width: 26, height: 12)
+        let arc = try #require(CalendarPreview.TileCountdown(tile: CGSize(width: 72, height: 47), icon: 16, text: text))
+        #expect(abs(arc.iconMidY - 15.5) <= 1.5)
+        #expect(abs(arc.pill.midY - 35.5) <= 1.5)
+        #expect(arc.pill.midX == 36)
+        #expect(arc.pill.width == 36)
+        #expect(arc.pill.maxY <= 45)
+        // Too short or too narrow for both: the icon alone.
+        #expect(CalendarPreview.TileCountdown(tile: CGSize(width: 72, height: 34), icon: 16, text: text) == nil)
+        #expect(CalendarPreview.TileCountdown(tile: CGSize(width: 28, height: 47), icon: 16, text: text) == nil)
+    }
+
+    @Test func aMeetingsEmojiIsItsRowsIcon() {
+        func row(_ title: String) -> [String?] {
+            let r = CalendarPreview.rowTitle(CalendarPreview.Event(title: title, start: Self.at(9), end: Self.at(10)))
+            return [r.emoji, r.title]
+        }
+        #expect(row("🎙️ Podcast recording") == ["🎙️", "Podcast recording"])
+        #expect(row("\u{1F399} Podcast") == ["\u{1F399}", "Podcast"], "typed without its variation selector")
+        #expect(row("© Rights") == [nil, "© Rights"])
+        #expect(row("🇩🇰Dansk") == ["🇩🇰", "Dansk"])
+        #expect(row(" Weekly sync ") == [nil, "Weekly sync"])
+        #expect(row("1:1 Toni") == [nil, "1:1 Toni"])
+        #expect(row("🎉") == [nil, "🎉"], "a title that is only an emoji stays the title")
     }
 
     /// A timed event of 24 hours or more is one of the all-day events in Google Calendar's own views: a reminder that
@@ -193,7 +227,7 @@ struct CalendarPreviewTests {
         #expect(CalendarPreview.timeToNext(in: [days], now: Self.at(9)) == nil)
         // Nor does it hide the day's own meetings, or take the Join command from them.
         #expect(CalendarPreview.meetingToJoin(in: [days, Self.meeting], now: Self.at(9), timing: .twoMinutes) == Self.meeting)
-        #expect(CalendarPreview.timeToNext(in: [days, Self.meeting], now: Self.at(8, 48)) == "12m")
+        #expect(CalendarPreview.timeToNext(in: [days, Self.meeting], now: Self.at(8, 48)) == "in 12m")
         #expect(CalendarPreview.nextCall(in: [days, Self.meeting], now: Self.at(9, 5), calendar: Self.utc) == Self.meeting)
         #expect(CalendarPreview.nextCall(in: [days, Self.meeting], now: Self.at(8), calendar: Self.utc) == Self.meeting)
         // Asked for by hand, its call still opens when there is no other.
@@ -205,7 +239,7 @@ struct CalendarPreviewTests {
         // A call over midnight is a meeting until it ends.
         let night = CalendarPreview.Event(title: "Launch", start: Self.at(0).addingTimeInterval(-2 * 3600), end: Self.at(2), meetingURL: link)
         #expect(CalendarPreview.meetingToJoin(in: [night], now: Self.at(1), timing: .twoMinutes) == night)
-        #expect(CalendarPreview.timeToNext(in: [night], now: Self.at(1)) == "Now")
+        #expect(CalendarPreview.timeToNext(in: [night], now: Self.at(1)) == "3h ago")
     }
 
     @Test func theGearMenusLastFetch() {

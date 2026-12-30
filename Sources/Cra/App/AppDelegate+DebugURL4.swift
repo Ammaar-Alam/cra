@@ -688,21 +688,23 @@ extension AppDelegate {
             return true
         }
         // calendarMeeting=now (#758): the Calendar favorite reads a call that started a minute ago and has a Join
-        // link; calendarTick=1 is what the 30 s timer does (the countdown and the Join card move on); meetingCard=
-        // <label> says whether the Join card is up and how many other apps' windows are over the browser window, then
-        // where the card is beside its tile (#1983).
+        // link (meetingLink=<url>, meetingTitle=<title> and meetingIn=<minutes> give it others); calendarTick=1 is what the 30 s timer does (the countdown and the meeting's row move on); meetingRow=
+        // <label> reads that row in the window in use (FavoritesGridView.debugMeetingRow) and says how many other apps'
+        // windows are over the browser window; meetingPress=join|dismiss presses its button.
         if dict["calendarMeeting"] == "now" {
             let now = Date()
-            LiveCalendarClient.shared.setDemo([CalendarPreview.Event(title: "Weekly sync", start: now.addingTimeInterval(-60),
-                                                                     end: now.addingTimeInterval(3600), meetingURL: "https://zoom.us/j/758")],
+            LiveCalendarClient.shared.setDemo([CalendarPreview.Event(title: dict["meetingTitle"] ?? "Weekly sync",
+                                                                     start: now.addingTimeInterval((Double(dict["meetingIn"] ?? "") ?? -1) * 60),
+                                                                     end: now.addingTimeInterval(3600), meetingURL: dict["meetingLink"] ?? "https://zoom.us/j/758")],
                                               favorite: "https://calendar.google.com/calendar/u/0/r", profilePath: nil)
             return true
         }
         if dict["calendarTick"] != nil { NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil); return true }
-        if let label = dict["meetingCard"] {
+        if let button = dict["meetingPress"] { FavoritesGridView.debugPressMeeting(space: store.focusedSpaceID, button); return true }
+        if let label = dict["meetingRow"] {
             let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
             let mainOver = main.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-"
-            CraLog.note("meeting card \(label): \(MeetingReminder.shared.debugState) active=\(NSApp.isActive ? 1 : 0) mainOver=\(mainOver)\(MeetingReminder.shared.debugPlace)")
+            CraLog.note("meeting row \(label): \(FavoritesGridView.debugMeetingRow(space: store.focusedSpaceID)) active=\(NSApp.isActive ? 1 : 0) mainOver=\(mainOver)")
             return true
         }
         // pageWindows=<label>: the page windows Chromium has shown, how many it showed away from every
