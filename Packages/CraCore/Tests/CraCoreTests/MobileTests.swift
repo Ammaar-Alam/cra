@@ -588,6 +588,40 @@ struct MobileSuggestionsTests {
         #expect(S.contentHeight(count: 1, rowHeight: 56, visibleHeight: 224) == CGFloat(56))
     }
 
+    /// The clip: the texts ride through the field with the rows, a row's height apart, whatever they share.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3042"))
+    func theTextsRideThroughTheFieldWithTheRows() {
+        typealias S = MobileSuggestions.Scroll
+        let rows = MobileSuggestions.rows(typed: "Bangalore", completions: ["bangalore weather", "bangalore news"], limit: 10)
+        #expect(rows.map(\.text) == ["Bangalore", "bangalore weather", "bangalore news"])
+        func ride(_ offset: CGFloat) -> S.Ride { S.ride(typed: "Bangalore", rows: rows, offset: offset, rowHeight: 56) }
+
+        for row in 0...3 { #expect(ride(CGFloat(row) * 56) == .resting) }
+        // What was typed leaves over the top with its caret, the first row under it even with the same text.
+        #expect(ride(14) == S.Ride(shift: -14, neighbor: .init(text: "Bangalore", shift: 42), showsCaret: true))
+        // Either side of the half row the same two texts are in the same two places.
+        #expect(ride(83) == S.Ride(shift: -27, neighbor: .init(text: "bangalore weather", shift: 29), showsCaret: false))
+        #expect(ride(85) == S.Ride(shift: 27, neighbor: .init(text: "Bangalore", shift: -29), showsCaret: false))
+        #expect(ride(84) == S.Ride(shift: 28, neighbor: .init(text: "Bangalore", shift: -28), showsCaret: false))
+        #expect(ride(140) == S.Ride(shift: 28, neighbor: .init(text: "bangalore weather", shift: -28), showsCaret: false))
+        // The last row comes in as the others do.
+        #expect(ride(130) == S.Ride(shift: -18, neighbor: .init(text: "bangalore news", shift: 38), showsCaret: false))
+        // Over the first row it is what was typed that leaves, not that row's text.
+        #expect(S.ride(typed: "ban", rows: rows, offset: 42, rowHeight: 56)
+            == S.Ride(shift: 14, neighbor: .init(text: "ban", shift: -42), showsCaret: false))
+    }
+
+    /// Past the top and past the last row the text goes on with the list, and nothing comes after it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3042"))
+    func pastEitherEndTheFieldsTextGoesOnWithTheList() {
+        typealias S = MobileSuggestions.Scroll
+        let rows = MobileSuggestions.rows(typed: "Bangalore", completions: ["bangalore weather"], limit: 10)
+        #expect(S.ride(typed: "Bangalore", rows: rows, offset: -20, rowHeight: 56) == S.Ride(shift: 20, neighbor: nil, showsCaret: true))
+        #expect(S.ride(typed: "Bangalore", rows: rows, offset: 132, rowHeight: 56) == S.Ride(shift: -20, neighbor: nil, showsCaret: false))
+        #expect(S.ride(typed: "Bangalore", rows: [], offset: 20, rowHeight: 56) == .resting)
+        #expect(S.ride(typed: "Bangalore", rows: rows, offset: 20, rowHeight: 0) == .resting)
+    }
+
     /// Arc Search's engines, in its menu's order, then Startpage; the two the Mac app lacks have their own addresses.
     @Test func searchEnginesAreArcSearchs() {
         #expect(MobileSearchEngine.allCases.map(\.label) == ["Google", "Bing", "DuckDuckGo", "Ecosia", "Perplexity", "Kagi", "Startpage"])
