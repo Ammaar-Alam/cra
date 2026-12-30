@@ -251,7 +251,27 @@ public extension AppSettings {
 /// (#2955). Behind a see-through window macOS makes the blur again with every frame a page draws, about twice an opaque
 /// window's GPU (docs/speed.md).
 public enum FlatLook {
-    public static func draws(reduceTransparency: Bool, powerSaving: Bool) -> Bool { reduceTransparency || powerSaving }
+    /// What keeps the windows flat. Settings ▸ Design ▸ Sidebar says it above its glass settings, which do nothing
+    /// meanwhile (#3105).
+    public enum Reason: Equatable, Sendable {
+        case powerSaving, reduceTransparency
+
+        public var note: String {
+            switch self {
+            case .powerSaving: L10n.tr("Glass is off while Power saving mode saves power (System ▸ Environment).")
+            case .reduceTransparency: L10n.tr("Glass is off while Reduce transparency is on in macOS’ Accessibility settings.")
+            }
+        }
+    }
+
+    /// Power saving mode first when both do: it is Cra's own setting.
+    public static func reason(reduceTransparency: Bool, powerSaving: Bool) -> Reason? {
+        powerSaving ? .powerSaving : reduceTransparency ? .reduceTransparency : nil
+    }
+
+    public static func draws(reduceTransparency: Bool, powerSaving: Bool) -> Bool {
+        reason(reduceTransparency: reduceTransparency, powerSaving: powerSaving) != nil
+    }
 }
 
 /// Whether a browser window is opaque: nothing behind it shows through what it draws. Then macOS skips compositing

@@ -55,6 +55,10 @@ struct DesignSidebarPage: View {
         let gate = SettingsGate.State(settings: store.settings)
         let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
         SettingsCardPane {
+            // Its glass settings do nothing meanwhile, which looked broken (#3105).
+            if let note = ReduceTransparency.shared.reason?.note {
+                SettingsFootnote(note).maxReasonProbe(note).padding(.bottom, 10)
+            }
             SettingsFeatureCard {
                 // Arc's single-space mode ("Hide Space Header" on the space's menu) and SherpaScott's "never" (Discord,
                 // 30 Nov 2026), one menu since 10 Dec 2026 (SpaceHeaderChoice).
