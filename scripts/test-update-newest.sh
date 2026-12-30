@@ -110,7 +110,8 @@ run() {
   local mode="$1" d="$DIR/$1" want build
   want="$(expected "$mode")"
   want="${want##*installed }"
-  CRA_DATA_DIR="$d/data" "$d/Swap.app/Contents/MacOS/Swap" >"$d/out.txt" 2>&1 || true
+  # From its own folder: under coverage the warm-up's programs, which get no environment, write default.profraw there.
+  (cd "$d" && CRA_DATA_DIR="$d/data" "$d/Swap.app/Contents/MacOS/Swap" >"$d/out.txt" 2>&1) || true
   # Sparkle puts the update in place once the app has quit, and starts it again after a click.
   for _ in $(seq 150); do
     build="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$d/Swap.app/Contents/Info.plist" 2>/dev/null || true)"
