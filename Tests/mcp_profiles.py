@@ -244,7 +244,7 @@ try:
     eventually(lambda: office in listed())
     check("checking a profile again gives its tabs back, and only its", home not in listed())
     command("cra://debug?mcpProfile=on&profile=all")
-    eventually(lambda: home in listed())
+    eventually(lambda: home in listed() and "profiles" not in saved())  # mcp.json is written a moment after
     check("All profiles gives every profile back", "profiles" not in saved() and saved()["rememberedProfiles"] == [work])
     # A locked space (Discussion #929): closed to agents whatever its profile, until the person unlocks it.
     command("cra://debug?focusSpace=Work")
