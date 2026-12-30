@@ -3853,10 +3853,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "newFolder":
             guard !main.isBlank else { break }
             // Picked tabs go in the new folder, as in Arc 1.152.0 (real clicks, #2516).
-            let picks = rowsToGroup(open: nil)
-            if store.settings.folderCards, !picks.isEmpty { groupRows(picks); break }
+            let picks = rowsToGroup(open: nil), cards = store.settings.cards(inToday: false)
+            if cards, !picks.isEmpty { groupRows(picks); break }
             // On Open folders on cards Dia's New Group: an empty Group N at the top of Today, its name ready to type.
-            if store.settings.folderCards {
+            if cards {
                 if let group = store.newGroup(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
                 break
             }

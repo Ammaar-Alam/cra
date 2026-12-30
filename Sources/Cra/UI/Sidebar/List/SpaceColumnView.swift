@@ -778,7 +778,7 @@ enum SpaceMenu {
         case .searchEngine:
             let tab = store.focusedSpaceID(window: ui.windowID) == id ? store.selectedTabID(window: ui.windowID) : nil
             addEngines(to: m, tab: tab, space: space, store: store, actions: actions)
-        case .newFolder where store.settings.folderCards:
+        case .newFolder where store.settings.cards(inToday: false):
             // On Open folders on cards Dia's New Group: an empty Group N at the top of the space's Today.
             MenuItems.add(m, action: "newFolder", title: L10n.lookup(TabGroupEdits.commandName("newFolder", name: L10n.key("New Folder"), cards: true)),
                           enabled: store.newGroupPlace(inSpace: id) != nil) {
@@ -801,7 +801,8 @@ enum SpaceMenu {
         case .removeLock:
             MenuItems.add(m, action: SpaceLockCommand.remove, title: lockTitle(SpaceLockCommand.remove)) { actions.removeSpaceLock(id) }
         case .export:
-            let cards = store.settings.folderCards
+            // The folder it makes is pinned (exportSpace).
+            let cards = store.settings.cards(inToday: false)
             let title = SpaceMenuTitle.named(space.title, in: TabGroupEdits.exportRow(cards: cards, space: L10nSlots.at(0)))
             let export = MenuItems.submenu(m, title)
             for s in store.orderedSpaces {

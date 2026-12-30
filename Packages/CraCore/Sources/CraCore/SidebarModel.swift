@@ -805,6 +805,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// Settings ▸ Design ▸ Sidebar ▸ Folders ▸ "Cards in Today only", off by default, read only on Open folders on cards
+    /// (discussion #2536): only the groups in Today sit on cards, and pinned folders look and behave as with cards off.
+    /// Read it through `cards(inToday:)`.
+    public var folderCardsTodayOnly: Bool = false
     /// Turning off row colors hides the palette and tints without discarding saved choices.
     public var tabColors: Bool = false
     /// GitHub #2180: manually name Today headers without Tidy Tabs or Apple Intelligence, off by default.
@@ -1675,6 +1679,7 @@ extension AppSettings {
         linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
         openPinnedTabsInToday = try c.decodeIfPresent(Bool.self, forKey: .openPinnedTabsInToday) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
+        folderCardsTodayOnly = try c.decodeIfPresent(Bool.self, forKey: .folderCardsTodayOnly) ?? false
         tabColors = try c.decodeIfPresent(Bool.self, forKey: .tabColors) ?? false
         manualTabHeaders = try c.decodeIfPresent(Bool.self, forKey: .manualTabHeaders) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false

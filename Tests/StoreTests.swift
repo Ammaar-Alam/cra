@@ -218,6 +218,8 @@ enum StoreTests {
             { aGroupKeepsTheColorPicked() },
             { aCustomGroupColorIsKeptAndJoinsTheRecentColors() },
             { groupsStayInTodayOnCards() },
+            { todayOnlyTakesPinnedFoldersOffCards() },
+            { todayOnlyMakesGroupsOnlyInToday() },
             { aGroupSitsInsideAGroupInToday() },
             { aCommandClickGroupThatGetsAGroupStays() },
             { aCommandClickGroupGoesAgainAfterAnExtensionsGroup() },
@@ -8077,6 +8079,104 @@ enum StoreTests {
         expect(store.children(of: pinned).first?.id == folder && store.item(folder)?.title == "Reading" && store.item(folder)?.isTabGroup == false,
                "a pinned folder of its name leads Pinned")
         expect(store.item(folder)?.children == inside && inside.allSatisfy { store.isPinned($0) }, "holding its tabs, pinned")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2536
+    /// Open folders on cards ▸ Cards in Today only: a group in Today is on cards, and a folder above the line isn't. A pinned folder
+    /// that moves to Today stays a group and comes on cards, and a group pinned goes off them, its tabs and its open
+    /// state kept both ways. With both switches on, moving is all it takes; with Cards in Today only off, both are on cards.
+    @MainActor
+    private static func todayOnlyTakesPinnedFoldersOffCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        store.settings.folderCardsTodayOnly = true
+        defer { store.settings.folderCards = false; store.settings.folderCardsTodayOnly = false }
+        let sid = store.createSpace(title: "Today only", emoji: "🃏").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Today only") }
+        let (today, pinned) = (space.todayContainerID, space.pinnedContainerID)
+        let folder = store.createFolder(named: "Recipes", in: pinned).id
+        let inner = store.createFolder(named: "Bread", in: folder).id
+        let page = store.createTab(url: "https://bread.example/today-only", in: sid, select: false, parent: inner, index: 0).id
+        store.setExpanded(folder, true)
+        let loose = store.createTab(url: "https://loose.example/today-only", in: sid, select: false).id
+        guard let group = store.newGroup(with: loose) else { return expect(false, "New Group with Tab makes a group in Today") }
+
+        expect(store.cards(for: group) && store.cards(for: loose) && store.cards(for: today), "a group in Today is on cards")
+        expect(!store.cards(for: folder) && !store.cards(for: inner) && !store.cards(for: page) && !store.cards(for: pinned),
+               "a pinned folder isn't, nor one inside it")
+
+        store.moveItem(folder, to: today, index: 0)
+        expect(store.item(folder)?.parentID == today && store.item(folder)?.children == [inner] && store.item(inner)?.children == [page],
+               "a pinned folder dropped in Today stays a group, with the folder inside it")
+        expect(store.cards(for: folder) && store.cards(for: inner), "and is on cards")
+        expect(store.isExpanded(folder), "open as it was")
+
+        store.moveItem(group, to: pinned, index: 0)
+        expect(store.item(group)?.parentID == pinned && store.item(group)?.children == [loose], "a group dropped in Pinned keeps its tab")
+        expect(!store.cards(for: group) && store.isExpanded(group), "and goes off cards, open as it was")
+
+        expect(store.pinGroup(folder) == folder && !store.cards(for: folder), "Pin takes a group off cards too")
+        store.unpinGroup(folder)
+        expect(store.item(folder)?.parentID == today && store.item(folder)?.children == [inner] && store.cards(for: folder),
+               "and Unpin brings it back on them, a group still")
+
+        guard let gone = store.newGroup(inSpace: sid) else { return expect(false, "set up: an empty group in Today") }
+        store.deleteFolder(gone)
+        expect(store.cards(for: gone), "a group just removed counts as Today's, so its extension hears it (EngineTabGroups)")
+
+        store.settings.folderCardsTodayOnly = false
+        expect(store.cards(for: group) && store.cards(for: folder), "with Cards in Today only off both sections are on cards")
+        store.settings.folderCards = false
+        store.settings.folderCardsTodayOnly = true
+        expect(!store.cards(for: group) && !store.cards(for: folder), "and with cards off none is, whatever Cards in Today only says")
+        store.moveItem(folder, to: pinned, index: 0)
+        store.moveItem(folder, to: today, index: 0)
+        expect(store.item(folder) == nil, "so a folder moved to Today unpacks, as Arc's does")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2536
+    /// Open folders on cards ▸ Cards in Today only: the commands that make a group make one in Today only, as a pinned folder is
+    /// Arc's: a pinned tab gets none, and picks with one in Today group there. A folder made above the line is New Folder
+    /// again. Close Group and ⌘W on a group's last tab work on Today's groups as before.
+    @MainActor
+    private static func todayOnlyMakesGroupsOnlyInToday() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        store.settings.folderCardsTodayOnly = true
+        defer { store.settings.folderCards = false; store.settings.folderCardsTodayOnly = false }
+        let sid = store.createSpace(title: "Today only groups", emoji: "🗂️", focus: true).id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Today only groups") }
+        let (today, pinned) = (space.todayContainerID, space.pinnedContainerID)
+        func tab(_ name: String, pinned: Bool = false) -> UUID {
+            store.createTab(url: "https://\(name).example/today-only-groups", in: sid, pinned: pinned, select: false).id
+        }
+        let p0 = tab("p0", pinned: true), p1 = tab("p1", pinned: true), p2 = tab("p2", pinned: true)
+        let t0 = tab("t0"), t1 = tab("t1"), t2 = tab("t2")
+
+        expect(store.newGroupPlace(with: p0) == nil && store.newGroup(with: p0) == nil, "New Group with Tab makes none of a pinned tab")
+        expect(store.newGroupPlace(with: [p0, p1]) == nil, "nor of picks that are all pinned")
+        expect(store.newGroupPlace(with: [p2, t2])?.parent == today, "picks with one in Today group there")
+        let folder = store.createFolder(named: "Work", in: pinned).id
+        expect(store.newGroupPlace(inside: folder) == nil, "New Group goes into no pinned folder")
+        guard let group = store.newGroup(with: t0) else { return expect(false, "New Group with Tab makes a group in Today") }
+        expect(store.newGroupPlace(inside: group)?.parent == group && store.newGroupPlace(inSpace: sid)?.parent == today,
+               "New Group goes into a group in Today, and to the top of Today")
+
+        expect(store.createFolder(with: [p0]).title == "New Folder", "a folder made in Pinned is New Folder")
+        expect(store.createFolder(combining: p1, with: [p2])?.title == "New Folder", "one tab dropped on another too")
+        store.settings.folderCardsTodayOnly = false
+        expect(store.createFolder(with: [t2]).title == "New Group", "New Group with cards everywhere")
+        store.settings.folderCardsTodayOnly = true
+
+        expect(store.groupToClose(with: t0) == group, "Close Group closes a group in Today")
+        store.moveItem(t1, to: folder, index: 0)
+        expect(store.groupToClose(with: t1) == nil, "and never a pinned folder")
+        store.archiveTabClosedWithCommandW(t0)
+        expect(store.item(group) == nil, "⌘W on a group's last tab takes the group")
+        store.archiveTabClosedWithCommandW(t1)
+        expect(store.item(folder) != nil, "and leaves a pinned folder")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

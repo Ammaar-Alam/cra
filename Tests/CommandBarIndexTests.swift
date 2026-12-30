@@ -36,6 +36,7 @@ enum CommandBarIndexTests {
         siteSearchSeedWaitsForTheRows()
         actionsListsEveryCommand()
         arcsWordsFindCommands()
+        folderRowsAreNamedByTheirSection()
         lockCommandsFollowTheSpace()
         searchTabsHoldsMoreThanItShows()
         changedSiteShortcutHoldsOnceSeeded()
@@ -724,6 +725,43 @@ enum CommandBarIndexTests {
         check(bar.contains("cmd:clearToday"), "the unscoped bar knows Arc's words too (\(bar))")
         let window = engine.suggestions(for: "close wi", mode: .newTab, currentTabID: nil).items.map(\.id)
         check(!window.contains("cmd:closeWindow"), "Close Window stays out of the unscoped bar")
+    }
+
+    // promise: #2536
+    /// Open folders on cards ▸ Cards in Today only: a pinned folder is a Folder in the bar, with Arc's folder, and a group in Today
+    /// a Group with its first tab's icon. New Folder makes a pinned folder, so it has that name, and New Group with Tab
+    /// is still there. With cards everywhere all of them are groups, and turning the choice on while the bar is open shows.
+    @MainActor
+    private static func folderRowsAreNamedByTheirSection() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false; store.settings.folderCardsTodayOnly = false }
+        let space = store.createSpace(title: "Bar folders", emoji: "🗂️", focus: true)
+        let folder = store.createFolder(named: "Zephyr pinned", in: space.pinnedContainerID).id
+        store.createTab(url: "https://pinned.example/bar-folders", in: space.id, select: false, parent: folder, index: 0)
+        let group = store.createFolder(named: "Zephyr", in: space.todayContainerID).id
+        store.createTab(url: "https://today.example/bar-folders", in: space.id, select: false, parent: group, index: 0)
+        let open = store.createTab(url: "https://open.example/bar-folders", in: space.id, select: true).id
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        func row(_ id: String, for query: String) -> Suggestion? {
+            engine.suggestions(for: query, mode: .newTab, currentTabID: open, folderSpace: space.id).items.first { $0.id == id }
+        }
+        func command(_ id: String) -> String? {
+            engine.suggestions(forActionsMatching: "new", currentTabID: open).items.first { $0.id == "cmd:\(id)" }?.title
+        }
+        check(row("reveal:\(folder)", for: "zephyr pinned")?.subtitle == "Group" && row("folder:\(folder)", for: "zephyr pinned")?.subtitle == "Group",
+              "on cards everywhere a pinned folder is a Group")
+        check(command("newFolder") == "New Group", "and New Folder is New Group")
+
+        store.settings.folderCardsTodayOnly = true
+        let pinned = row("reveal:\(folder)", for: "zephyr pinned"), today = row("reveal:\(group)", for: "zephyr")
+        check(pinned?.subtitle == "Folder" && pinned?.faviconKey == nil && pinned?.symbol == "folder",
+              "with Cards in Today only a pinned folder is a Folder with Arc's folder (\(String(describing: pinned)))")
+        check(today?.subtitle == "Group" && today?.faviconKey != nil, "a group in Today is a Group with its tab's icon (\(String(describing: today)))")
+        check(row("folder:\(folder)", for: "zephyr pinned")?.subtitle == "Folder", "Pin to, which lists pinned folders, says Folder")
+        check(command("newFolder") == "New Folder", "New Folder is New Folder again")
+        check(command("newGroupWithTab") == "New Group with Tab", "and New Group with Tab is offered")
     }
 
     // promise: #2563

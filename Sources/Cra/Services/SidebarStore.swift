@@ -1408,6 +1408,10 @@ extension SidebarStore {
         }
     }
 
+    /// Whether `id`, a folder, a group, a row in one or a section, is where folders sit on cards (AppSettings.cards(inToday:)).
+    /// A group just removed counts as Today's: its extension still has to hear that it went (EngineTabGroups).
+    func cards(for id: UUID) -> Bool { settings.cards(inToday: !isPinned(id)) }
+
     func isFavorite(_ id: UUID) -> Bool {
         if case .favorites? = rootContainer(of: id) { return true }
         return false
@@ -3103,9 +3107,9 @@ extension SidebarStore {
     }
 
     /// Where New Group in `group`'s menu puts its group on Open folders on cards (GroupNesting.newGroup(inside:)): nil
-    /// with cards off, and in a Tidy Tabs group, a live folder or a group in favorites.
+    /// off cards, and in a Tidy Tabs group, a live folder or a group in favorites.
     func newGroupPlace(inside group: UUID) -> GroupNesting.Place? {
-        guard settings.folderCards, let sid = spaceID(ofItem: group) else { return nil }
+        guard cards(for: group), let sid = spaceID(ofItem: group) else { return nil }
         let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
         return GroupNesting.newGroup(inside: group, item: { self.items[$0] }, folderTitles: titles)
     }
@@ -3137,7 +3141,7 @@ extension SidebarStore {
               let parent = items[targetID]?.parentID, let sid = spaceID(ofItem: targetID), let space = spaces[sid] else { return nil }
         guard liveFolder(containing: parent) == nil else { return nil }
         let inPinned = rootContainer(of: targetID) == .pinned(spaceID: sid)
-        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.folderCards),
+        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.cards(inToday: false)),
                                   in: inPinned ? parent : space.pinnedContainerID,
                                   index: inPinned ? items[parent]?.children.firstIndex(of: targetID) : nil)
         moveItems([targetID] + tabIDs, to: folder.id, index: nil)
@@ -3218,7 +3222,7 @@ extension SidebarStore {
     /// on cards (TabGroupEdits.newName).
     @discardableResult
     func createFolder(with tabIDs: [UUID], named name: String? = nil) -> SidebarItem {
-        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.folderCards),
+        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.cards(inToday: false)),
                                   in: focusedSpace.pinnedContainerID, index: 0)
         moveItems(tabIDs, to: folder.id, index: nil)
         return items[folder.id] ?? folder
@@ -3249,10 +3253,10 @@ extension SidebarStore {
 
     // MARK: Groups a person makes (Open folders on cards)
 
-    /// Where New Group with Tab on `tab` puts its group (TabGroupEdits.newGroup): nil with cards off, in an incognito or
+    /// Where New Group with Tab on `tab` puts its group (TabGroupEdits.newGroup): nil off cards, in an incognito or
     /// Blank Window space, as a ⌘-click group is, and wherever a group can't go.
     func newGroupPlace(with tab: UUID) -> TabGroupEdits.NewGroup? {
-        guard settings.folderCards, let sid = spaceID(ofItem: tab), !isIncognito(space: sid), !isBlank(space: sid) else { return nil }
+        guard cards(for: tab), let sid = spaceID(ofItem: tab), !isIncognito(space: sid), !isBlank(space: sid) else { return nil }
         let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
         return TabGroupEdits.newGroup(with: tab, item: { self.items[$0] }, folderTitles: titles)
     }
@@ -3307,12 +3311,12 @@ extension SidebarStore {
     }
 
     /// Where New Group with N Tabs puts its group for tabs picked with ⌘/⇧-click (TabGroupEdits.newGroup(with:)): nil
-    /// with cards off, and in an incognito or Blank Window space, as for New Group with Tab.
+    /// where groups aren't on cards, and in an incognito or Blank Window space, as for New Group with Tab.
     func newGroupPlace(with picks: [UUID]) -> TabGroupEdits.NewGroup? {
         guard settings.folderCards, let sid = picks.first.flatMap({ spaceID(ofItem: $0) }), !isIncognito(space: sid),
               !isBlank(space: sid) else { return nil }
         let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
-        return TabGroupEdits.newGroup(with: picks, item: { self.items[$0] }, folderTitles: titles)
+        return TabGroupEdits.newGroup(with: picks, item: { self.items[$0] }, folderTitles: titles).flatMap { cards(for: $0.parent) ? $0 : nil }
     }
 
     /// On Open folders on cards, New Group with N Tabs on tabs picked with ⌘/⇧-click, `picks` in sidebar order: a group
@@ -4662,7 +4666,7 @@ extension SidebarStore {
     func folderFromGroup(_ id: UUID) -> SidebarItem? {
         guard let g = items[id], g.isTabGroup, let sid = spaceID(ofItem: id), let space = spaces[sid] else { return nil }
         lastTidy = nil
-        let f = createFolder(named: g.title ?? TabGroupEdits.containerName(cards: settings.folderCards),
+        let f = createFolder(named: g.title ?? TabGroupEdits.containerName(cards: settings.cards(inToday: false)),
                              in: space.pinnedContainerID, index: 0)
         // The folder keeps the group's color (GroupColor), so on cards it looks as the group did.
         items[f.id]?.groupColor = g.groupColor
