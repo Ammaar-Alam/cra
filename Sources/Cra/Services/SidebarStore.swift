@@ -681,8 +681,10 @@ extension SidebarStore {
         for k in kids { copySubtree(k, into: it.id, copies: &copies) }
     }
 
+    private var savedPrefs: WindowPrefs { prefs.saved(lastUsed: lastNormalWindowID) }
+
     func savePrefsIfChanged() {
-        let clean = prefs.withoutIncognito
+        let clean = savedPrefs
         guard clean != lastSavedPrefs else { return }
         lastSavedPrefs = clean
         schedulePrefsSave()
@@ -713,7 +715,7 @@ extension SidebarStore {
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
         prefsStore.save(delay: delay) { [weak self] in
             guard let self, !keepsSavedWindows else { return nil }
-            let clean = self.prefs.withoutIncognito
+            let clean = self.savedPrefs
             self.lastSavedPrefs = clean
             return clean
         }
@@ -766,7 +768,7 @@ extension SidebarStore {
     func saveAll(after previous: QuitSave? = nil) -> QuitSave {
         waitForSecondaryLoad()
         archiveChanged = false
-        let cleanPrefs = prefs.withoutIncognito
+        let cleanPrefs = savedPrefs
         lastSavedPrefs = cleanPrefs
         let sidebar = sidebarFile.saveNow(document, key: documentKey, after: previous?.sidebar)
         let savedArchive = archiveFile.saveNow(archive, version: archiveVersion, after: previous?.archive)
@@ -915,9 +917,11 @@ extension SidebarStore {
     }
 
     /// Arc's "When opening Arc, restore windows from previous session" turned off: launch keeps
-    /// one window, the one in use last (a normal one when that was a Blank or incognito window).
+    /// one window, the one in use last (a normal one when that was a Blank or incognito window). At launch that is the
+    /// one windows.json names; the store itself starts on the first (#3106).
     func keepOnlyActiveWindow() {
-        let keep = prefs.windows.first { $0.id == activeWindowID && !isStandalone(window: $0.id) }
+        let last = prefs.lastUsedWindow ?? activeWindowID
+        let keep = prefs.windows.first { $0.id == last && !isStandalone(window: $0.id) }
             ?? prefs.windows.first { !isStandalone(window: $0.id) } ?? prefs.windows.first
         guard let keep else { return }
         for w in prefs.windows where w.id != keep.id { removeWindow(w.id) }
@@ -2002,7 +2006,7 @@ extension SidebarStore {
         for id in items.all.keys { items[id] = nil }
         installInitialSidebar(backup.document, windows: backup.windows)
         sidebarFile.saveNow(document)
-        prefsStore.saveNow(prefs.withoutIncognito)
+        prefsStore.saveNow(savedPrefs)
     }
 
     /// The sidebar another Mac wrote to the sync folder (SettingsSyncService), in place of this

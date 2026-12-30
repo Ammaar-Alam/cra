@@ -291,6 +291,7 @@ enum StoreTests {
             { dropOnCollapsedSpaceNamePins() },
             { revealInSidebar() },
             { oneWindowAtLaunch() },
+            { oneWindowAfterRelaunch() },
             { openLinkInSplit() },
             { openLinkInSplitAddsAtTheEnd() },
             { fullSplitTakesNoMorePanes() },
@@ -13061,6 +13062,25 @@ enum StoreTests {
         expect(store.prefs.windows.map(\.id) == [second.id], "only the window in use last stays")
         expect(store.space(blankSpace) == nil, "the Blank Window's own space goes with it")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// The same across a real quit and launch: which window was in use last comes from windows.json. It wasn't saved, so
+    /// the oldest window came back, at its own size.
+    // promise: #3106
+    @MainActor
+    private static func oneWindowAfterRelaunch() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let second = store.addWindow(spaceID: store.focusedSpace.id, frame: "{{40, 40}, {910, 620}}")
+        _ = store.addWindow(spaceID: store.focusedSpace.id, frame: nil)
+        store.activeWindowID = second.id
+        store.saveAll()
+        store.flushSaves()
+        let next = AppComposition(clock: ManualScheduler()).store
+        expect(next.prefs.windows.count == 3, "all three windows were saved")
+        next.keepOnlyActiveWindow()
+        expect(next.prefs.windows.map(\.id) == [second.id], "the window in use last comes back")
+        expect(next.prefs.windows.first?.frame == "{{40, 40}, {910, 620}}", "at the size it had")
+        expect(next.activeWindowID == second.id, "and is the one in use")
     }
 
     /// Arc's Reveal Tab in Sidebar (⌃Space): the folders around the tab open, and a collapsed
