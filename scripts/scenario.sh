@@ -82,6 +82,8 @@
 #   cover restarted             the same app as `cover`, restarted in place first, as Discord does after an update: macOS
 #                               reports its process id as -1 from then on (#2570)
 #   cover link                  that app, once in front, brings Cra forward, as for a link clicked in it (#607)
+#   cover over                  that app's window goes right above Cra's next window as it shows: the app a link came from,
+#                               clicked while the Little Window opens (#500)
 #   cover stage                 the same app as `cover`, one with a Dock icon, which Stage Manager gives a stage of its own
 #   stage on                    Stage Manager on, for every app, until the scenario ends (requires screen): only on GitHub's
 #                               virtual Mac (CRA_SCENARIO_VM=1), or with CRA_SCENARIO_STAGE=1
@@ -991,6 +993,12 @@ while IFS= read -r raw || [ -n "$raw" ]; do
     cover)
       if [ "${2:-}" = "link" ]; then
         if [ -n "${COVER:-}" ] && kill -USR1 "$COVER" 2>/dev/null; then sleep 0.3; else problem "cover link: no cover window"; fi
+        continue
+      fi
+      if [ "${2:-}" = "over" ]; then
+        [ -n "${COVER:-}" ] && kill -USR2 "$COVER" 2>/dev/null
+        for _ in $(seq 1 25); do grep -q '^waiting to go over' "$OUT/cover.log" 2>/dev/null && break; sleep 0.1; done
+        grep -q '^waiting to go over' "$OUT/cover.log" 2>/dev/null || problem "cover over: no cover window"
         continue
       fi
       [ "${2:-}" = "at" ] && [ -z "${3:-}" ] && { problem "cover at: no frame"; continue; }

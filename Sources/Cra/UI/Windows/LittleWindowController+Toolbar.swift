@@ -285,7 +285,7 @@ extension LittleWindowController {
     /// from 17 % on a spring (CraCore LittleWindowGrowth), no fade.
     func show() {
         guard let window, !hiddenWithSpace else { return }
-        browsersBehind.putBack(clickedIfKey: false)
+        browsersBehind.putBack(clickedIfKey: false, littleWindow: window)
         if isCard {
             // Arc's card is on screen at its size from its first frame (98 % of it, settling within
             // 100 ms), the bar already in it.

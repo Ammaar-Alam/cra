@@ -405,12 +405,15 @@ struct BrowserWindowsBehind {
 
     /// Each goes back behind its window. `clickedIfKey`: the Little Window has had the keys, so a browser window that has
     /// them now was clicked meanwhile and stays in front (LittleWindowRaise.goesBack).
-    func putBack(clickedIfKey: Bool) {
+    /// `littleWindow`: the one coming up, which none of them goes in front of (LittleWindowRaise.goesBehind, #500).
+    func putBack(clickedIfKey: Bool, littleWindow: NSWindow? = nil) {
         guard !pairs.isEmpty else { return }
         let stack = StackedWindow.onScreen()
         for (w, anchor) in pairs where w.isVisible
             && LittleWindowRaise.goesBack(w.windowNumber, behind: anchor, in: stack, isKey: w.isKeyWindow, clickedIfKey: clickedIfKey) {
-            w.order(.below, relativeTo: anchor)
+            guard let front = LittleWindowRaise.goesBehind(w.windowNumber, anchor: anchor, littleWindow: littleWindow?.windowNumber,
+                                                           in: stack) else { continue }
+            w.order(.below, relativeTo: front)
         }
     }
 }
