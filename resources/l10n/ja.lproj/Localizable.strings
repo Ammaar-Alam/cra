@@ -973,6 +973,8 @@
 "Peek is a way to preview a link without opening a new tab. It’s perfect for quickly looking at a link from an email, news article, or tweet." = "Peekは、新しいタブを開かずにリンクをプレビューする機能です。メール、ニュース記事、投稿などのリンクをさっと見るのにぴったりです。";
 "Open a Peek window when clicking on links with Shift held" = "⇧クリックしたリンクをPeekで開く";
 "⇧-click opens a link in a Peek over the page." = "⇧クリックしたリンクを、ページに重ねたPeekで開きます。";
+"Force Touch to Peek" = "リンクを強めにクリックしてPeekで開く";
+"Press deeper on a link to open it in a Peek over the page." = "リンクをクリックしたまま強く押すと、ページに重ねたPeekで開きます。";
 "Open a Peek window when clicking on links to other sites" = "ほかのサイトへのリンクをPeekで開く";
 "Links to other sites from pinned tabs open in a Peek." = "固定したタブでクリックした、ほかのサイトへのリンクをPeekで開きます。";
 "Peek at links to other sites in every tab" = "どのタブでもほかのサイトへのリンクをPeekで開く";
@@ -2619,8 +2621,6 @@
 "New Email" = "新規メール";
 "Sign In" = "ログイン";
 "Sign in to %@ to see today's meetings here." = "%@にログインすると、今日の会議がここに表示されます。";
-"Now · %@" = "開催中 · %@";
-"In %@ min · %@" = "%@分後 · %@";
 "Join" = "参加";
 "Calendar Settings" = "カレンダーの設定";
 "New Event" = "新規予定";
@@ -3341,6 +3341,9 @@
 "Five Minutes Before" = "5分前";
 "Ten Minutes Before" = "10分前";
 "Now" = "今";
+"in %@m" = "%@分後";
+"%@m ago" = "%@分経過";
+"%@h ago" = "%@時間経過";
 "Last fetch: Never" = "最終更新: なし";
 "Last fetch: Just now" = "最終更新: たった今";
 "Last fetch: %@ min ago" = "最終更新: %@分前";
