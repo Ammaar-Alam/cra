@@ -2832,7 +2832,8 @@ Arc's popup this time, so geometry is not measured.
     tested in order with UTType.conforms: Image, Disk Image, PDF, Movie, Audio, Zip Archive, Archive; with no match
     it is the file's extension as it is (`URL.pathExtension`, "Open txt"). Cra: CraCore `DownloadMenu`, the tray and
     Library ▸ Downloads share it (DownloadRowMenu); "Hide from Cra". Which items each state gets was not read; Cra
-    gives finished files the first and third groups, running ones Show in Finder and Cancel Download.
+    gives finished files the first and third groups, running ones Show in Finder and Cancel Download, and one without its
+    file yet Copy Download Link, Cra's own (#3133).
   - Paused rows read "Paused" ("Subtitle copy for a paused download"); no item pauses one. Cra adds Pause Download /
     Resume Download beside Cancel Download (CEF's CefDownloadItemCallback, kept per id in CraCEF.mm).
   - Quitting while downloads run (`applicationShouldTerminate`): "Downloads in progress", "There are downloads in
