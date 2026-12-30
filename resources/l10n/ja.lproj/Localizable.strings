@@ -981,6 +981,7 @@
 "⇧-click opens a link in a Peek over the page." = "⇧クリックしたリンクを、ページに重ねたPeekで開きます。";
 "Force Touch to Peek" = "リンクを強めにクリックしてPeekで開く";
 "Press deeper on a link to open it in a Peek over the page." = "リンクをクリックしたまま強く押すと、ページに重ねたPeekで開きます。";
+"Set Look up to Force Click in macOS’ Trackpad settings to use this." = "macOSのトラックパッド設定で“調べる”を強めのクリックにすると使えます。";
 "Open a Peek window when clicking on links to other sites" = "ほかのサイトへのリンクをPeekで開く";
 "Links to other sites from pinned tabs open in a Peek." = "固定したタブでクリックした、ほかのサイトへのリンクをPeekで開きます。";
 "Peek at links to other sites in every tab" = "どのタブでもほかのサイトへのリンクをPeekで開く";
@@ -2696,6 +2697,7 @@
 "Cancel Download" = "ダウンロードをキャンセル";
 "Keep Download" = "ダウンロードを保存";
 "Discard Download" = "ダウンロードを破棄";
+"Copy Download Link" = "ダウンロードリンクをコピー";
 "Keep" = "保存";
 "Discard" = "破棄";
 "Insecure download" = "安全でないダウンロード";
