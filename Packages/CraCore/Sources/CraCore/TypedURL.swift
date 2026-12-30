@@ -68,6 +68,19 @@ public enum TypedURL {
         return LinkSummaryPolicy.hasLocalNetworkSuffix(host)
     }
 
+    /// "https://example.com/find?q=hello world": a full address with a space in it. As in Chromium's omnibox
+    /// (autocomplete_input.cc), a space after the host is part of the address, and one in the host makes the text a
+    /// search ("https://example.com is down") (#3091). Only a file's address has no host.
+    private static func isFullAddressWithSpaces(_ t: String, filePaths: Bool) -> Bool {
+        guard t.contains(" "), let scheme = t.range(of: fullAddress, options: .regularExpression) else { return false }
+        if t[scheme].lowercased() == "file://" { return filePaths && t[scheme.upperBound...].hasPrefix("/") }
+        let host = t[scheme.upperBound...].prefix { !"/?#".contains($0) }
+        return !host.isEmpty && !host.contains(" ")
+    }
+
+    /// The scheme and slashes a full address starts with.
+    private static let fullAddress = #"^[a-zA-Z][a-zA-Z0-9+.\-]*://"#
+
     /// The one-word hosts whose address was entered in the command bar in `profile`, from history's typed counts:
     /// `looksLikeURL`'s `typedHosts`. Clearing history forgets them.
     public static func typedHosts(in history: some Sequence<HistoryEntry>, on profile: UUID?) -> Set<String> {
@@ -85,8 +98,9 @@ public enum TypedURL {
     public static func looksLikeURL(_ s: String, filePaths: Bool = true, typedHosts: @autoclosure () -> Set<String> = []) -> Bool {
         let t = s.trimmingCharacters(in: .whitespaces)
         if filePaths && isFilePath(t) { return true }
+        if isFullAddressWithSpaces(t, filePaths: filePaths) { return true }
         if t.isEmpty || t.contains(" ") { return false }
-        if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*://"#, options: .regularExpression) != nil { return true }
+        if t.range(of: fullAddress, options: .regularExpression) != nil { return true }
         if !isLocalhost(t), let host = oneWordHost(t) { return t.hasSuffix("/") || typedHosts().contains(host) }
         if isLocalhost(t) || t.hasPrefix("about:") || t.hasPrefix("view-source:") || t.hasPrefix("data:") || t.hasPrefix("file:") { return true }
         if isIPv4(t) || isIPv6(t) || isOneWordHostWithPort(t) { return true }
@@ -107,7 +121,7 @@ public enum TypedURL {
             let path = t.hasPrefix("~") ? home + t.dropFirst() : t
             return URL(fileURLWithPath: path, isDirectory: path.hasSuffix("/")).absoluteString
         }
-        if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*://"#, options: .regularExpression) != nil { return t }
+        if t.range(of: fullAddress, options: .regularExpression) != nil { return t.replacingOccurrences(of: " ", with: "%20") }
         // Before the bare-scheme check: "localhost:3000" is a host and port, not a "localhost:" URL.
         // A one-word host answers on the local network or to an extension, over HTTP (#2344), and so
         // does a name on it ("nas.local", #2958).

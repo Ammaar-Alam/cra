@@ -248,6 +248,35 @@ struct TypedURLTests {
         #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == url)
     }
 
+    /// As in Chromium's omnibox (autocomplete_input_unittest.cc, "http://foo/bar baz"): once a scheme names the kind of
+    /// address, a space after the host is part of it. A space in the host makes it a search.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3091"), arguments: [
+        ("https://en.wikipedia.org/w/index.php?search=hello world", "https://en.wikipedia.org/w/index.php?search=hello%20world"),
+        ("  https://example.com/my page?q=a  b#the end ", "https://example.com/my%20page?q=a%20%20b#the%20end"),
+        ("https://example.com?q=a b", "https://example.com?q=a%20b"),
+        ("https://example.com/a%20b c", "https://example.com/a%20b%20c"),
+        ("HTTP://localhost:3000/a b", "HTTP://localhost:3000/a%20b"),
+        ("obsidian://open?vault=My Notes", "obsidian://open?vault=My%20Notes"),
+        ("file:///Users/me/My File.pdf", "file:///Users/me/My%20File.pdf"),
+        ("https://example.com is down", nil), ("https://example.com ?q=a", nil), ("https:// example.com/a", nil),
+        ("https:///a b", nil), ("https://", "https://"), ("what is https://example.com/a b", nil),
+        ("example.com?q=a b", nil), ("example.com/a b", nil), ("cra browser", nil),
+    ] as [(String, String?)])
+    func aSpaceAfterTheHostOfAFullAddressIsPartOfIt(input: String, url: String?) {
+        #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == url)
+        if let url { #expect(TypedURL.fromInput(input) == url) }
+    }
+
+    /// The iPhone's bar, a pinned tab's address and the sidebar's address field read it the same way.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/3091"))
+    func aFullAddressWithASpaceOpensFromEveryField() {
+        let typed = "https://example.com/find?q=hello world", url = "https://example.com/find?q=hello%20world"
+        #expect(MobileSuggestions.destination(forTyped: typed, engine: .google) == url)
+        #expect(TypedURL.pinnedDestination(typed) == url)
+        // The iPhone opens no files, so a file's address with a space stays a search there.
+        #expect(!TypedURL.looksLikeURL("file:///a b", filePaths: false))
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/3082"), arguments: ["LOCALHOST", "LocalHost/Admin?Key=Value"])
     func localhostIgnoresCase(input: String) {
         #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == "http://" + input)
