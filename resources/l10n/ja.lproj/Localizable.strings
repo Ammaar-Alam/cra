@@ -1643,7 +1643,7 @@
 "Events" = "イベント";
 "Record performance" = "パフォーマンスを記録";
 "Cra measures itself on this Mac: freezes, CPU and memory per process, tab timings." = "フリーズ、プロセスごとのCPUとメモリの使用量、タブの切り替えや読み込みにかかった時間を、このMacの中で計測します。";
-"Nothing leaves the Mac unless you export it with Help ▸ Export Diagnostics." = "“ヘルプ” ▸ “診断情報を書き出す…”で書き出さない限り、記録がMacの外に出ることはありません。";
+"Only Cra’s memory use leaves the Mac, in crash reports you share. Export the rest with Help ▸ Export Diagnostics." = "記録のうちMacの外に出るのは、共有するクラッシュレポートに含まれるCraのメモリ使用量だけです。ほかの記録は、“ヘルプ” ▸ “診断情報を書き出す…”で書き出せます。";
 "Findings" = "診断結果";
 "Main thread" = "メインスレッド";
 "Stalls of ¼ s or more" = "0.25秒以上のフリーズ";
@@ -2686,6 +2686,13 @@
 "Pause Download" = "ダウンロードを一時停止";
 "Resume Download" = "ダウンロードを再開";
 "Cancel Download" = "ダウンロードをキャンセル";
+"Keep Download" = "ダウンロードを保存";
+"Discard Download" = "ダウンロードを破棄";
+"Keep" = "保存";
+"Discard" = "破棄";
+"Insecure download" = "安全でないダウンロード";
+"Dangerous download" = "危険なダウンロード";
+"Blocked download" = "ブロックされたダウンロード";
 "Paused" = "一時停止中";
 "Failed to Download" = "ダウンロードできませんでした";
 "Cancelled" = "キャンセル済み";
@@ -3400,7 +3407,7 @@
 "Auto-archive, sidebar width and toolbar" = "自動アーカイブ、サイドバーの幅、ツールバー";
 "Auto-archive, toolbar and Air Traffic Control" = "自動アーカイブ、ツールバー、Air Traffic Control";
 "Import your extensions" = "拡張機能を読み込む";
-"Pick your essentials. You can always add more extensions later as you settle in with Cra." = "必要なものを選んでください。拡張機能は、Craを使いながらいつでも追加できます。";
+"Pick your essentials. Their settings and sign-ins come along from %@." = "必要なものを選んでください。拡張機能の設定とログイン状態も、%@から引き継ぎます。";
 "Already in Cra · %@" = "Craにインストール済み · %@";
 "Turned off in %@" = "%@ではオフ";
 "Unlock your data for import" = "データのロックを解除";
@@ -3439,7 +3446,7 @@
 "Everything is in place." = "問題なく完了しました。";
 "Some import steps failed:" = "一部を読み込めませんでした:";
 "Hold on while we fetch your data" = "データを取得しています。しばらくお待ちください。";
-"Cra restarts once to load your extensions. Their settings and sign-ins stay in %@." = "拡張機能を使えるようにするため、Craが一度再起動します。拡張機能の設定とログイン状態は%@に残り、引き継がれません。";
+"Cra restarts once to load your extensions, with their settings and sign-ins from %@." = "拡張機能を使えるようにするため、Craが一度再起動します。拡張機能の設定とログイン状態も、%@から引き継ぎます。";
 "Cra restarts once to bring in your passwords and sign-ins." = "パスワードとログイン状態を反映するため、Craが一度再起動します。";
 "Restart Cra" = "Craを再起動";
 "Tabs & Folders" = "タブ";
@@ -3447,6 +3454,7 @@
 "Auto-archive" = "自動アーカイブ";
 "Cra could not save the imported passwords and cookies." = "読み込んだパスワードとCookieを保存できませんでした。";
 "Extensions import failed for %@" = "次の拡張機能を読み込めませんでした: %@";
+"Imported without settings and sign-ins: %@" = "設定とログイン状態なしで読み込みました: %@";
 "%@ of %@ %@" = "%@ / %@%@";
 "No favorites" = "お気に入りなし";
 "No tabs" = "タブなし";
@@ -3617,6 +3625,8 @@
 "You're browsing Incognito" = "シークレットモードで閲覧中";
 "Row type" = "行の文字";
 "This page" = "このページ";
+"An embedded page" = "埋め込みページ";
+"An embedded page at %@" = "埋め込みページ（%@）";
 
 /* iPhone: search and voice */
 "Clear text" = "入力した文字を消去";
