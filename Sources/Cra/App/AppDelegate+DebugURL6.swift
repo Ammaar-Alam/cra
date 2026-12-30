@@ -624,8 +624,13 @@ extension AppDelegate {
         // the page's process, written by Cra itself (crash-hung-page-dump-rosetta). `dumps`: the reports there are.
         if dict["dumpHungPage"] != nil {
             main.currentBrowser?.dumpHungPage { found in
-                let files = FileManager.default.enumerator(at: AppPaths.supportDir, includingPropertiesForKeys: nil)
-                let dumps = files?.compactMap { $0 as? URL }.filter { $0.pathExtension == "dmp" }.count ?? 0
+                // Chrome keeps the report in the home folder. A scenario's own is beside its data folder, behind a link
+                // there, and an enumerator doesn't follow links.
+                let folders = [AppPaths.supportDir, AppPaths.supportDir.appendingPathComponent("home").resolvingSymlinksInPath()]
+                let dumps = folders.reduce(0) { count, folder in
+                    let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
+                    return count + (files?.compactMap { $0 as? URL }.filter { $0.pathExtension == "dmp" }.count ?? 0)
+                }
                 CraLog.note("Cra hung page dump: process=\(found ? "found" : "none") dumps=\(dumps)")
             }
             return true
