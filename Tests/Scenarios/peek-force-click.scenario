@@ -6,6 +6,9 @@
 budget rss=1200 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+# macOS's own force click setting on, whatever this Mac's is.
+arg -com.apple.trackpad.forceClick
+arg YES
 
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=top
