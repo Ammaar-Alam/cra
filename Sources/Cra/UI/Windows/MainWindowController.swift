@@ -1746,10 +1746,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             return
         }
         let name = (download.fullPath as NSString).lastPathComponent.isEmpty ? download.suggestedName : (download.fullPath as NSString).lastPathComponent
-        if !isIncognito, download.state == .inProgress, !finishedDownloads.contains(download.identifier),
+        if download.state == .inProgress, !finishedDownloads.contains(download.identifier),
            let tab = sourceTab, let item = store.item(tab), let t = item.tab {
             TidyDownloadsService.shared.noteSource(download.identifier, window: windowID, tabID: tab, tab: t,
-                referrer: t.referrerID.flatMap { store.item($0)?.tab })
+                referrer: t.referrerID.flatMap { store.item($0)?.tab }, incognito: isIncognito || sourceBrowser?.isIncognito == true)
         }
         let known = DownloadHistory.shared.live.first { $0.id == download.identifier }
         let inserted = !downloadWatchdog.ids.contains(download.identifier)

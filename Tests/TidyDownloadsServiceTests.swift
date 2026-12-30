@@ -175,6 +175,7 @@ enum TidyDownloadsServiceTests {
         try await sourceTabCloses(root)
         try await rejectedAnswers(root)
         try await incognitoStaysOut(root)
+        incognitoPageIsNotKept()
         try await storeLifetime(root)
         stalledDownloadTimeLeft()
         quietRowKeepsAddress()
@@ -1186,6 +1187,16 @@ enum TidyDownloadsServiceTests {
         f.model.complete(with: "Missing.pdf")
         await task?.value
         precondition(f.moved.isEmpty && f.service.card == nil && !FileManager.default.fileExists(atPath: f.folder.appendingPathComponent("Missing.pdf").path))
+    }
+
+    /// While an incognito download runs, the page it came from isn't kept (#3143).
+    private static func incognitoPageIsNotKept() {
+        let service = TidyDownloadsService(modelAvailable: { true }, generate: { _ in nil })
+        let old = UUID(), new = UUID(), tab = UUID()
+        service.noteSource(1, window: old, tabID: tab, tab: TabData(url: "https://private.test", title: "Private"), referrer: nil, incognito: true)
+        precondition(service.transferSources(tab: tab, from: old, to: new).isEmpty, "an incognito download's page was kept")
+        service.noteSource(2, window: old, tabID: tab, tab: TabData(url: "https://example.com", title: "Page"), referrer: nil)
+        precondition(service.transferSources(tab: tab, from: old, to: new) == [2], "a normal download's page is kept")
     }
 
     /// An incognito download's page and address never reach the model, and its file keeps its name.
