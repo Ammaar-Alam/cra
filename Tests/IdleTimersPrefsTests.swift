@@ -1153,8 +1153,12 @@ enum IdleTimersPrefsTests {
         updater.start(app: app)
         updater.automaticallyUpdates = true
         let display = DisplaySleepMonitor.shared
+        let readHardwareState = display.readHardwareState
+        defer {
+            display.readHardwareState = readHardwareState
+            display.setForTests(nil)
+        }
         display.setForTests(true)
-        defer { display.setForTests(nil) }
         var installs = 0
         let item = SUAppcastItem()
         (item.displayVersionString, item.versionString) = ("9.9.9", "999")
@@ -1163,7 +1167,14 @@ enum IdleTimersPrefsTests {
 
         clock.advance(by: 1)
         expect(app.pageQuestions.isEmpty && installs == 0, "sleep defers the automatic restart before asking pages")
-        display.setForTests(false)
+        display.readHardwareState = { .unknown }
+        display.setForTests(nil)
+        clock.advance(by: 1)
+        expect(app.pageQuestions.isEmpty, "an unavailable display snapshot defers the restart")
+        display.readHardwareState = { .asleep }
+        clock.advance(by: 1)
+        expect(app.pageQuestions.isEmpty, "sleep detected before the notification also defers the restart")
+        display.readHardwareState = { .awake }
         clock.advance(by: 1)
         expect(app.pageQuestions.count == 1 && installs == 0, "the pages are asked before the restart")
         clock.advance(by: 5)
