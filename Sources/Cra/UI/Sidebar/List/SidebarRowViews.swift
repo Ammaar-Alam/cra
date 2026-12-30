@@ -3281,6 +3281,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private let glyph = FolderGlyphView(frame: NSRect(x: 0, y: 0, width: CraMetrics.favicon, height: 20))
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize, weight: .medium)
     private var renameField: NSTextField?
+    private var renameShown = ""
     private var accessory: NSView?
     private var header = TabGroupCards.header(.folder, expanded: false, cards: false)
     private var group = TabGroupCards.Group.folder
@@ -3539,6 +3540,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         f.delegate = self
         f.cell?.isScrollable = true
         renameField = f
+        renameShown = text
         addSubview(f)
         titleLabel.isHidden = true
         needsLayout = true
@@ -3566,11 +3568,14 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     private func commitRename() {
         guard let m = model, let list, list.ui.renamingID == m.id, let f = renameField else { return }
+        let typed = f.stringValue
+        // The name the field opened on, not the row's now; keeping it avoids promoting a link group (#3127).
         // A name typed away leaves Folder, Group on cards (TabGroupEdits.containerName).
-        list.store.rename(m.id, to: f.stringValue.isEmpty ? TabGroupEdits.containerName(cards: m.cards) : f.stringValue)
+        let outcome = TabRenameDialog.folderOutcome(typed, shown: renameShown, fallback: TabGroupEdits.containerName(cards: m.cards))
+        if case .rename(let name) = outcome { list.store.rename(m.id, to: name) }
         list.ui.renamingID = nil
         // A count, not the name: cra.log keeps no names.
-        CraLog.note(f.stringValue == m.renameText ? "folder rename: name unchanged" : "folder rename: new name, \(f.stringValue.count) characters")
+        CraLog.note(outcome == .keep ? "folder rename: name unchanged" : "folder rename: new name, \(typed.count) characters")
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
@@ -3737,6 +3742,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         return "row=\(f(bounds.height)) line=\(line) icon=\(icon)"
     }
     private var focusRing: FocusRingLayer?
+    private var renameShown = ""
     private let countBadge = SplitCountBadgeView()
     private let iconView = NSImageView()
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
@@ -3970,6 +3976,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         f.delegate = self
         f.cell?.isScrollable = true
         renameField = f
+        renameShown = text
         addSubview(f)
         needsLayout = true
         DispatchQueue.main.async { [weak self, weak f] in
@@ -3993,11 +4000,15 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         f.removeFromSuperview()
     }
 
-    /// An empty name gives the split its panes back.
+    /// An empty name gives the split its panes back; leaving the field as it opened changes nothing (#3127).
     private func commitRename() {
         guard let m = model, let list, list.ui.renamingID == m.id, let f = renameField else { return }
-        list.store.rename(m.id, to: f.stringValue)
+        let typed = f.stringValue
+        let outcome = TabRenameDialog.outcome(typed, shown: renameShown, hasOwnName: m.title != nil)
+        if case .rename(let name) = outcome { list.store.rename(m.id, to: name) }
         list.ui.renamingID = nil
+        // A count, not the name: cra.log keeps no names.
+        CraLog.note(outcome == .keep ? "split rename: name unchanged" : "split rename: new name, \(typed.count) characters")
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
