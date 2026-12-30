@@ -475,6 +475,11 @@ while read -r _ kv; do app_env+=("$kv"); done < <(grep '^env ' "$FILE")
 # One that takes the screen (requires screen) drives the real pointer and keys by its own hooks (dividerCursor=, space
 # previous) and keeps it: ignoring it dropped split-divider-cursor's mouse events (hover=arrow, #1417).
 grep -qE '^(click|drag|requires screen)( |$)' "$FILE" || app_env+=(CRA_TEST_IGNORE_POINTER=1)
+# The window's shadow as on macOS 26, where this Mac's macOS makes Cra keep the system's (GitHub's 27.0.1).
+# shellcheck source=scenario-shadow.sh
+source "$ROOT/scripts/scenario-shadow.sh"
+shadow="${CRA_TEST_SHADOW_MACOS:-$(shadow_macos "$(sw_vers -productVersion)")}"
+[ -z "$shadow" ] || grep -q '^env CRA_TEST_SHADOW_MACOS=' "$FILE" || app_env+=(CRA_TEST_SHADOW_MACOS="$shadow")
 if grep -q '^home$' "$FILE"; then
   app_env+=(CFFIXED_USER_HOME="$TEST_HOME")
 fi

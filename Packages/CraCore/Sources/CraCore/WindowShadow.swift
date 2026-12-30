@@ -36,6 +36,15 @@ public enum WindowShadow {
     public static func drawsShadow(macOSMajor: Int, macOSMinor: Int = 0) -> Bool {
         macOSMajor < 27 || (macOSMajor, macOSMinor) >= (27, 3)
     }
+
+    /// A macOS version as a test names it: "27" is 27.0, "27.3" is 27.3. Nil for anything else.
+    public static func macOS(from text: String) -> (major: Int, minor: Int)? {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count <= 2, let major = parts[0], major >= 0 else { return nil }
+        guard parts.count == 2 else { return (major, 0) }
+        guard let minor = parts[1], minor >= 0 else { return nil }
+        return (major, minor)
+    }
 }
 
 /// A window's way to the Dock and back, during which it has the system's shadow (WindowShadow.kind's `inDock`, #2673).

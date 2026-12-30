@@ -787,11 +787,10 @@ extension AppDelegate {
             return true
         }
         // shadowMacOS=<n> or <n>.<m>: the window's shadow as Cra picks it on that macOS (WindowShadow.drawsShadow, #1672,
-        // #2266; 27 is 27.0); 0 goes back to the macOS it runs on.
+        // #2266; 27 is 27.0); 0 goes back to the one it started with.
         if let raw = dict["shadowMacOS"] {
-            let parts = raw.split(separator: ".").map { Int($0) }
-            if let major = parts.first ?? nil, parts.count <= 2, !parts.contains(nil) {
-                DrawnWindowShadow.macOSOverride = major > 0 ? (major, parts.count == 2 ? parts[1]! : 0) : nil
+            if let version = WindowShadow.macOS(from: raw) {
+                DrawnWindowShadow.macOSOverride = version.major > 0 ? version : nil
                 main.refreshShadow()
             }
             return true

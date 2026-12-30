@@ -85,12 +85,16 @@ final class DrawnWindowShadow {
     }
 
     /// The macOS it runs on, for WindowShadow.kind (#1672, #2266). `cra://debug?shadowMacOS=<n>` or `<n>.<m>` plays
-    /// another one (`27` is 27.0), 0 the real one.
+    /// another one (`27` is 27.0), 0 the one it started with: the real one, or CRA_TEST_SHADOW_MACOS in a scenario
+    /// (scripts/scenario-shadow.sh).
     static var macOSOverride: (major: Int, minor: Int)?
-    static var macOS: (major: Int, minor: Int) {
+    static var macOS: (major: Int, minor: Int) { macOSOverride ?? atStart }
+    private static let atStart: (major: Int, minor: Int) = {
+        let environment = ProcessInfo.processInfo.environment
+        if let played = environment["CRA_TEST_SHADOW_MACOS"].flatMap(WindowShadow.macOS(from:)) { return played }
         let real = ProcessInfo.processInfo.operatingSystemVersion
-        return macOSOverride ?? (real.majorVersion, real.minorVersion)
-    }
+        return (real.majorVersion, real.minorVersion)
+    }()
 
     init(owner: NSWindow) {
         self.owner = owner
