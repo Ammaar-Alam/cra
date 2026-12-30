@@ -70,8 +70,8 @@ struct AirTrafficControlView: View {
             ScrollView(.vertical) {
                 VStack(spacing: Metrics.gap) {
                     ForEach(list) { route in
-                        RouteFields(route: route, spaces: spaces, focus: $focusedRoute, change: { change(route.id, $0) },
-                                    remove: { removeRoute(route.id) })
+                        RouteFields(route: route, spaces: spaces, focus: $focusedRoute, scroll: proxy,
+                                    change: { change(route.id, $0) }, remove: { removeRoute(route.id) })
                             .equatable()
                             .padding(.leading, Metrics.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,13 +213,21 @@ struct RouteFields: View, Equatable {
     let route: LinkRoute
     let spaces: [Space]
     let focus: FocusState<UUID?>.Binding
+    let scroll: ScrollViewProxy
     let change: ((inout LinkRoute) -> Void) -> Void
     let remove: () -> Void
 
     @State private var addressRevision = 0
     @FocusState private var focusedAddress: Int?
 
+    private struct Address: Hashable {
+        let route: UUID
+        let index: Int
+    }
+
     private enum Metrics {
+        static let firstRow = "firstRouteAddress"
+        static let lineGap: CGFloat = 4
         static let labelWidth: CGFloat = 49
         static let matchWidth: CGFloat = 110
         static let addressWidth: CGFloat = 210
@@ -231,7 +239,7 @@ struct RouteFields: View, Equatable {
 
     var body: some View {
         Self.debugBuilt += 1
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(spacing: Metrics.gap) {
                 Label(L10n.tr("URL"), systemImage: "link")
                     .labelStyle(RouteLabelStyle())
@@ -252,13 +260,29 @@ struct RouteFields: View, Equatable {
                 .buttonStyle(.plain)
                 .help(L10n.tr("Add Address"))
                 .accessibilityLabel(L10n.tr("Add Address"))
+                // Move the button without rebuilding the route's fields and menus on each scroll.
+                .visualEffect { [count = route.additionalTexts.count] effect, geometry in
+                    guard count > 0, let row = geometry.bounds(of: .named(Metrics.firstRow)),
+                          let list = geometry.bounds(of: .scrollView) else { return effect.offset(y: 0) }
+                    let offset = LinkRouteList.addAddressOffset(scrolled: list.minY - row.minY,
+                                                               step: row.height + Metrics.lineGap, additional: count)
+                    return effect.offset(y: offset)
+                }
             }
+            .coordinateSpace(.named(Metrics.firstRow))
             ForEach(route.additionalTexts.indices, id: \.self) { index in
                 HStack(spacing: Metrics.gap) {
                     addressField(index + 1)
                     removeAddressButton(index + 1)
                 }
                 .padding(.leading, Metrics.addressLeading)
+                .id(Address(route: route.id, index: index + 1))
+            }
+            .onChange(of: focusedAddress) { _, index in
+                // The new field can have the insertion point while still below the list.
+                if let index, index == route.additionalTexts.count {
+                    scroll.scrollTo(Address(route: route.id, index: index))
+                }
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Label(L10n.tr("Open in"), systemImage: "arrow.turn.down.right")

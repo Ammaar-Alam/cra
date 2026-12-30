@@ -190,7 +190,9 @@ extension AppDelegate {
             // Focus/type into a real URL field, or click a control, for the multi-address editing scenario (#2648).
             let focus = dict["airTrafficControlFocus"].flatMap(Int.init)
             let click = (dict["airTrafficControlClick"] ?? "").split(separator: ":").compactMap { Double($0) }
-            let editing = focus != nil || click.count == 2
+            // Scroll the list by a given number of points before clicking Add Address (#3112).
+            let scroll = dict["airTrafficControlScroll"].flatMap(Double.init)
+            let editing = focus != nil || click.count == 2 || scroll != nil
             let host = NSHostingView(rootView: AirTrafficControlView().environment(store).background(Color.settingsWindow))
             host.frame = NSRect(x: 0, y: 0, width: 508, height: 440)
             let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 508, height: 440),
@@ -211,7 +213,7 @@ extension AppDelegate {
             if editing {
                 window.makeKeyAndOrderFront(nil)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    if let focus {
+                    if focus != nil || scroll != nil {
                         func fields(_ view: NSView) -> [NSTextField] {
                             view.subviews.flatMap { child in
                                 if let field = child as? NSTextField, field.isEditable { return [field] }
@@ -222,7 +224,11 @@ extension AppDelegate {
                             let a = host.convert($0.bounds, from: $0), b = host.convert($1.bounds, from: $1)
                             return host.isFlipped ? a.midY < b.midY : a.midY > b.midY
                         }
-                        if sorted.indices.contains(focus) {
+                        if let scroll, scroll.isFinite, let list = sorted.first?.enclosingScrollView {
+                            list.contentView.scroll(to: NSPoint(x: 0, y: scroll))
+                            list.reflectScrolledClipView(list.contentView)
+                        }
+                        if let focus, sorted.indices.contains(focus) {
                             window.makeFirstResponder(sorted[focus])
                             if let text = dict["airTrafficControlText"], let editor = sorted[focus].currentEditor() as? NSTextView {
                                 editor.string = text
@@ -304,6 +310,9 @@ extension AppDelegate {
                 CraLog.note("air traffic control drawn to \(out)")
                 if editing {
                     CraLog.note("air traffic control addresses: \(self.store.settings.linkRoutes.map { $0.texts.joined(separator: " | ") }.joined(separator: " ; "))")
+                    if scroll != nil, let editor = window.firstResponder as? NSTextView, editor.isFieldEditor {
+                        CraLog.note("air traffic control editor visible: \(editor.visibleRect.contains(editor.bounds))")
+                    }
                 }
                 if !held { window.close() }
             }
