@@ -268,6 +268,11 @@ with a provisioning profile, the way Chrome, Arc and Dia ship:
 | `keychain-access-groups` = `<team>.dk.kildahl.cra.webauthn` | Chromium's Touch ID passkeys, stored in Cra's keychain group. `engine/chromium/patches/webauthn-keychain-access-group.patch` derives the group from the app's `application-identifier` (Chromium's branding has no team ID). |
 | `com.apple.developer.web-browser.public-key-credential` | iCloud Keychain passkeys (Passwords app), through Chromium's own iCloud Keychain code. Managed: Apple must approve it. |
 
+Known limit (#3136): on macOS 14, Sign in with Apple can refuse an iCloud Keychain passkey with "Your browser needs
+to be updated". Apple's page asks for data stored with the passkey (`largeBlob`), and on the reporter's Mac (14.8.10)
+it came back without any; Google Chrome shows the same error. Signing in works there with the site on Safari's engine (Site Control
+Center ▸ Safari's Engine) or with the passkey on a phone.
+
 One-time setup, as the Account Holder:
 
 1. Request the entitlement for `dk.kildahl.cra` at
