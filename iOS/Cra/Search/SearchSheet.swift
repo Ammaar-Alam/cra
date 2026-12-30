@@ -33,10 +33,11 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     private let fieldClip = UIView()
     /// The text beside the field's own while the suggestions are between two rows (`MobileSuggestions.Scroll.ride`).
     private let neighborText = UILabel()
+    private let neighborClip = UIView()
     private var ride = MobileSuggestions.Scroll.Ride.resting
     /// The field's place in `fieldClip` at rest.
     private var fieldPlace = CGRect.zero
-    /// For `-CraTraceSuggestionRide`: `offset,y,neighbor y` for every step of the list, as they were laid out.
+    /// For `-CraTraceSuggestionRide`: `offset,y,neighbor y,neighbor text x` for every step of the list, as they were laid out.
     private let rideTrace = UIView()
     private let surface = UIView()
     /// The 2025 sheet warms a shade toward the keyboard (`Palette.sheetBottom`).
@@ -168,8 +169,10 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         field.accessibilityIdentifier = "search-field"
         fieldClip.clipsToBounds = true
         neighborText.isAccessibilityElement = false
-        neighborText.isHidden = true
-        fieldClip.addSubview(neighborText)
+        neighborClip.isHidden = true
+        neighborClip.clipsToBounds = true
+        neighborClip.addSubview(neighborText)
+        fieldClip.addSubview(neighborClip)
         fieldClip.addSubview(field)
         addSubview(fieldClip)
         if LaunchOptions.value("CraTraceSuggestionRide") == "YES" {
@@ -521,7 +524,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     private func rideField() {
         ride = showsFavorites && passedRows == 0 ? .resting : MobileSuggestions.Scroll.ride(
             typed: typedText, rows: rows, offset: list.contentOffset.y, rowHeight: MobileSearchSheet.rowHeight)
-        neighborText.isHidden = ride.neighbor == nil
+        neighborClip.isHidden = ride.neighbor == nil
         if let neighbor = ride.neighbor {
             neighborText.text = neighbor.text
             neighborText.font = field.font
@@ -530,14 +533,17 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         field.tintColor = ride.showsCaret ? Palette.accent : .clear
         placeField()
         if rideTrace.superview != nil {
-            let beside = ride.neighbor == nil ? "-" : "\(neighborText.frame.minY)"
+            let beside = ride.neighbor == nil ? "-" : "\(neighborClip.frame.minY),\(neighborText.frame.minX)"
             rideTrace.accessibilityValue? += "\(list.contentOffset.y),\(field.frame.minY),\(beside) "
         }
     }
 
     private func placeField() {
         field.frame = fieldPlace.offsetBy(dx: 0, dy: ride.shift)
-        neighborText.frame = fieldPlace.offsetBy(dx: 0, dy: ride.neighbor?.shift ?? 0)
+        neighborClip.frame = fieldPlace.offsetBy(dx: 0, dy: ride.neighbor?.shift ?? 0)
+        // A field being typed in shows the end of a text too long for it, so this one does too.
+        let width = max(fieldPlace.width, neighborText.intrinsicContentSize.width)
+        neighborText.frame = CGRect(x: fieldPlace.width - width, y: 0, width: width, height: fieldPlace.height)
     }
 
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {

@@ -3774,32 +3774,44 @@ final class SuggestionScrollTests: BrowserTestCase {
     }
 
     // promise: #3042
-    /// Dragged up and back, the suggestions carry their texts through the field: each step of the list moves the
-    /// field's text by as much, with the next one a row's height away, and both rest where they started.
+    /// Dragged up, the suggestions carry their texts through the field: each step of the list moves the field's text
+    /// by as much, with the next one a row's height away, and the last one rests in its place.
     func testTheTextsRideThroughTheFieldWithTheSuggestions() {
+        let steps = rideSteps(typing: "ovens")
+        let between = steps.filter { $0.count == 4 }
+        XCTAssertGreaterThan(between.count, 10, "the list was seen between two rows: \(steps)")
+        for step in between {
+            let row = (step[0] / 56).rounded()
+            XCTAssertEqual(step[1], row * 56 - step[0], accuracy: 0.4, "the field's text is as far off as the list, at \(step[0])")
+            XCTAssertEqual(abs(step[2] - step[1]), 56, accuracy: 0.4, "the text beside it is a row away, at \(step[0])")
+            XCTAssertEqual(step[3], 0, "and starts where the field's does")
+        }
+        XCTAssertEqual(steps.last?.count, 2, "at rest there is none beside it")
+        XCTAssertEqual(steps.last?.last, 0, "and the text is in its place")
+    }
+
+    // promise: #3042
+    /// The field shows the end of a text too long for it, so the one riding beside it does as well: it showed its
+    /// beginning, and the text jumped sideways halfway between two rows.
+    func testATextTooLongForTheFieldRidesByItsEnd() {
+        let between = rideSteps(typing: "ovens that bake bread evenly every day").filter { $0.count == 4 }
+        XCTAssertGreaterThan(between.count, 10, "the list was seen between two rows")
+        for step in between { XCTAssertLessThan(step[3], -10, "at \(step[0])") }
+    }
+
+    /// What `-CraTraceSuggestionRide` lists for a slow drag up over two rows.
+    private func rideSteps(typing text: String) -> [[Double]] {
         launch(["-CraFakeSuggestions", "YES", "-CraTraceSuggestionRide", "YES"])
         let field = app.textFields["search-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.typeText("ovens")
+        field.typeText(text)
         XCTAssertTrue(app.descendants(matching: .any)["suggestion-9"].waitForExistence(timeout: 5), "ten rows are listed")
         let list = app.scrollViews["suggestion-list"]
         let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         start.press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.3)
         sleep(1)
-        keep("suggestion-ride-rest")
-
         let trace = app.descendants(matching: .any)["suggestion-ride-trace"].value as? String ?? ""
-        let steps = trace.split(separator: " ").map { $0.split(separator: ",").map { Double($0) } }
-        let between = steps.filter { $0[2] != nil }
-        XCTAssertGreaterThan(between.count, 10, "the list was seen between two rows: \(trace)")
-        for step in between {
-            guard let offset = step[0], let text = step[1], let neighbor = step[2] else { continue }
-            let row = (offset / 56).rounded()
-            XCTAssertEqual(text, row * 56 - offset, accuracy: 0.4, "the field's text is as far off as the list, at \(offset)")
-            XCTAssertEqual(abs(neighbor - text), 56, accuracy: 0.4, "the text beside it is a row away, at \(offset)")
-        }
-        XCTAssertEqual(steps.last?[1], 0, "the text rests in its place: \(trace.suffix(80))")
-        XCTAssertNil(steps.last?[2] ?? nil, "with none beside it")
+        return trace.split(separator: " ").map { $0.split(separator: ",").compactMap { Double($0) } }
     }
 }
 
