@@ -165,6 +165,8 @@
 "Manage Spaces…" = "スペースを管理…";
 "Next Tab" = "次のタブ";
 "Previous Tab" = "前のタブ";
+"Move Tab Up" = "タブを上に移動";
+"Move Tab Down" = "タブを下に移動";
 "Go to Tab %@" = "タブ%@に移動";
 "Go to Last Tab" = "最後のタブに移動";
 "Move Tab to Space %@" = "タブをスペース%@に移動";
@@ -650,6 +652,8 @@
 "When the space’s name shows above your tabs." = "タブの上にスペースの名前を表示するかどうかを選べます。";
 "Always" = "常に";
 "With two or more spaces" = "スペースが2つ以上のとき";
+"Glass is off while Power saving mode saves power (System ▸ Environment)." = "“システム” ▸ “環境”の省電力モードが動作しているため、ガラス風に表示されません。";
+"Glass is off while Reduce transparency is on in macOS’ Accessibility settings." = "macOSの“アクセシビリティ”設定で“透明度を下げる”がオンのため、ガラス風に表示されません。";
 "Translucent sidebar" = "半透明のサイドバー";
 "The sidebar and window turn to glass." = "サイドバーとウインドウがガラスのように透けます。";
 "Liquid Glass sidebar controls" = "サイドバーの項目をLiquid Glassで表示";
@@ -862,6 +866,8 @@
 "⇧⌘T and ⌘Z reopen a tab without switching to it." = "⇧⌘Tや⌘Zでタブを開き直しても、そのタブには切り替わりません。";
 "Switch tabs from behind other apps" = "Craが後ろにあっても1回のクリックでタブを切り替え";
 "One click on a tab brings Cra forward and opens it." = "タブを1回クリックするだけで、Craが手前に表示され、そのタブが開きます。";
+"Drag a tab onto another to split them" = "タブを別のタブにドラッグして分割ビューを作成";
+"Off, dragging in the sidebar only moves tabs." = "オフにすると、サイドバーでタブをドラッグしても、移動するだけになります。";
 "⌃Tab stays in the current Space" = "⌃Tabの対象を現在のスペースに限定";
 "⌃Tab lists recent tabs from this Space only." = "⌃Tabで、このスペースの最近使ったタブだけを表示します。";
 "Ring tabs the tab switcher brings from another Space" = "⌃Tabで別のスペースのタブに切り替えたら枠で囲む";
@@ -1501,6 +1507,8 @@
 "Pin the tab or unpin it." = "タブを固定するか、固定を解除します。";
 "Switch to the next tab." = "次のタブに切り替えます。";
 "Switch to the previous tab." = "前のタブに切り替えます。";
+"Move the current tab one place up in its list." = "現在のタブを、同じリストの中で1つ上に移動します。";
+"Move the current tab one place down in its list." = "現在のタブを、同じリストの中で1つ下に移動します。";
 "Open the tab switcher and cycle through recent tabs, like ⌘Tab for apps." = "タブスイッチャーを開き、最近使ったタブを順に切り替えます。アプリを切り替える⌘Tabと同じ使い方です。";
 "Cycle backwards through recent tabs in the tab switcher." = "タブスイッチャーで、最近使ったタブを逆の順に切り替えます。";
 "Open the tab switcher on recent tabs from every space. Picking one goes to its space; a quick tap goes back." = "すべてのスペースの最近使ったタブをタブスイッチャーに表示します。タブを選ぶとそのスペースに移動し、キーを短く押すと直前のタブに戻ります。";
