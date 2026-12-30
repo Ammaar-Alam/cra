@@ -4,4 +4,5 @@
 #2434  Tests/ExtensionPopupWindowTests.swift::opensAsArcsWindowWithNoIconToPointAt  8ad4fb927709
 #2434  Tests/Scenarios/extension-popup-from-menu-bar.scenario  a583340a07a2
 #2434  Tests/Scenarios/extension-popup-no-icon.scenario  d5305d7351c8
+#2434  Tests/Scenarios/extension-popup-old-place.scenario  f46f025f6c76
 #2434  Tests/Scenarios/extension-popup-own-place.scenario  e7af1de15b28
