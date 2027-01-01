@@ -232,7 +232,22 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
     private var laidOutWidth: CGFloat = -1
     private var inLayout = false
-    private weak var hovered: SidebarRowView?
+    // One modifier monitor for the hovered row, regardless of pane count
+    private var splitFlagsMonitor: Any?
+    private weak var hovered: SidebarRowView? {
+        didSet {
+            let watch = hovered is TabRowView || hovered is SplitRowView
+            if watch, splitFlagsMonitor == nil {
+                splitFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+                    self?.hovered?.updateSplitButton(event.modifierFlags)
+                    return event
+                }
+            } else if !watch, let monitor = splitFlagsMonitor {
+                NSEvent.removeMonitor(monitor)
+                splitFlagsMonitor = nil
+            }
+        }
+    }
     private weak var tipTarget: (any ArcTooltipTarget)?
     /// While the list scrolls, rows slide under the pointer: no tips until it has rested.
     private var scrolling = false
@@ -646,6 +661,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { hovered?.isHovered = false; hovered = nil }
         windowObservers.forEach(NotificationCenter.default.removeObserver)
         windowObservers = []
         catchUp()
@@ -1254,6 +1270,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         synced = true
         if let h = hovered, h.superview == nil || gone.contains(h) { hovered = nil }
         refreshHover()
+        if let hovered, NSEvent.modifierFlags.contains(.option) { hovered.updateSplitButton(NSEvent.modifierFlags) }
         TabHoverCardController.shared.refresh(in: self)
         scrollToRenaming()
         if wasSynced { glideSelection(motion: layoutMotion, glow: b.glow) }
@@ -2994,6 +3011,19 @@ final class SpaceListView: NSView, NSDraggingSource {
         return sequence(first: hit, next: \.superview).lazy.compactMap { ($0 as? TabRowView)?.model?.id ?? ($0 as? FavoriteTileView)?.itemID }.first
     }
 
+    func splitPartner(for id: UUID) -> UUID? {
+        guard let open = store.selectedTabID(window: ui.windowID), open != id, store.item(open)?.isEmptyTab == false,
+              store.spaceID(ofItem: id) == store.focusedSpaceID(window: ui.windowID) else { return nil }
+        return open
+    }
+
+    func openInSplit(_ id: UUID) {
+        CraLog.note("sidebar option-click: open in split view")
+        ui.clearPicks(anchor: id)
+        if ui.keyboardFocusID != nil { ui.keyboardFocusID = nil }
+        actions.performAction("openInSplit:\(id.uuidString)")
+    }
+
     func clickTab(_ id: UUID, event: NSEvent, clickCount: Int) {
         let flags = event.modifierFlags
         let modified = !flags.intersection([.command, .shift, .control, .option]).isEmpty
@@ -3004,8 +3034,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
 
         let open = store.selectedTabID(window: ui.windowID)
-        // What the tab menu's Open in Split View needs (SidebarMenus.tab): a tab with a page open in this space.
-        let canSplit = open.map { store.item($0)?.isEmptyTab == false && store.spaceID(ofItem: id) == store.focusedSpaceID(window: ui.windowID) } ?? false
+        let canSplit = flags.contains(.option) && splitPartner(for: id) != nil
         switch SidebarRowPress.tabClick(command: flags.contains(.command), shift: flags.contains(.shift), option: flags.contains(.option),
                                         clickCount: clickCount, isOpen: id == open, canSplit: canSplit) {
         case .pick(let range):
@@ -3014,10 +3043,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             CraLog.note("sidebar double-click: rename")
             ui.renamingID = id
         case .openInSplit:
-            CraLog.note("sidebar option-click: open in split view")
-            ui.clearPicks(anchor: id)
-            if ui.keyboardFocusID != nil { ui.keyboardFocusID = nil }
-            actions.performAction("openInSplit:\(id.uuidString)")
+            openInSplit(id)
         case .select:
             ui.clearPicks(anchor: id)
             if ui.keyboardFocusID != nil { ui.keyboardFocusID = nil }
